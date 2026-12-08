@@ -164,3 +164,27 @@ loop), like the figures. To undo: pass `false` there again.
 Also found, not changed (they need a drawing decision): the B, @, { }, ﬁ and ﬂ change shape
 between Light and Black on their own (a piece that joins, or a counter that closes, at one weight
 only), and the 2 has a pinhole about 6 × 6 units at its foot at Regular.
+
+## 8 December 2026 — Claude's drafts of the seven rejected glyphs
+
+Fabio asked for the pending glyphs to be drafted by Claude as a type designer, beside the
+current ones, so he can pick or redraw. `tools/drafts.mjs` builds twelve drafts for the seven
+glyphs marked "not Aqua yet" (e k q v z B comma), constructed from the approved letters and the
+kit, never traced, each checked to interpolate, cleaned to a 2-unit grid:
+
+- k.draft1 / k.draft2: the l's stem with the x's right half (the x's stroke width, flat cuts
+  and corners); the second opened wider and joined lower.
+- v.draft1 / v.draft2: the x's strokes meeting in a soft round foot; the second nearly a point.
+- z.draft1 / z.draft2: the x's diagonal between bars at the horizontal weight; the second with
+  larger liquid joins.
+- e.draft1 / e.draft2: the approved c's own outline closed by its right wall and a bar, the eye
+  a small rounded counter; the second with the bar on the family's 0.34 slant.
+- B.draft1 / B.draft2: the capital stem with two rounded-box bowls, the lower wider, the waist
+  stepping in with two equal rounds; one point structure at every weight (the current B does
+  not interpolate).
+- comma.draft1: the right quote set on the baseline at the period's height.
+- q.draft1: the d turned over, as the p is the b.
+
+They live in `aqua/drafts.js`, merged into the built-in variations (`draft: true`, private use
+U+EA00 on). A draft is archived until picked in In text, and stays out of the font build until
+then. To undo: delete `aqua/drafts.js`.

@@ -259,7 +259,7 @@ gives turns `glyphs[name].turns`. **Built-in variations** (`BUILTIN_GLYPHS`, mer
 document's new glyphs in `newGlyphs()`): the water k v x z e of 8 December, made by
 `tools/melt.mjs` (raster, close 0.38·s, open 0.20·s, contour, `pairFit` with neat 0.7 and
 tol 1). `waterFit` only forces a level or upright handle where that weight really turns.
-**Ligatures:** typing 2–4 characters in Create makes `ligatureOf: 'fi'`, `liga: 'always' |
+**Claude's drafts** (8 December): `node tools/drafts.mjs [chars]` constructs drafts of pending glyphs from the approved letters and `E.KIT` (the construction kit, now exported: `poly`, `corner`, `contour`, lines, `cutTop`, `foot`, `flipPath`, the tangents, `CAPR`...), joins parts in Built water when there are several, cleans with `smoothPair` (grid 2) and writes `aqua/drafts.js` (`SOURCE[key] = { base, black, light, desc }`; `PROOF=out node tools/drafts.mjs kvz` renders a proof to /tmp/proof.svg). The engine merges them into `BUILTIN_GLYPHS` as `<base>.draftN` with `draft: true` (U+EA00 on); `isArchived` holds a draft archived until it is picked in In text, and `export_masters.mjs` leaves archived drafts out. The Studio loads `aqua/drafts.js` before the engine. **Ligatures:** typing 2–4 characters in Create makes `ligatureOf: 'fi'`, `liga: 'always' |
 'asked'`, name `f_i`; the engine's `ligate()` runs in `layout` before `alternateS` (asked
 ones only with `setLigatures({ asked: true })`, the Test room's switch); the font build
 writes `liga` / `dlig`.

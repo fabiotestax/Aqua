@@ -1985,7 +1985,7 @@ function inTextOf(ch) { const t = DOC.inText && DOC.inText[ch]; return t && (t.m
 function formOf(ch, id) { if (id === 'base' || id == null) return ch; const g = newGlyphs()[id]; return g && g.use !== false && g.ch ? g.ch : ch; }
 function isArchived(ch) {
   const g = newGlyphFor(ch); if (!g || !g.alternateOf) return false;
-  const t = inTextOf(g.alternateOf); if (!t) return false;
+  const t = inTextOf(g.alternateOf); if (!t) return !!g.draft;
   const key = Object.keys(newGlyphs()).find(k => newGlyphs()[k] === g);
   return t.mode === 'one' ? t.pick !== key : !(t.picks || []).includes(key);
 }
@@ -2463,6 +2463,18 @@ const BUILTIN_GLYPHS = {
   'e.water': { ch: '\uE904', name: 'e.water', alternateOf: 'e', kind: 'water', builtin: true, use: true, strokes: [], shape: 'rr', category: 'Letters',
     masters: { black: 'M188.7 528.4C110.1 528.4 29.9 479.9 6.5 402.4C0.6 382.7 0 364.2 0 343.8C0 300.4 0 256.9 0 213.5C0 191.4 -1.9 164.1 1.1 142.5C11 72.4 68.5 17.7 135.3 0C154.9 -5.2 173.6 -7 193.9 -7C266.1 -7 379.2 36.9 379.2 123.4C379.2 141.1 367.8 153.4 349.9 153.4C341.2 153.4 324.7 146 316 143C306.4 139.7 290.8 136.2 283.2 129.8C270.9 119.4 275.1 110.7 270.5 97.7C266.4 86.1 258.7 77.2 247.2 72.4C237.6 68.4 228.1 69.4 218 69.4C201.4 69.4 180.8 67.8 164.8 70.8C124.1 78.3 106.4 108.9 106.4 148C106.4 161.8 104.7 182.2 106.7 195.3C108.3 205.5 112.8 214 120.7 220.6C133.3 231.2 144.7 230 159.9 230C209.3 230 258.6 230 308 230C322.3 230 336.4 227 349.1 227C376.5 227 379.4 247.2 379.4 268.3C379.4 278.2 379.4 288.1 379.4 298C379.4 307.8 379.4 317.7 379.4 327.6C379.4 356.5 379.6 381.5 370 409.4C344.1 483.9 265.1 528.4 188.7 528.4ZM181.7 451C191.1 451 202.4 451.8 211.6 450.8C240 447.8 264.4 425.1 270.7 397.4C273 387.3 273 378 273 367.7C273 356.8 274.3 343.4 270.7 333.1C262.3 309.7 244.5 306.4 222.5 306.4C204.2 306.4 185.9 306.4 167.6 306.4C156.7 306.4 143.3 305.1 133 308.8C123.4 312.2 115.6 318.7 110.9 327.8C105.7 337.8 106.4 346.3 106.4 357C106.4 366.4 105.6 377.7 106.4 386.9C110.2 428.2 142.3 451 181.7 451Z', light: 'M189.1 527.2C109.3 527.2 30.9 482.5 6.5 403C0.8 384.6 0 363.3 0 344C0 300.4 0 256.8 0 213.2C0 189.3 -0.7 166 1.9 142.3C9.8 71.4 69.9 17.2 136.4 -0.6C154.8 -5.5 176.1 -6.7 195.2 -6.7C273.1 -6.7 378.2 48.5 378.2 136.8C378.2 147.7 379.7 158.2 364.7 158.2C351 158.2 329.9 150.7 326 136.8C323.9 129.3 323.7 118.8 321.5 110.5C319.9 104.1 317.3 97.9 314.6 92C305.2 71.3 292.1 55 273.3 42.2C264.8 36.4 241.3 23.9 230.7 23.9C210.4 23.9 189.5 19.1 166.9 20.2C103.1 23.4 52.9 72.3 52.9 137.1C52.9 156.6 52.2 176.4 52.2 196C52.2 214.9 46.6 265.4 62.8 276.5C73.7 283.9 134.2 280 150.8 280C200.4 280 250.1 280 299.8 280C306 280 312.3 280 318.5 280C326.7 280 334.9 280 343 280C361 280 371.3 273.9 378.2 292.6C379.8 296.9 378.2 318.8 378.2 323.4C378.2 351.9 380.3 379 371.3 406.4C345.6 484.5 267.8 527.2 189.1 527.2ZM181.3 501C193.7 501 205.9 501.5 218.2 500.1C270.4 494.2 311.3 462.6 322.7 409.9C326.1 394.5 326 383 326 367.5C326 354.2 328.5 322.6 320.2 313.7C309.1 301.9 244.7 306.2 223.2 306.2C204.4 306.2 185.6 306.2 166.9 306.2C155.2 306.2 143.4 306.2 131.7 306.2C116 306.2 85.4 303.8 72.2 306.7C46.7 312.4 52.2 336.7 52.2 356.6C52.2 368.3 52.1 379.8 53.2 391.5C59.7 463.2 112.2 501 181.3 501Z' } },
 };
+// Claude's drafts of the pending glyphs (aqua/drafts.js, written by tools/drafts.mjs): each is a
+// variation beside its glyph, archived until Fabio picks it in "In text".
+const DRAFT_SOURCE = (() => {
+  try { if (typeof module === 'object' && module.exports && typeof require === 'function') return require('./drafts.js').SOURCE; } catch (e) { }
+  return (typeof globalThis !== 'undefined' && globalThis.AQUA_DRAFTS) || {};
+})();
+Object.keys(DRAFT_SOURCE).forEach((key, i) => {
+  const d = DRAFT_SOURCE[key];
+  BUILTIN_GLYPHS[key] = { ch: String.fromCharCode(0xEA00 + i), name: key, alternateOf: d.base, kind: 'water', builtin: true, draft: true, use: true,
+    strokes: [], shape: 'rr', category: /[A-Z]/.test(d.base) ? 'Capitals' : /[a-z]/.test(d.base) ? 'Letters' : 'Punctuation', desc: d.desc,
+    masters: { black: d.black, light: d.light } };
+});
 function newGlyphs() { return DOC.newGlyphs ? Object.assign({}, BUILTIN_GLYPHS, DOC.newGlyphs) : BUILTIN_GLYPHS; }
 function newGlyphFor(ch) { const all = newGlyphs(); for (const k in all) if (all[k].ch === ch && all[k].use !== false) return all[k]; return null; }
 // ── Liquid joins ──────────────────────────────────────────────────────────────
@@ -3833,7 +3845,9 @@ return {
   BUILTIN_GLYPHS, sideOf, setLigatures, ligate, ligatureList, LIGA, tidyPair, tidyGlyph, inTextOf, chooseForms, isArchived, formOf, baseOfForm,
   shapeBody, flattenShapePath, pourSpine, pairFit, loopArea, inPoly, WATER, waterK, waterBodies, waterLoops, waterPath, waterInterpret, waterSpine, waterOutline,
   TILE, strokeDrops, dropsOutline, spinePath, junctions, webs, simplifyPath, simplifyPair, polishPath, POLISH, NONZERO, EXT_DESC, describeGlyph, CAP, newGlyphs, newGlyphFor, allChars, fillRule, spareChars, extraChars,
-  cutDist, cutContours, fieldContours, waterSplice, glyphStems, glyphOwnTopology, smoothPair, smoothAuto,
+  cutDist, cutContours, fieldContours, waterSplice, glyphStems, glyphOwnTopology,
+  // the construction kit, for tools that draft glyphs the way the engine builds them
+  KIT: { poly, bar, corner, contour, isect, nrm, cutTop, foot, flipPath, TV, TVd, THr, THl, SL, SLANT, DESC, line, offL, X, hline, vline, CAPR, capStem, capBar, contrastK, ringOpen, circleRing, strokePath, strokeRound, shiftPath, scalePath, windNonzero, buildRing, CAP, KC }, smoothPair, smoothAuto,
   BAKED, setDoc, getDoc, serializePath, masterPair, basePath, applyEdits, editAt, TM, applyOps, outline, nearestOnPath,
   normalizeSVGPath, toFontUnits, translatePath, sameSkeleton, RULES,
   SRC, REF22, REF28, thinRatio, contrastK, CONTRAST, SLANT, SL,

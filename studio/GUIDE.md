@@ -230,6 +230,11 @@ own drawing of it.
   drawings that take turns through a line, in order; a new word starts again from the first,
   and the font does exactly the same). Built-in variations such as the water k, v, x, z and
   e work the same way.
+- **Claude's drafts.** The letters you marked "not Aqua yet" (e k q v z B and the comma) each
+  have one or two drafts under Variations, named like `k.draft1` and marked **draft**. Hover
+  one for the idea behind it, click it to see and edit it. A draft stays archived, out of the
+  text and the font, until you pick it with **Anchor one** or **Take turns**. Don't like one?
+  Redraw it, pour your own, or ignore it.
 - **Ligatures.** Type two to four characters (fi, say) and you are pouring a ligature: the
   characters sit dim behind, side by side, and once added, typing them together sets this
   one glyph instead. **Always** is a ligature every text uses, like the classic fi;

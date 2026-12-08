@@ -53,6 +53,8 @@ for (const ch of CHARS) {
   alts.forEach(c => { if (!forms.slice(1).includes(c)) skip.add(c); });
   turnsOf[ch] = forms;   // the base's own drawing, when not first, goes out as <name>.orig
 }
+// Claude's drafts stay out of the font until picked in In text
+for (const ch of CHARS) { const g = E.newGlyphFor(ch); if (g && g.draft && E.isArchived(ch)) skip.add(ch); }
 const extraForms = [];
 for (const [ch, forms] of Object.entries(turnsOf)) forms.forEach((f, i) => { if (i && f === ch) extraForms.push({ ch, as: prod(ch) + '.orig' }); });
 for (const ch of CHARS) {
