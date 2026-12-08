@@ -211,7 +211,7 @@ if (process.env.PROOF) {
 if (!process.argv[2] || process.env.WRITE) {
   const prev = (() => { try { return require('../aqua/drafts.js'); } catch { return {}; } })();
   const named = {}; for (const k in out) named[k.replace(/\.(\d+)$/, '.draft$1')] = out[k];
-  const all = Object.assign({}, process.argv[2] ? prev.SOURCE || {} : {}, named);
+  const all = Object.assign({}, prev.SOURCE || {}, named);   // drafts made elsewhere (tools/system.mjs) are kept
   fs.writeFileSync(new URL('../aqua/drafts.js', import.meta.url), `// Claude's drafts of the pending glyphs, written by tools/drafts.mjs: do not edit by hand.\n(function (root) {\n  const SOURCE = ${JSON.stringify(all)};\n  if (typeof module === 'object' && module.exports) module.exports = { SOURCE }; else root.AQUA_DRAFTS = SOURCE;\n})(typeof self !== 'undefined' ? self : this);\n`);
   console.log('wrote aqua/drafts.js with', Object.keys(all).length, 'drafts');
 }

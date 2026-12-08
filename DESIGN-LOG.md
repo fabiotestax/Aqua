@@ -202,3 +202,10 @@ tail), each with one point structure at every weight. Measured fact used through
 letter's silhouette does not move with the weight; the ink grows inward from its outside edge.
 Proofs only; nothing in the engine draws from it yet. The engine change: a water shape may be
 `hard` (united by plain min, no fillet).
+
+## 8 December 2026 — an alternate g after the original
+
+`g.draft1`: two oval bowls from the system (the upper one rounder, the lower one lying down)
+and a liquid neck poured down the left, bulging out between them and melted into both, the
+way the original g's neck is. Built in `tools/system.mjs` (`g.3`), stored in `aqua/drafts.js`,
+archived until picked in In text. `tools/drafts.mjs` now keeps drafts it did not make.

@@ -63,7 +63,7 @@ const P = {
   // a closed bowl: the o's outside (elliptic corners) and its counter (round corners)
   bowl(s, x0, y0, x1, y1, o = {}) {
     const w = x1 - x0, h = y1 - y0, rx = w / 2, ry = Math.min(rx, (o.ry || STYLE.bowlRy) * h);
-    const t = th(s), cw = w - 2 * s, ch = h - 2 * t, rc = Math.min(STYLE.counterR * cw, 0.5 * ch);
+    const t = th(s), cw = w - 2 * s, ch = h - 2 * t, rc = Math.min((o.cr || STYLE.counterR) * cw, 0.5 * ch);
     return rr(x0, y0, x1, y1, [[rx, ry], [rx, ry], [rx, ry], [rx, ry]]) +
            rr(x0 + s, y0 + t, x1 - s, y1 - t, [[rc, rc], [rc, rc], [rc, rc], [rc, rc]]);
   },
@@ -163,23 +163,30 @@ const R = {
 };
 
 // ── the join: every part melts into the next by the same rule ──
-function compose(parts) {
+function compose(parts, extra = {}) {
   const soft = d => d.startsWith('~'), cl = d => d.replace(/^~/, '');
   const shapes = parts.map(fn => ({ type: 'glyph', nonzero: false, hard: !soft(fn(80)), light: cl(fn(53)), regular: cl(fn(78)), black: cl(fn(106)), grow: 0 }));
-  const m = { drops: [], pours: [], shapes, cuts: [], tension: STYLE.join, construct: true };
+  const m = { drops: [], pours: extra.pours || [], shapes, cuts: [], tension: extra.tension == null ? STYLE.join : extra.tension, construct: true };
   const r = E.waterInterpret(m, { neat: 0.5, tol: 1 });
   if (!r.ok) return { ok: false, why: r.why };
-  const sm = process.env.NOSMOOTH ? null : E.smoothPair(null, { black: r.black, light: r.light, smooth: 0.15, grid: 2 });
+  const sm = process.env.NOSMOOTH ? null : E.smoothPair(null, { black: r.black, light: r.light, smooth: extra.smooth || 0.15, grid: 2 });
   const wn = K.windNonzero, loops = d => d.split('Z').filter(x => x.length > 120).length;
   if (sm && loops(sm.black) !== loops(r.black)) return { ok: true, black: wn(r.black), light: wn(r.light), points: r.points };
   return sm ? { ok: true, black: wn(sm.black), light: wn(sm.light), points: sm.points } : { ok: true, black: wn(r.black), light: wn(r.light) };
 }
 
+// the g, after the original: two oval bowls and a liquid neck poured down the left between them,
+// melted in (not joined plainly), so the neck is water and the bowls are Aqua's
+const neck = (pts) => [{ pts: pts.map(([x, y, w]) => ({ x, y, w })) }];
+R['g.3'] = Object.assign(s => ['~' + P.bowl(s, 64, 220, 436, xh + ov, { ry: 0.5, cr: 0.5 }), '~' + P.bowl(s, 52, -174, 468, 97, { ry: 0.5, cr: 0.5 })],
+  { pours: neck([[205, 233, 0.5], [118, 208, 0.82], [82, 152, 0.9], [116, 104, 0.82], [205, 84, 0.5]]), tension: 0.62, smooth: 0.35 });
+R['g.4'] = Object.assign(s => ['~' + P.bowl(s, 70, 220, 430, xh + ov), '~' + P.bowl(s, 52, -174, 468, 97, { ry: 0.5 })],
+  { pours: neck([[205, 233, 0.5], [118, 208, 0.82], [82, 152, 0.9], [116, 104, 0.82], [205, 84, 0.5]]), tension: 0.62, smooth: 0.35 });
 const want = process.argv[2] ? Object.keys(R).filter(c => process.argv[2].includes(c[0])) : Object.keys(R);
 const out = {};
 for (const ch of want) {
   const fn = R[ch]; let r;
-  try { r = compose([0, 1, 2, 3, 4, 5].map(i => s => fn(s)[i]).slice(0, fn(80).length)); } catch (e) { r = { ok: false, why: e.message }; }
+  try { r = compose([0, 1, 2, 3, 4, 5].map(i => s => fn(s)[i]).slice(0, fn(80).length), { pours: fn.pours, tension: fn.tension, smooth: fn.smooth }); } catch (e) { r = { ok: false, why: e.message }; }
   console.log(ch.padEnd(4), r.ok ? `ok · ${r.points || '?'} points` : 'FAILED ' + r.why);
   if (r.ok) out[ch] = r;
 }
