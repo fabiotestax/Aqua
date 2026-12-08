@@ -336,6 +336,7 @@ kbd { font: 11px/1 -apple-system, Inter, Helvetica, sans-serif; background: var(
 .create .canvas .nd-line { fill: none; stroke: var(--blue); opacity: .55; }
 .create .canvas .snapl { stroke: var(--blue); stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; opacity: .8; }
 .create .canvas .marq { fill: var(--blue); fill-opacity: .08; stroke: var(--blue); vector-effect: non-scaling-stroke; stroke-dasharray: 4 3; }
+.create .canvas #brush.refine { fill: var(--blue); stroke: var(--blue); }
 .create .canvas #brush { fill: var(--bad); fill-opacity: .12; stroke: var(--bad); vector-effect: non-scaling-stroke; pointer-events: none; }
 .cr-zoom { position: absolute; left: 18px; bottom: 16px; display: flex; align-items: center; gap: 2px; background: var(--glass); backdrop-filter: blur(10px); border: 1px solid var(--line); border-radius: 10px; padding: 3px; font-size: 12px; }
 .cr-zoom b, .cr-zoom span { padding: 4px 9px; border-radius: 7px; cursor: pointer; user-select: none; font-weight: 500; } .cr-zoom b:hover, .cr-zoom span:hover { background: var(--tile); }

@@ -391,6 +391,17 @@ await p.evaluate(() => { const c = window.AquaCreate.state; c.tool = 'erase'; c.
 { const [sx, sy] = await p.evaluate(() => { const g = document.getElementById('cg'), svg = document.getElementById('csvg'), pt = svg.createSVGPoint(); pt.x = 200; pt.y = 300; const q = pt.matrixTransform(g.getScreenCTM()); return [q.x, q.y]; });
   await p.mouse.click(sx, sy); await p.waitForTimeout(150); }
 ok(await p.evaluate(() => { const P = window.AquaCreate.state.model.pours; return P.length === 2 && Math.max(...P[0].pts.map(q => q.x)) < 200 && Math.min(...P[1].pts.map(q => q.x)) > 200; }), 'the eraser brush cuts the pour where it passes, and only there');
+// Refine and Shape up: a wobbly ring becomes a true ellipse, a wobbly stroke a straight line
+await p.evaluate(() => { const c = window.AquaCreate.state; let sd = 7; const r = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647 - 0.5; };
+  const ring = Array.from({ length: 31 }, (_, i) => { const a = Math.PI / 2 + 2 * Math.PI * i / 30; return { x: 200 + (100 + 16 * r()) * Math.cos(a), y: 300 + (120 + 16 * r()) * Math.sin(a), w: 0.8 + 0.2 * r() }; }); ring[30] = Object.assign({}, ring[0]);
+  const line = Array.from({ length: 21 }, (_, i) => ({ x: 400 + 6 * i + 12 * r(), y: 20 * i + 12 * r(), w: 1 + 0.3 * r() }));
+  c.model = { drops: [], pours: [{ pts: ring }, { pts: line }], tension: 0.5 }; window.AquaCreate.shapeUp(); window.AquaStudio.renderRoom(); });
+ok(await p.evaluate(() => { const [R, L] = window.AquaCreate.state.model.pours; const ws = new Set(R.pts.map(q => q.w)); return R.pts.length === 13 && ws.size === 1 && L.pts.length === 3 && Math.abs((L.pts[1].x - L.pts[0].x) * (L.pts[2].y - L.pts[0].y) - (L.pts[1].y - L.pts[0].y) * (L.pts[2].x - L.pts[0].x)) / Math.hypot(L.pts[2].x - L.pts[0].x, L.pts[2].y - L.pts[0].y) < 0.5; }), 'Shape up: the wobbly ring is a true ellipse with an even wall, the wobbly stroke a straight line');
+await p.evaluate(() => { const c = window.AquaCreate.state; c.model = { drops: [], pours: [{ pts: Array.from({ length: 25 }, (_, i) => ({ x: 100 + 15 * i, y: 300 + (i % 2 ? 14 : -14), w: 1 })) }], tension: 0.5 }; c.tool = 'refine'; c.brush = 200; window.AquaStudio.renderRoom(); });
+{ const at = (x, y) => p.evaluate(([x, y]) => { const g = document.getElementById('cg'), svg = document.getElementById('csvg'), pt = svg.createSVGPoint(); pt.x = x; pt.y = y; const q = pt.matrixTransform(g.getScreenCTM()); return [q.x, q.y]; }, [x, y]);
+  let [a, c] = await at(150, 300); await p.mouse.move(a, c); await p.mouse.down(); for (const x of [200, 250, 300, 350, 400, 450, 300, 200, 300, 400]) { [a, c] = await at(x, 300); await p.mouse.move(a, c, { steps: 3 }); } await p.mouse.up(); await p.waitForTimeout(150); }
+ok(await p.evaluate(() => { const P = window.AquaCreate.state.model.pours[0].pts; return P.length < 25 && Math.max(...P.slice(1, -1).map(q => Math.abs(q.y - 300))) < 6; }), 'the Refine brush calms a zigzag: fewer points, almost straight');
+await p.evaluate(() => { window.AquaCreate.state.tool = 'drop'; });
 // a ligature: f + i typed together become one glyph
 await p.click('[data-act="fresh"]'); await p.fill('#cr-ch', 'fi'); await p.waitForTimeout(900);
 ok(await p.evaluate(() => /ligature/.test(document.getElementById('cr-status').textContent) && document.querySelectorAll('#ref path').length === 2), 'typing fi makes a ligature, with f and i dim behind');

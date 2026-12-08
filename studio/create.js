@@ -21,6 +21,7 @@ const ICON = {
   edit: '<svg viewBox="0 0 20 20"><path d="M4 3l12 7-5 1-3 5z"/></svg>',
   bend: '<svg viewBox="0 0 20 20"><path d="M3 15c3-8 11-8 14 0"/><circle cx="10" cy="9" r="1.6"/></svg>',
   move: '<svg viewBox="0 0 20 20"><path d="M10 2v16M2 10h16M7 5l3-3 3 3M7 15l3 3 3-3M5 7l-3 3 3 3M15 7l3 3-3 3"/></svg>',
+  refine: '<svg viewBox="0 0 20 20"><path d="M3 13c2-3 4 2 7-1s4-4 7-2"/><path d="M3 7h14"/></svg>',
   erase: '<svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg>'
 };
 const HINT = {
@@ -29,9 +30,10 @@ const HINT = {
   edit: 'click a node · Shift or drag a box for more · arrows nudge · double-click a pour to add a node · Delete removes',
   bend: 'drag a pour to bend it, softly, like pulling a stream',
   move: 'drag a drop or a pour to move it',
+  refine: 'brush over wobbly water to calm it: fewer points, straighter runs, an even width · Shape up (right) does the whole glyph',
   erase: 'brush over water to wipe it away, exactly where you pass · set the brush size on the right'
 };
-const KEYS = { d: 'drop', f: 'pour', a: 'edit', b: 'bend', v: 'move', e: 'erase' };
+const KEYS = { d: 'drop', f: 'pour', a: 'edit', b: 'bend', v: 'move', r: 'refine', e: 'erase' };
 
 const load = () => { try { return JSON.parse(localStorage.getItem('aqua.create')) || null; } catch { return null; } };
 const blank = () => ({ ch: '', mode: 'variation', liga: 'always', neat: 0.5, key: null, model: { drops: [], pours: [], tension: 0.5 }, size: 2, tool: 'drop', ref: 0.14, brush: 24 });
@@ -221,6 +223,92 @@ function snapPoint(x, y, skip) {
   return { x: sx, y: sy, lines: lines.join('') };
 }
 
+// ── Refine: calm the water where the brush passes ──
+// Each pass pulls a node toward the middle of its neighbours (the wobble goes, a run straightens),
+// evens its width with theirs, and when the stroke ends the touched pours drop the nodes they no
+// longer need.
+const isLoop = p => p.pts.length > 3 && Math.hypot(p.pts[0].x - p.pts[p.pts.length - 1].x, p.pts[0].y - p.pts[p.pts.length - 1].y) < 30;
+function refineAt(x, y, touched) {
+  const R = cr.brush; let any = false;
+  cr.model.pours.forEach((p, pi) => {
+    const P = p.pts, n = P.length, loop = isLoop(p), m = loop ? n - 1 : n;
+    if (n < 3) return;
+    const nx = P.map((q, i) => {
+      const d = Math.hypot(q.x - x, q.y - y); if (d > R) return null;
+      if (!loop && (i === 0 || i === n - 1)) return null;
+      const a = P[loop ? (i - 1 + m) % m : i - 1], b = P[loop ? (i + 1) % m : i + 1], f = 0.45 * (1 - 0.5 * d / R);
+      return { x: q.x + f * ((a.x + b.x) / 2 - q.x), y: q.y + f * ((a.y + b.y) / 2 - q.y), w: q.w + f * ((a.w + b.w) / 2 - q.w) };
+    });
+    nx.forEach((v, i) => { if (v) { P[i].x = r1(v.x); P[i].y = r1(v.y); P[i].w = Math.round(v.w * 1000) / 1000; any = true; touched.add(pi); } });
+    if (loop) { const f = P[0], l = P[n - 1]; l.x = f.x; l.y = f.y; l.w = f.w; }
+  });
+  return any;
+}
+function settleRefined(touched) {
+  for (const pi of touched) { const p = cr.model.pours[pi]; if (!p) continue; const keep = rdp(p.pts.map(q => [q.x, q.y, q.w]), 3); p.pts = keep.map(q => ({ x: r1(q[0]), y: r1(q[1]), w: q[2] })); }
+}
+// ── Shape up: the whole glyph led toward Aqua's way of drawing ──
+// Every pour is read as what it most likely means: a ring (a pour that closes) becomes a true
+// ellipse with an even wall; a stroke that is nearly straight becomes a straight line, its angle
+// settled on level, upright or 45° when it is close; any other stroke keeps its course with fewer
+// nodes and a smooth width. Rings of nearly the same size are made the same; lines that continue
+// one another become one. Free ends stay round.
+function shapeUp() {
+  const m = cr.model, rings = [], lines = [], rest = [];
+  const dense = p => E.pourSpine(p);
+  const med = a => { const b = a.slice().sort((x, y) => x - y); return b[b.length >> 1]; };
+  for (const p of m.pours) {
+    if (p.pts.length < 2) continue;
+    const sp = dense(p);
+    if (sp.closed || isLoop(p)) {
+      let cx = 0, cy = 0; sp.forEach(q => { cx += q[0]; cy += q[1]; }); cx /= sp.length; cy /= sp.length;
+      let vx = 0, vy = 0; sp.forEach(q => { vx += (q[0] - cx) ** 2; vy += (q[1] - cy) ** 2; });
+      rings.push({ cx, cy, rx: Math.sqrt(2 * vx / sp.length), ry: Math.sqrt(2 * vy / sp.length), w: med(sp.map(q => q[2])) });
+      continue;
+    }
+    const a = sp[0], b = sp[sp.length - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const dev = Math.max(...sp.map(q => Math.abs((q[0] - a[0]) * (b[1] - a[1]) - (q[1] - a[1]) * (b[0] - a[0])) / L));
+    if (dev < 0.07 * L || dev < 12) {
+      // least-squares line through the stroke, ends projected onto it
+      let mx = 0, my = 0; sp.forEach(q => { mx += q[0]; my += q[1]; }); mx /= sp.length; my /= sp.length;
+      let sxx = 0, sxy = 0, syy = 0; sp.forEach(q => { const dx = q[0] - mx, dy = q[1] - my; sxx += dx * dx; sxy += dx * dy; syy += dy * dy; });
+      let ang = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+      for (const t of [0, 45, 90, 135, 180, -45, -90, -135, -180]) if (Math.abs(ang * 180 / Math.PI - t) < 5) ang = t * Math.PI / 180;
+      const ux = Math.cos(ang), uy = Math.sin(ang), proj = q => (q[0] - mx) * ux + (q[1] - my) * uy;
+      const t0 = proj(a), t1 = proj(b);
+      lines.push({ mx, my, ux, uy, t0, t1, w0: med(sp.slice(0, Math.max(2, sp.length >> 2)).map(q => q[2])), w1: med(sp.slice(-Math.max(2, sp.length >> 2)).map(q => q[2])), w: med(sp.map(q => q[2])) });
+      continue;
+    }
+    const keep = rdp(p.pts.map(q => [q.x, q.y, q.w]), 8);
+    let pts = keep.map(q => ({ x: q[0], y: q[1], w: q[2] }));
+    for (let it = 0; it < 2; it++) pts = pts.map((q, i) => i === 0 || i === pts.length - 1 ? q : { x: (pts[i - 1].x + 2 * q.x + pts[i + 1].x) / 4, y: (pts[i - 1].y + 2 * q.y + pts[i + 1].y) / 4, w: (pts[i - 1].w + 2 * q.w + pts[i + 1].w) / 4 });
+    rest.push({ pts });
+  }
+  // rings of nearly one size are made one size
+  for (let i = 0; i < rings.length; i++) for (let j = i + 1; j < rings.length; j++) {
+    const A = rings[i], B = rings[j], sa = (A.rx + A.ry) / 2, sb = (B.rx + B.ry) / 2;
+    if (Math.abs(sa - sb) / Math.max(sa, sb) < 0.2) { const rx = (A.rx + B.rx) / 2, ry = (A.ry + B.ry) / 2, w = (A.w + B.w) / 2; Object.assign(A, { rx, ry, w }); Object.assign(B, { rx, ry, w }); }
+  }
+  // lines that run on from one another become one line
+  for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) {
+    const A = lines[i], B = lines[j]; if (!A || !B) continue;
+    if (Math.abs(A.ux * B.uy - A.uy * B.ux) > 0.09) continue;
+    const off = Math.abs((B.mx - A.mx) * A.uy - (B.my - A.my) * A.ux); if (off > 0.6 * 0.5 * A2().S.stem * Math.max(A.w, B.w) + 10) continue;
+    const pb = t => [(B.mx + B.ux * t - A.mx) * A.ux + (B.my + B.uy * t - A.my) * A.uy], ts = [A.t0, A.t1, ...pb(B.t0), ...pb(B.t1)];
+    const lo = Math.min(...ts), hi = Math.max(...ts), wlo = ts.indexOf(lo) < 2 ? (ts.indexOf(lo) ? A.w1 : A.w0) : (ts.indexOf(lo) === 2 ? B.w0 : B.w1), whi = ts.indexOf(hi) < 2 ? (ts.indexOf(hi) ? A.w1 : A.w0) : (ts.indexOf(hi) === 2 ? B.w0 : B.w1);
+    lines[i] = Object.assign({}, A, { t0: lo, t1: hi, w0: wlo, w1: whi, w: (A.w + B.w) / 2 }); lines[j] = null;
+  }
+  const out = [];
+  for (const r of rings) { const N = 12, pts = []; for (let k = 0; k <= N; k++) { const t = Math.PI / 2 + 2 * Math.PI * k / N; pts.push({ x: r1(r.cx + r.rx * Math.cos(t)), y: r1(r.cy + r.ry * Math.sin(t)), w: Math.round(r.w * 1000) / 1000 }); } out.push({ pts }); }
+  for (const l of lines.filter(Boolean)) {
+    // an even line, the ends keeping a little of how they were poured (a swell stays a swell)
+    const at = t => ({ x: r1(l.mx + l.ux * t), y: r1(l.my + l.uy * t) }), e0 = Math.max(0.85, Math.min(1.25, l.w0 / l.w)), e1 = Math.max(0.85, Math.min(1.25, l.w1 / l.w));
+    out.push({ pts: [Object.assign(at(l.t0), { w: Math.round(l.w * e0 * 1000) / 1000 }), Object.assign(at((l.t0 + l.t1) / 2), { w: Math.round(l.w * 1000) / 1000 }), Object.assign(at(l.t1), { w: Math.round(l.w * e1 * 1000) / 1000 })] });
+  }
+  for (const r of rest) out.push({ pts: r.pts.map(q => ({ x: r1(q.x), y: r1(q.y), w: Math.round(q.w * 1000) / 1000 })) });
+  m.pours = out;
+}
+const A2 = () => window.AquaStudio;
 function toFont(e) {
   const g = document.getElementById('cg'), svg = document.getElementById('csvg'), pt = svg.createSVGPoint();
   pt.x = e.clientX; pt.y = e.clientY; const p = pt.matrixTransform(g.getScreenCTM().inverse()); return [p.x, p.y];
@@ -256,6 +344,7 @@ function bindCanvas(root) {
     }
     const h = hit(x, y);
     if (cr.tool === 'erase') { snapshot(); cr.drag = { kind: 'erase', any: eraseAt(x, y) }; redrawSoon(); return; }
+    if (cr.tool === 'refine') { snapshot(); const t = new Set(); cr.drag = { kind: 'refine', touched: t, any: refineAt(x, y, t) }; redrawSoon(); return; }
     if (cr.tool === 'drop' || cr.tool === 'move') {
       if (h) { snapshot(); const o = h.type === 'drop' ? [{ ...m.drops[h.i] }] : m.pours[h.i].pts.map(q => ({ ...q })); cr.drag = { kind: 'move', h, x, y, o, moved: false }; return; }
       if (cr.tool === 'drop') { snapshot(); const p = e.altKey ? { x, y } : snapPoint(x, y, () => false); m.drops.push({ x: r1(p.x), y: r1(p.y), w: size }); cr.drag = { kind: 'move', h: { type: 'drop', i: m.drops.length - 1 }, x, y, o: [{ ...m.drops[m.drops.length - 1] }], moved: true }; redraw(true); }
@@ -280,11 +369,12 @@ function bindCanvas(root) {
   svg.onpointermove = e => {
     const [x, y] = toFont(e);
     if (coords) coords.textContent = `x ${Math.round(x)} · y ${Math.round(y)}`;
-    if (cr.tool === 'erase' && brush) { brush.setAttribute('cx', x); brush.setAttribute('cy', y); }
+    if ((cr.tool === 'erase' || cr.tool === 'refine') && brush) { brush.setAttribute('cx', x); brush.setAttribute('cy', y); brush.setAttribute('class', cr.tool); }
     const dr = cr.drag; if (!dr) return;
     const m = cr.model;
     if (dr.kind === 'pan') { const v = dr.v; setView({ x: v.x - (e.clientX - dr.cx) * dr.k, y: v.y + (e.clientY - dr.cy) * dr.k, w: v.w, h: v.h }); return; }
     if (dr.kind === 'erase') { if (eraseAt(x, y)) { dr.any = true; redrawSoon(); } return; }
+    if (dr.kind === 'refine') { if (refineAt(x, y, dr.touched)) { dr.any = true; redrawSoon(); } return; }
     if (dr.kind === 'marquee') {
       const x0 = Math.min(dr.x, x), x1 = Math.max(dr.x, x), y0 = Math.min(dr.y, y), y1 = Math.max(dr.y, y), inn = q => q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1, sel = dr.add.slice();
       m.pours.forEach((p, i) => p.pts.forEach((q, j) => { if (inn(q)) sel.push({ t: 'pour', i, j }); }));
@@ -320,6 +410,7 @@ function bindCanvas(root) {
     if (dr.kind === 'marquee') { renderSel(); return; }
     if (dr.kind === 'nodes' && !dr.moved) { cr.undo.pop(); return; }
     if (dr.kind === 'erase' && !dr.any) { cr.undo.pop(); return; }
+    if (dr.kind === 'refine') { if (!dr.any) { cr.undo.pop(); return; } settleRefined(dr.touched); }
     if (dr.kind === 'pour') {
       const p = dr.p;
       if (p.raw.length < 3) { cr.model.pours.pop(); const [x, y] = p.raw[0]; if (!hit(x, y)) cr.model.drops.push({ x: r1(x), y: r1(y), w: dr.w0 }); }
@@ -444,12 +535,13 @@ function room(root) {
       <div class="hint">${HINT[cr.tool]}</div>
       <div class="cr-zoom"><b data-z="out" title="Zoom out (−)">−</b><span id="cr-zoom" data-z="fit" title="Fit (0)">${Math.round(100 * VB.w / view().w)}%</span><b data-z="in" title="Zoom in (+)">+</b></div>
       <div class="cr-xy" id="cr-xy">Cmd/Ctrl + scroll zooms · Space-drag pans</div>
-      <div class="tools" id="tools">${tool('drop', 'Drop')}${tool('pour', 'Pour')}${tool('edit', 'Edit')}${tool('bend', 'Bend')}${tool('move', 'Move')}${tool('erase', 'Erase')}</div>
+      <div class="tools" id="tools">${tool('drop', 'Drop')}${tool('pour', 'Pour')}${tool('edit', 'Edit')}${tool('bend', 'Bend')}${tool('move', 'Move')}${tool('refine', 'Refine')}${tool('erase', 'Erase')}</div>
       ${n ? '' : `<div class="cr-empty">${cr.ch ? 'Tap to drop water.' : 'Say what you are making, on the left.<br>Then tap to drop water.'}</div>`}
     </div>
     <aside class="insp" id="insp">
       ${A().weightPicker()}
       <div id="cr-sel">${selPanel()}</div>
+      ${cr.tool === 'refine' ? `<h6>Refine brush</h6><div class="row"><label>Brush</label><input type="range" min="10" max="200" step="1" value="${cr.brush}" id="cr-brush"><div class="v">${cr.brush}</div></div><p class="small sub" style="margin:-6px 0 12px">Brush over the wobbly parts: each pass smooths the line, evens the width and drops the points it no longer needs. Go over a part again to calm it more.</p>` : ''}
       ${cr.tool === 'erase' ? `<h6>Eraser</h6><div class="row"><label>Brush</label><input type="range" min="4" max="120" step="1" value="${cr.brush}" id="cr-brush"><div class="v">${cr.brush}</div></div><p class="small sub" style="margin:-6px 0 12px">The brush's radius, in font units (a stem at Regular is 78). Zoom in for fine work.</p>` : ''}
       <h6>Drop size</h6>
       <div class="seg w" id="cr-size">${SIZES.map(([name], i) => `<b class="${cr.size === i ? 'on' : ''}" data-size="${i}">${name}</b>`).join('')}</div>
@@ -458,6 +550,7 @@ function room(root) {
       <div class="row"><label>Melt</label><input type="range" min="0" max="1" step="0.05" value="${m.tension == null ? 0.5 : m.tension}" id="cr-ten"><div class="v">${Math.round((m.tension == null ? 0.5 : m.tension) * 100)}</div></div>
       <p class="small sub" style="margin:-6px 0 12px">How far apart two drops can be and still pull into one, and how full the neck between them is.</p>
       <h6>Light to Black</h6>
+      <div class="btn ${n ? '' : 'off'}" id="cr-shape" title="Read every pour for what it means: rings become true ellipses with an even wall, near-straight strokes become straight lines, other strokes keep their course with fewer points; matching rings are made equal, broken lines joined">Shape up · make it typographic</div>
       <div class="btn pri ${n ? '' : 'off'}" id="cr-interpret">Interpret · find the spine</div>
       <div class="row"><label>Points</label><input type="range" min="0" max="1" step="0.05" value="${cr.neat}" id="cr-neat"><div class="v" style="width:64px">${cr.neat < 0.3 ? 'faithful' : cr.neat > 0.7 ? 'neat' : 'balanced'}</div></div>
       ${res ? (res.ok ? `<div class="banner ok cr-res"><span>✓</span><span>Works in every weight. ${res.points} points${res.counters ? `, ${res.counters} counter${res.counters > 1 ? 's' : ''}` : ''}, the same at Light and Black.</span></div>
@@ -499,6 +592,7 @@ function room(root) {
   ten.oninput = () => { if (!cr.tenSnap) { snapshot(); cr.tenSnap = true; } cr.model.tension = +ten.value; ten.nextElementSibling.textContent = Math.round(+ten.value * 100); redrawSoon(); };
   ten.onchange = () => { cr.tenSnap = false; done(); };
   root.querySelector('#cr-interpret').onclick = () => { if (n) interpret(); };
+  root.querySelector('#cr-shape').onclick = () => { if (!m.pours.length) return; snapshot(); shapeUp(); done(); };
   const add = root.querySelector('#cr-add'); if (add) add.onclick = addToAqua;
   const ed = root.querySelector('#cr-edit'); if (ed) ed.onclick = () => { const g = D.newGlyphs()[cr.key]; if (g) A().setGlyph(g.ch); };
   const sp = root.querySelector('#cr-spine'); if (sp) sp.onchange = () => { cr.spine = sp.checked; A().renderRoom(); };
@@ -530,7 +624,9 @@ function keydown(e) {
   if (k === 't') { tidy(); return true; }
   return false;
 }
-window.AquaCreate = { room, keydown, state: cr, interpret, tidy, addToAqua, open, fresh, undo, redo };
+let qT = 0;
+function quickStem(v) { cancelAnimationFrame(qT); qT = requestAnimationFrame(() => { const w = document.getElementById('water'); if (w) w.setAttribute('d', liveD(v, 10)); const sp = document.getElementById('spine'); if (sp) sp.innerHTML = ''; }); }
+window.AquaCreate = { shapeUp, quickStem, room, keydown, state: cr, interpret, tidy, addToAqua, open, fresh, undo, redo };
 addEventListener('keyup', e => { if (e.key === ' ') cr.space = false; });
 })();
 

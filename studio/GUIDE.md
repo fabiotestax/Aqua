@@ -117,6 +117,15 @@ own drawing of it.
 - **Move** (V) carries a whole drop or pour. **Erase** (E) is a round brush that wipes water
   away exactly where it passes, cutting a pour in two if it crosses it. Set its size on the
   right.
+- **Refine** (R) is a brush for calming water by hand. Brush over a wobbly part: each pass
+  smooths the line, evens the width and drops the points it no longer needs, so a run gets
+  straighter and a curve rounder. Go over it again to calm it more; the size is on the right.
+- **Shape up** (button on the right) reads the whole glyph for what you meant: a pour that
+  closes becomes a true ellipse with an even wall, a stroke that is nearly straight becomes a
+  straight line (settled level, upright or at 45° when it is close), any other stroke keeps
+  its course with fewer points; rings of nearly the same size are made the same, strokes that
+  continue one another become one, and every free end stays round. Undo brings back what was
+  there.
 - **Zoom** with Cmd/Ctrl + scroll (or pinch), the − / + buttons, or the + and − keys; 0 fits.
   Scroll or Space-drag pans. Zoomed in, a fine grid shows every 10 units (5 closer still),
   and the cursor's position is shown in font units at the bottom left.

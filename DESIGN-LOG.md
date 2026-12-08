@@ -30,6 +30,15 @@ https://github.com/fabiotestax/Aqua/commits/claude/aqua-kit-setup-stage-1-26lpix
 
 ---
 
+## 8 December 2026, after midnight — Create leads to Aqua's style
+
+Fabio poured a % and got wobbly, lumpy, alien-script water. Two tools now lead the canvas toward
+the right style: a Refine brush that calms wobble where it passes (fewer points, straighter
+runs, an even width), and Shape up, which reads each pour for what it means (ring → true
+ellipse, near-straight → straight line, the rest smoothed), makes matching rings equal and
+joins broken lines. Also fixed: dragging the thickness slider froze the page (every step
+redrew everything).
+
 ## 8 December 2026, late night — the water k v x z e, and choosing what text uses
 
 The "softened" k, v, x, z and e of the first reshape table were only a picture (a blur, then

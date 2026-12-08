@@ -122,8 +122,19 @@ function weightPicker() {
 }
 function bindWeightPicker(root) {
   root.querySelectorAll('[data-act="weights"] b').forEach(b => b.onclick = () => setStem(+b.dataset.stem));
-  root.querySelectorAll('[data-act="stem"]').forEach(i => i.oninput = () => setStem(+i.value));
+  // while the slider moves, only a quick preview (the Create room redraws its water roughly,
+  // other rooms at most once a frame); the full redraw comes when it is let go
+  root.querySelectorAll('[data-act="stem"]').forEach(i => {
+    i.oninput = () => {
+      const v = +i.value, out = i.parentElement.querySelector('.v'); if (out) out.textContent = v;
+      if (S.room === 'Create' && window.AquaCreate) { S.stem = v; window.AquaCreate.quickStem(v); return; }
+      if (stemRaf) cancelAnimationFrame(stemRaf);
+      stemRaf = requestAnimationFrame(() => { stemRaf = 0; setStem(v); const n = document.querySelector('[data-act="stem"]'); if (n && document.activeElement !== n) n.focus(); });
+    };
+    i.onchange = () => setStem(+i.value);
+  });
 }
+let stemRaf = 0;
 function healthLines(rep) {
   return `<div class="health">${H.lines(rep).map(l =>
     `<b class="${l.ok === true ? '' : l.ok === false ? 'x' : 'q'}">${l.ok === true ? '✓' : l.ok === false ? '!' : '?'}</b>${esc(l.text)}<br>`).join('')}</div>`;
