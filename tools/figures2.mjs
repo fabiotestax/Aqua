@@ -171,6 +171,17 @@ const G = {
 G['2b'] = s => G['2'](s, { turn: 0.56, round: true, open: 0.72 });
 // third option: the same round top, the opening a little lower and cut on a gentle slant
 G['2c'] = s => G['2'](s, { turn: 0.52, round: true, open: 0.80, angled: 0.40 });
+// e: the round hook family at the x-height. Whole rounds top and bottom (the o's width), a flat
+// bar across, the lower stroke rolling round the bottom and ending round just past the curve,
+// as the 2 and the S end. The eye is round on top and meets the bar on small rounds.
+G['e'] = (s, o = {}) => { const r = R(s), t = th(s), W = 379, xh = 521, ov = 7, y0 = -ov, y1 = xh + ov;
+  const yBar = (o.bar || 0.54) * xh, yB = yBar - t / 2, yT = yBar + t / 2;
+  const ro = W / 2, rbr = (o.tail || 0.80) * W / 2, ci = (W - 2 * s) / 2;
+  const yLo = o.open ? y0 + o.open * (yB - y0) : y0 + rbr / 0.9 + 4;             // the opening: just past the bottom-right round
+  const whole = (v, side) => [v, 0, side ? 0.9 : 0.48];
+  return poly([[W, yLo], [W, y0], [0, y0], [0, y1], [W, y1], [W, yB], [s, yB], [s, y0 + t], [W - s, y0 + t], [W - s, yLo]],
+              [r.term, whole(rbr, 1), whole(ro), whole(ro, 1), whole(ro, 1), r.bar, [r.join, 0.4], whole(ci, 1), [ci * 0.8, 0, 0.55], r.term])
+       + poly([[s, yT], [W - s, yT], [W - s, y1 - t], [s, y1 - t]], [[0.35 * s, 0.3], [0.35 * s, 0.3], [ci, 0, 0.62], [ci, 0, 0.62]]); };   // the eye: round on top, small rounds on the bar
 // S with the 2's round hook on both bowls
 G['Sb'] = s => G['S'](s, { hook: true });
 // 9: the 6 turned half round
