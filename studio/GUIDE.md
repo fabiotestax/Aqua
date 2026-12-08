@@ -117,6 +117,13 @@ own drawing of it.
 - **Move** (V) carries a whole drop or pour. **Erase** (E) is a round brush that wipes water
   away exactly where it passes, cutting a pour in two if it crosses it. Set its size on the
   right.
+- **Clean up** (right-hand side), three ways to take out the imperfections:
+  **Calm** is a slider for the whole glyph, from "as poured" to "very calm": drag it and the
+  wobble, the lumps and the extra points melt away live; let go when it looks right.
+  **Flaws** are marked on the canvas in red: a lump or a pinch in the thickness, a wobble in
+  the line, two pours meeting end to end. Click a mark to fix that spot, or **Fix all**; Hide
+  takes the marks away. **This stroke is…**: with Edit (A), click a node of a stroke and say
+  what it is (straight, a ring, a smooth curve, even in thickness, or let Aqua decide).
 - **Refine** (R) is a brush for calming water by hand. Brush over a wobbly part: each pass
   smooths the line, evens the width and drops the points it no longer needs, so a run gets
   straighter and a curve rounder. Go over it again to calm it more; the size is on the right.

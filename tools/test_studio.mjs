@@ -401,6 +401,17 @@ await p.evaluate(() => { const c = window.AquaCreate.state; c.model = { drops: [
 { const at = (x, y) => p.evaluate(([x, y]) => { const g = document.getElementById('cg'), svg = document.getElementById('csvg'), pt = svg.createSVGPoint(); pt.x = x; pt.y = y; const q = pt.matrixTransform(g.getScreenCTM()); return [q.x, q.y]; }, [x, y]);
   let [a, c] = await at(150, 300); await p.mouse.move(a, c); await p.mouse.down(); for (const x of [200, 250, 300, 350, 400, 450, 300, 200, 300, 400]) { [a, c] = await at(x, 300); await p.mouse.move(a, c, { steps: 3 }); } await p.mouse.up(); await p.waitForTimeout(150); }
 ok(await p.evaluate(() => { const P = window.AquaCreate.state.model.pours[0].pts; return P.length < 25 && Math.max(...P.slice(1, -1).map(q => Math.abs(q.y - 300))) < 6; }), 'the Refine brush calms a zigzag: fewer points, almost straight');
+// Clean up: flaws marked, Calm melts them, Fix all fixes the rest, a stroke told it is straight
+await p.evaluate(() => { const c = window.AquaCreate.state; let sd = 11; const r = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647 - 0.5; };
+  const ring = Array.from({ length: 31 }, (_, i) => { const a = Math.PI / 2 + 2 * Math.PI * i / 30; return { x: 200 + (100 + 18 * r()) * Math.cos(a), y: 300 + (120 + 18 * r()) * Math.sin(a), w: 0.8 + 0.4 * r() }; }); ring[30] = Object.assign({}, ring[0]);
+  c.model = { drops: [], pours: [{ pts: ring }, { pts: [{ x: 420, y: 0, w: 1 }, { x: 450, y: 150, w: 1.3 }, { x: 470, y: 300, w: 1 }] }, { pts: [{ x: 472, y: 305, w: 1 }, { x: 500, y: 500, w: 1 }] }], tension: 0.5 }; c.tool = 'drop'; window.AquaStudio.renderRoom(); });
+ok(await p.evaluate(() => window.AquaCreate.flaws().length >= 3 && document.querySelectorAll('#flaws .flaw').length === window.AquaCreate.flaws().length), 'flaws are found and marked on the canvas');
+await p.evaluate(() => { const k = document.getElementById('cr-calm'); k.value = 0.7; k.dispatchEvent(new Event('input')); k.dispatchEvent(new Event('change')); }); await p.waitForTimeout(200);
+const fl1 = await p.evaluate(() => window.AquaCreate.flaws().length);
+await p.click('#cr-fixall').catch(() => {}); await p.waitForTimeout(200);
+ok(await p.evaluate(() => window.AquaCreate.flaws().length === 0 && window.AquaCreate.state.model.pours.length === 2), `Calm melts most of them (${fl1} left), Fix all the rest, and the two pours meeting end to end become one`);
+await p.evaluate(() => { window.AquaCreate.strokeAs(1, 'straight'); });
+ok(await p.evaluate(() => window.AquaCreate.state.model.pours[1].pts.length === 3), 'a stroke told it is straight becomes a straight line');
 await p.evaluate(() => { window.AquaCreate.state.tool = 'drop'; });
 // a ligature: f + i typed together become one glyph
 await p.click('[data-act="fresh"]'); await p.fill('#cr-ch', 'fi'); await p.waitForTimeout(900);

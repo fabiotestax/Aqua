@@ -125,12 +125,13 @@ function canvasSVG(s, cell = 4) {
     <g id="cg" transform="scale(1,-1)"><g id="guides">${guidesSVG()}</g><g id="ref">${refSVG(s)}</g>
       <path id="water" class="water" d="${shownD(s, cell)}" fill-rule="nonzero"/>
       <g id="spine">${spineSVG(s)}${pointsSVG(s)}</g><g id="nodes">${nodesSVG()}</g>
-      <g id="snapg"></g><circle id="brush" r="${cr.brush}" cx="-9999" cy="-9999"/></g></svg>`;
+      <g id="flaws">${flawsSVG()}</g><g id="snapg"></g><circle id="brush" r="${cr.brush}" cx="-9999" cy="-9999"/></g></svg>`;
 }
 function redraw(fast) {
   const s = A().S.stem, w = document.getElementById('water'); if (!w) return;
   w.setAttribute('d', liveD(s, fast ? 9 : 4));
   const sp = document.getElementById('spine'); if (sp) sp.innerHTML = fast ? '' : spineSVG(s) + pointsSVG(s);
+  const fl = document.getElementById('flaws'); if (fl) fl.innerHTML = fast ? '' : flawsSVG();
   const nd = document.getElementById('nodes'); if (nd) nd.innerHTML = nodesSVG();
 }
 let raf = 0;
@@ -221,6 +222,121 @@ function snapPoint(x, y, skip) {
   if (sx !== x) lines.push(`<line class="snapl" x1="${sx}" x2="${sx}" y1="${sy - 4000}" y2="${sy + 4000}"/>`);
   if (sy !== y) lines.push(`<line class="snapl" x1="${sx - 4000}" x2="${sx + 4000}" y1="${sy}" y2="${sy}"/>`);
   return { x: sx, y: sy, lines: lines.join('') };
+}
+
+// ── Clean-up: calm, flaws, and telling a stroke what it is ──
+// All three work on a pour's dense spine (its curve sampled every 14 units, width included),
+// then give it back as a few nodes. Smoothing is Taubin's (a step in, a slightly larger step
+// out), so a ring is calmed without shrinking.
+const denseOf = p => { const D = E.pourSpine(p); return { D: D.map(q => q.slice()), closed: !!D.closed }; };
+function fromDense(D, closed, tol) {
+  const P = closed ? D.concat([D[0].slice()]) : D;
+  return rdp(P, tol).map(q => ({ x: r1(q[0]), y: r1(q[1]), w: Math.round(q[2] * 1000) / 1000 }));
+}
+function taubin(D, closed, iters, lo = 0, hi = D.length - 1, widthToo = 1) {
+  const n = D.length; if (n < 3) return D;
+  const inRange = i => i >= lo && i <= hi && (closed || (i > 0 && i < n - 1));
+  for (let it = 0; it < iters; it++) for (const f of [0.5, -0.53]) {
+    const C = D.map(q => q.slice());
+    for (let i = 0; i < n; i++) {
+      if (!inRange(i)) continue;
+      const a = C[closed ? (i - 1 + n) % n : i - 1], b = C[closed ? (i + 1) % n : i + 1];
+      D[i][0] = C[i][0] + f * ((a[0] + b[0]) / 2 - C[i][0]); D[i][1] = C[i][1] + f * ((a[1] + b[1]) / 2 - C[i][1]);
+      if (widthToo && f > 0) D[i][2] = C[i][2] + f * widthToo * ((a[2] + b[2]) / 2 - C[i][2]);
+    }
+  }
+  return D;
+}
+// Calm, 0 to 1, from a copy of the model as it was when the slider was picked up
+function calmed(base, a) {
+  const m = clone(base);
+  if (a <= 0) return m;
+  m.pours = m.pours.map(p => {
+    if (p.pts.length < 3) return p;
+    const { D, closed } = denseOf(p);
+    taubin(D, closed, Math.round(2 + a * 26), 0, D.length - 1, 1);
+    // the width settles toward the stroke's own median, except where a pour starts or ends
+    const med = D.map(q => q[2]).sort((x, y) => x - y)[D.length >> 1];
+    D.forEach((q, i) => { const endish = !closed && (i < 2 || i > D.length - 3); if (!endish) q[2] += a * 0.7 * (med - q[2]); });
+    return { pts: fromDense(D, closed, 1.5 + a * 7) };
+  });
+  return m;
+}
+// Flaws: where the thickness swells or pinches against its surroundings, where the path
+// wobbles, and where one pour restarts on top of another
+function flaws() {
+  const out = [], m = cr.model, s = A().S.stem;
+  m.pours.forEach((p, pi) => {
+    if (p.pts.length < 2) return;
+    const { D, closed } = denseOf(p), n = D.length; if (n < 6) return;
+    const at = i => D[closed ? (i + n) % n : Math.max(0, Math.min(n - 1, i))];
+    const turn = i => { const a = at(i - 1), b = at(i), c = at(i + 1); const t = Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.atan2(b[1] - a[1], b[0] - a[0]); return Math.atan2(Math.sin(t), Math.cos(t)); };
+    for (let i = closed ? 0 : 3; i < (closed ? n : n - 3); i++) {
+      let wa = 0, ta = 0, k = 0; for (let d = -5; d <= 5; d++) { if (!d) continue; wa += at(i + d)[2]; ta += turn(i + d); k++; } wa /= k; ta /= k;
+      const w = D[i][2];
+      if (Math.abs(w - wa) / wa > 0.14 && Math.abs(w - wa) >= Math.max(Math.abs(at(i - 1)[2] - wa), Math.abs(at(i + 1)[2] - wa))) out.push({ x: D[i][0], y: D[i][1], kind: w > wa ? 'blob' : 'pinch', pi, i });
+      const tw = Math.abs(turn(i) - ta);
+      if (tw > 0.2 && tw >= Math.abs(turn(i - 1) - ta) && tw >= Math.abs(turn(i + 1) - ta)) out.push({ x: D[i][0], y: D[i][1], kind: 'wobble', pi, i });
+    }
+  });
+  // restarts: a pour's end lying on another pour, running the same way
+  m.pours.forEach((p, pi) => {
+    if (p.pts.length < 2 || isLoop(p)) return;
+    for (const e of [0, p.pts.length - 1]) {
+      const q = p.pts[e], nb = p.pts[e === 0 ? 1 : p.pts.length - 2], dir = Math.atan2(q.y - nb.y, q.x - nb.x);
+      m.pours.forEach((o, oi) => {
+        if (oi === pi || isLoop(o)) return;
+        for (const f of [0, o.pts.length - 1]) {
+          const r = o.pts[f], rn = o.pts[f === 0 ? 1 : o.pts.length - 2];
+          if (Math.hypot(q.x - r.x, q.y - r.y) > 0.6 * s * Math.max(q.w, r.w) + 20) continue;
+          const d2 = Math.atan2(rn.y - r.y, rn.x - r.x), diff = Math.abs(Math.atan2(Math.sin(dir - d2), Math.cos(dir - d2)));
+          if (diff < 0.5 && pi < oi) out.push({ x: (q.x + r.x) / 2, y: (q.y + r.y) / 2, kind: 'restart', pi, e, oi, f });
+        }
+      });
+    }
+  });
+  // one mark per place
+  const kept = [];
+  for (const f of out) if (!kept.some(k => k.pi === f.pi && Math.hypot(k.x - f.x, k.y - f.y) < 45)) kept.push(f);
+  return kept;
+}
+const FLAW = { blob: 'a lump in the thickness', pinch: 'a pinch in the thickness', wobble: 'a wobble in the line', restart: 'two pours meeting end to end' };
+function fixFlaw(f) {
+  const m = cr.model;
+  if (f.kind === 'restart') {
+    const A1 = m.pours[f.pi], B1 = m.pours[f.oi]; if (!A1 || !B1) return;
+    let a = A1.pts.slice(), b = B1.pts.slice();
+    if (f.e === 0) a.reverse(); if (f.f !== 0) b.reverse();
+    const joined = a.concat(b.slice(1)), pour = { pts: joined };
+    const { D, closed } = denseOf(pour); const mid = a.length > 1 ? Math.round(D.length * a.length / joined.length) : 0;
+    taubin(D, closed, 10, Math.max(0, mid - 8), Math.min(D.length - 1, mid + 8));
+    m.pours[f.pi] = { pts: fromDense(D, closed, 3) }; m.pours.splice(f.oi, 1);
+    return;
+  }
+  const p = m.pours[f.pi]; if (!p) return;
+  const { D, closed } = denseOf(p), n = D.length;
+  const lo = closed ? f.i - 6 : Math.max(0, f.i - 6), hi = closed ? f.i + 6 : Math.min(n - 1, f.i + 6);
+  // rotate a ring so the range does not wrap
+  let R = D, off = 0; if (closed && (lo < 0 || hi >= n)) { off = (lo + n) % n; R = D.slice(off).concat(D.slice(0, off)); }
+  const L = closed && (lo < 0 || hi >= n) ? 0 : lo, H = closed && (lo < 0 || hi >= n) ? 12 : hi;
+  if (f.kind === 'wobble') taubin(R, closed, 12, L, H, 0.5);
+  else { const ws = R.filter((q, i) => i < L || i > H).map(q => q[2]); const target = ws.length ? ws.reduce((a, b) => a + b, 0) / ws.length : R[f.i][2]; for (let i = L; i <= H; i++) { const k = 1 - Math.abs(i - (L + H) / 2) / ((H - L) / 2 + 1); R[i][2] += k * (target - R[i][2]); } taubin(R, closed, 3, L, H, 1); }
+  m.pours[f.pi] = { pts: fromDense(R, closed, 2.5) };
+}
+// one stroke, told what it is
+function strokeAs(pi, what) {
+  const m = cr.model, p = m.pours[pi]; if (!p) return;
+  const keep = m.pours; m.pours = [p];
+  if (what === 'shape') shapeUp();
+  else if (what === 'straight') { const sp = E.pourSpine(p); const a = sp[0], b = sp[sp.length - 1]; m.pours = [{ pts: [{ x: r1(a[0]), y: r1(a[1]), w: p.pts[0].w }, { x: r1((a[0] + b[0]) / 2), y: r1((a[1] + b[1]) / 2), w: p.pts[p.pts.length >> 1].w }, { x: r1(b[0]), y: r1(b[1]), w: p.pts[p.pts.length - 1].w }] }]; }
+  else if (what === 'smooth') { const { D, closed } = denseOf(p); taubin(D, closed, 20, 0, D.length - 1, 0); m.pours = [{ pts: fromDense(D, closed, 4) }]; }
+  else if (what === 'even') { const med = p.pts.map(q => q.w).sort((x, y) => x - y)[p.pts.length >> 1]; m.pours = [{ pts: p.pts.map(q => Object.assign({}, q, { w: med })) }]; }
+  const done1 = m.pours[0]; m.pours = keep; m.pours[pi] = done1;
+}
+function flawsSVG() {
+  if (cr.drag || cr.hideFlaws) return '';
+  const k = unitPx();
+  return flaws().map((f, i) => `<g class="flaw ${f.kind}" data-flaw="${i}"><title>${FLAW[f.kind]} · click to fix</title><circle cx="${r1(f.x)}" cy="${r1(f.y)}" r="${16 * k}" style="stroke-width:${2.4 * k}"/><circle class="dot" cx="${r1(f.x)}" cy="${r1(f.y)}" r="${4 * k}"/></g>`).join('');
 }
 
 // ── Refine: calm the water where the brush passes ──
@@ -321,6 +437,8 @@ function bindCanvas(root) {
   const brush = root.querySelector('#brush'), coords = root.querySelector('#cr-xy'), snapg = root.querySelector('#snapg');
   svg.onpointerdown = e => {
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    const fl = e.target.closest && e.target.closest('[data-flaw]');
+    if (fl && !e.button && !['refine', 'erase', 'pour'].includes(cr.tool)) { const f = flaws()[+fl.dataset.flaw]; if (f) { snapshot(); fixFlaw(f); done(); } return; }
     if (e.button === 1 || cr.space) { cr.drag = { kind: 'pan', cx: e.clientX, cy: e.clientY, k: unitPx(), v: { ...view() } }; svg.setPointerCapture(e.pointerId); e.preventDefault(); return; }
     if (e.button) return;
     const [x, y] = toFont(e), m = cr.model, size = SIZES[cr.size][1];
@@ -439,7 +557,9 @@ function selPanel() {
   const one = cr.sel.length === 1 ? nodeRef(cr.sel[0]) : null, ws = cr.sel.map(q => nodeRef(q).w), wAvg = ws.reduce((a, b) => a + b, 0) / ws.length;
   return `<h6>${cr.sel.length === 1 ? (cr.sel[0].t === 'drop' ? 'Drop' : 'Node') : `${cr.sel.length} nodes`}</h6>
     <div class="numrow">${one ? `<label>X<input type="number" step="1" id="nx" value="${Math.round(one.x * 10) / 10}"></label><label>Y<input type="number" step="1" id="ny" value="${Math.round(one.y * 10) / 10}"></label>` : ''}<label>Width<input type="number" step="0.05" min="0.1" max="3.5" id="nw" value="${Math.round(wAvg * 100) / 100}"></label></div>
-    <p class="small sub" style="margin:4px 0 12px">Width in stems: 1 is as thick as the stem at every weight.</p>`;
+    <p class="small sub" style="margin:4px 0 12px">Width in stems: 1 is as thick as the stem at every weight.</p>
+    ${(() => { const ps = [...new Set(cr.sel.filter(q => q.t === 'pour').map(q => q.i))]; if (ps.length !== 1) return ''; const loop = isLoop(cr.model.pours[ps[0]]);
+      return `<h6>This stroke is…</h6><div class="intent" data-pi="${ps[0]}">${loop ? '<b data-as="shape" title="A true ellipse with an even wall">a ring</b>' : '<b data-as="straight" title="A straight line from end to end">straight</b>'}<b data-as="smooth" title="The same course, without the wobble">a smooth curve</b><b data-as="even" title="One thickness all along">even in thickness</b>${loop ? '' : '<b data-as="shape" title="Let Shape up decide">let Aqua decide</b>'}</div>`; })()}`;
 }
 function renderSel(liveOnly) {
   const box = document.getElementById('cr-sel'); if (!box) return;
@@ -447,6 +567,7 @@ function renderSel(liveOnly) {
   box.innerHTML = selPanel(); bindSel(box);
 }
 function bindSel(box) {
+  box.querySelectorAll('.intent [data-as]').forEach(b => b.onclick = () => { const pi = +b.parentElement.dataset.pi; snapshot(); strokeAs(pi, b.dataset.as); cr.sel = []; done(); });
   const set = (k, v) => { if (!isFinite(v)) return; snapshot(); cr.sel.forEach(q => { const n = nodeRef(q); if (n) n[k] = k === 'w' ? Math.max(0.1, Math.min(3.5, v)) : v; }); done(); };
   const a = box.querySelector('#nx'), b = box.querySelector('#ny'), c = box.querySelector('#nw');
   [[a, 'x'], [b, 'y'], [c, 'w']].forEach(([el, k]) => { if (!el) return; el.onchange = () => set(k, +el.value); el.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') el.blur(); }; });
@@ -550,6 +671,10 @@ function room(root) {
       <div class="row"><label>Melt</label><input type="range" min="0" max="1" step="0.05" value="${m.tension == null ? 0.5 : m.tension}" id="cr-ten"><div class="v">${Math.round((m.tension == null ? 0.5 : m.tension) * 100)}</div></div>
       <p class="small sub" style="margin:-6px 0 12px">How far apart two drops can be and still pull into one, and how full the neck between them is.</p>
       <h6>Light to Black</h6>
+      <h6>Clean up</h6>
+      <div class="row calmrow"><label>Calm</label><input type="range" min="0" max="1" step="0.02" value="0" id="cr-calm" ${m.pours.length ? '' : 'disabled'}><div class="v" id="cr-calmv">as poured</div></div>
+      <p class="small sub" style="margin:-6px 0 8px">Drag to calm the whole glyph: the wobble, the lumps and the extra points melt away as you go. Let go when it looks right.</p>
+      ${(() => { const F = m.pours.length ? flaws() : []; return F.length ? `<div class="flawbar"><span><i class="fdot"></i>${F.length} flaw${F.length > 1 ? 's' : ''} marked on the canvas</span><a href="#" id="cr-fixall">Fix all</a><a href="#" id="cr-hideflaws">${cr.hideFlaws ? 'Show' : 'Hide'}</a></div><p class="small sub" style="margin:2px 0 10px">Click a red mark to fix that spot: ${[...new Set(F.map(f => FLAW[f.kind]))].join(', ')}.</p>` : (m.pours.length ? '<p class="small sub" style="margin:0 0 10px">No flaws found. ✓</p>' : ''); })()}
       <div class="btn ${n ? '' : 'off'}" id="cr-shape" title="Read every pour for what it means: rings become true ellipses with an even wall, near-straight strokes become straight lines, other strokes keep their course with fewer points; matching rings are made equal, broken lines joined">Shape up · make it typographic</div>
       <div class="btn pri ${n ? '' : 'off'}" id="cr-interpret">Interpret · find the spine</div>
       <div class="row"><label>Points</label><input type="range" min="0" max="1" step="0.05" value="${cr.neat}" id="cr-neat"><div class="v" style="width:64px">${cr.neat < 0.3 ? 'faithful' : cr.neat > 0.7 ? 'neat' : 'balanced'}</div></div>
@@ -592,6 +717,13 @@ function room(root) {
   ten.oninput = () => { if (!cr.tenSnap) { snapshot(); cr.tenSnap = true; } cr.model.tension = +ten.value; ten.nextElementSibling.textContent = Math.round(+ten.value * 100); redrawSoon(); };
   ten.onchange = () => { cr.tenSnap = false; done(); };
   root.querySelector('#cr-interpret').onclick = () => { if (n) interpret(); };
+  const calm = root.querySelector('#cr-calm');
+  if (calm) {
+    calm.oninput = () => { if (!cr.calmBase) { snapshot(); cr.calmBase = clone(cr.model); } const a = +calm.value; cr.model = calmed(cr.calmBase, a); root.querySelector('#cr-calmv').textContent = a < 0.05 ? 'as poured' : a > 0.9 ? 'very calm' : Math.round(a * 100) + '%'; redrawSoon(); };
+    calm.onchange = () => { cr.calmBase = null; done(); };
+  }
+  const fa = root.querySelector('#cr-fixall'); if (fa) fa.onclick = e => { e.preventDefault(); snapshot(); for (let k = 0; k < 4; k++) { const F = flaws(); if (!F.length) break; F.slice().sort((a, b) => b.pi - a.pi || (b.i || 0) - (a.i || 0)).forEach(f => fixFlaw(f)); } done(); };
+  const hf = root.querySelector('#cr-hideflaws'); if (hf) hf.onclick = e => { e.preventDefault(); cr.hideFlaws = !cr.hideFlaws; A().renderRoom(); };
   root.querySelector('#cr-shape').onclick = () => { if (!m.pours.length) return; snapshot(); shapeUp(); done(); };
   const add = root.querySelector('#cr-add'); if (add) add.onclick = addToAqua;
   const ed = root.querySelector('#cr-edit'); if (ed) ed.onclick = () => { const g = D.newGlyphs()[cr.key]; if (g) A().setGlyph(g.ch); };
@@ -626,7 +758,7 @@ function keydown(e) {
 }
 let qT = 0;
 function quickStem(v) { cancelAnimationFrame(qT); qT = requestAnimationFrame(() => { const w = document.getElementById('water'); if (w) w.setAttribute('d', liveD(v, 10)); const sp = document.getElementById('spine'); if (sp) sp.innerHTML = ''; }); }
-window.AquaCreate = { shapeUp, quickStem, room, keydown, state: cr, interpret, tidy, addToAqua, open, fresh, undo, redo };
+window.AquaCreate = { calmed, flaws, fixFlaw, strokeAs, shapeUp, quickStem, room, keydown, state: cr, interpret, tidy, addToAqua, open, fresh, undo, redo };
 addEventListener('keyup', e => { if (e.key === ' ') cr.space = false; });
 })();
 

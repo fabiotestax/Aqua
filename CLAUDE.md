@@ -168,7 +168,13 @@ evens its width (falloff by distance), then RDP at 3 on release. **Shape up** (`
 pours → 12-node ellipses (centroid, RMS radii, median width); near-straight pours (deviation
 < 7% of length or 12 units) → least-squares lines, angle snapped to 0/45/90 within 5°, three
 nodes, end widths kept within 0.85–1.25 of the median; others → RDP 8 + smoothing; rings within
-20% in size equalised; collinear lines merged. The thickness slider in Create only redraws the
+20% in size equalised; collinear lines merged. **Clean up:** `calmed(base, a)` (Taubin smoothing on each pour's dense spine, 2 + 26a
+passes, width toward the stroke's median except at its ends, RDP 1.5 + 7a back to nodes) from a
+copy taken when the Calm slider is picked up; `flaws()` finds width lumps and pinches (> 14%
+against ±5 samples), wobbles (turn > 0.2 rad off the local mean) and restarts (two pours' ends
+together, running the same way), one mark per 45 units, drawn in `#flaws`; `fixFlaw` smooths
+±6 samples there or joins the restart into one pour; `strokeAs(pi, 'straight' | 'smooth' |
+'even' | 'shape')` from the Edit inspector. The thickness slider in Create only redraws the
 water roughly while dragging (`quickStem`), other rooms once a frame; the full redraw is on
 release.
 **Tidy anywhere:** `tidyPair(ch, neat)` / `tidyGlyph(ch)` in the engine redraw any glyph with
@@ -309,8 +315,8 @@ multi-select, marquee, pan, add / remove point, measure, cheat sheet, one-weight
 variations, save/open, autosave, import, forget, spacing, the built font, the digits, the
 Health counts and categories, the new-letter dialog, drops letters, the tracer, the skeleton
 library, liquid joins, simplify, Aqua's construction through the dialog and the Health
-room, the polish, copy/paste in both editors, the blob tool, the phone layout, handles and Preview, the Create room (variations, Tidy, ligatures, precise editing, the brush), History, In text, Spacing by eye, Refine and Shape up —
-132 checks) and must stay green.
+room, the polish, copy/paste in both editors, the blob tool, the phone layout, handles and Preview, the Create room (variations, Tidy, ligatures, precise editing, the brush), History, In text, Spacing by eye, Refine and Shape up, Clean up —
+135 checks) and must stay green.
 
 **On a phone** (below 820px, the `@media` block at the end of `studio.css`) the Studio is one
 column that scrolls: the top bar wraps and the rooms become a strip you swipe (the open room
