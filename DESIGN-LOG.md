@@ -30,6 +30,16 @@ https://github.com/fabiotestax/Aqua/commits/claude/aqua-kit-setup-stage-1-26lpix
 
 ---
 
+## 8 December 2026, night — precision in Create, variations inside the glyph, Tidy in Glyphs, History
+
+Fabio: creating should be exact, the eraser was too coarse, variations must not fill the
+letter table, the polish button belongs in the Glyphs room too, and work should save itself
+with version control. Pours now keep a few nodes with a smooth curve through them; the Edit
+tool moves nodes exactly (arrows, typed numbers, snapping to the guides); the eraser is a
+brush that cuts where it passes; the canvas zooms and pans with a fine grid. Variations live
+under their glyph. Tidy up is in the Glyphs inspector for every letter (Forget the tidy undoes
+it). Every change is kept in the History panel. No glyph of the set was changed.
+
 ## 8 December 2026, late — Create: variations you can find, Tidy, ligatures
 
 Fabio poured a second asterisk and could not find it: it had been saved as asterisk.alt1 but

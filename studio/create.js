@@ -18,6 +18,7 @@ const SIZES = [['Tiny', 0.45], ['Small', 0.75], ['Medium', 1.15], ['Big', 1.7]];
 const ICON = {
   drop: '<svg viewBox="0 0 20 20"><path d="M10 3c3 4 5 6 5 9a5 5 0 0 1-10 0c0-3 2-5 5-9z"/></svg>',
   pour: '<svg viewBox="0 0 20 20"><path d="M4 6a3 3 0 1 1 3 3c3 0 4 1 6 4 1 1.5 2 2.5 3 3"/></svg>',
+  edit: '<svg viewBox="0 0 20 20"><path d="M4 3l12 7-5 1-3 5z"/></svg>',
   bend: '<svg viewBox="0 0 20 20"><path d="M3 15c3-8 11-8 14 0"/><circle cx="10" cy="9" r="1.6"/></svg>',
   move: '<svg viewBox="0 0 20 20"><path d="M10 2v16M2 10h16M7 5l3-3 3 3M7 15l3 3 3-3M5 7l-3 3 3 3M15 7l3 3-3 3"/></svg>',
   erase: '<svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg>'
@@ -25,16 +26,17 @@ const ICON = {
 const HINT = {
   drop: 'tap to drop water · drag a drop to move it · drops that come close melt into one',
   pour: 'drag to pour · start on a drop to stretch it · it swells where it starts and thins to a tail',
+  edit: 'click a node · Shift or drag a box for more · arrows nudge · double-click a pour to add a node · Delete removes',
   bend: 'drag a pour to bend it, softly, like pulling a stream',
   move: 'drag a drop or a pour to move it',
-  erase: 'tap a drop or a pour to lift it off'
+  erase: 'brush over water to wipe it away, exactly where you pass · set the brush size on the right'
 };
-const KEYS = { d: 'drop', f: 'pour', b: 'bend', v: 'move', e: 'erase' };
+const KEYS = { d: 'drop', f: 'pour', a: 'edit', b: 'bend', v: 'move', e: 'erase' };
 
 const load = () => { try { return JSON.parse(localStorage.getItem('aqua.create')) || null; } catch { return null; } };
-const blank = () => ({ ch: '', mode: 'variation', liga: 'always', neat: 0.5, key: null, model: { drops: [], pours: [], tension: 0.5 }, size: 2, tool: 'drop', ref: 0.14 });
-const cr = Object.assign(blank(), load() || {}, { undo: [], redo: [], result: null, spine: false, drag: null, scrub: null });
-const persist = () => { try { localStorage.setItem('aqua.create', JSON.stringify({ ch: cr.ch, mode: cr.mode, liga: cr.liga, neat: cr.neat, key: cr.key, model: cr.model, size: cr.size, tool: cr.tool, ref: cr.ref })); } catch {} };
+const blank = () => ({ ch: '', mode: 'variation', liga: 'always', neat: 0.5, key: null, model: { drops: [], pours: [], tension: 0.5 }, size: 2, tool: 'drop', ref: 0.14, brush: 24 });
+const cr = Object.assign(blank(), load() || {}, { undo: [], redo: [], result: null, spine: false, drag: null, scrub: null, sel: [], view: null, space: false });
+const persist = () => { try { localStorage.setItem('aqua.create', JSON.stringify({ ch: cr.ch, mode: cr.mode, liga: cr.liga, neat: cr.neat, key: cr.key, model: cr.model, size: cr.size, tool: cr.tool, ref: cr.ref, brush: cr.brush })); } catch {} dispatchEvent(new CustomEvent('aqua-create-change', { detail: `Create${cr.ch ? ' · ' + cr.ch : ''}` })); };
 const clone = o => JSON.parse(JSON.stringify(o));
 function snapshot() { cr.undo.push(clone(cr.model)); if (cr.undo.length > 120) cr.undo.shift(); cr.redo = []; cr.result = null; }
 function undo() { if (!cr.undo.length) return; cr.redo.push(clone(cr.model)); cr.model = cr.undo.pop(); cr.result = null; persist(); A().renderRoom(); }
@@ -66,6 +68,7 @@ function status() {
 
 // ── drawing ──
 const VB = { x: -200, y: -330, w: 1100, h: 1180 };   // font units shown, y up
+const view = () => cr.view || VB;
 function liveD(s, cell) { const m = cr.model; return (m.drops.length || m.pours.length) ? E.waterPath(m, s, cell) : ''; }
 function refSVG(s) {
   const ch = cr.ch; if (!ch || cr.ref <= 0) return '';
@@ -73,23 +76,27 @@ function refSVG(s) {
     const L = E.layout(ch, s, true);
     if (L.glyphs.length) return `<g style="opacity:${cr.ref}">${L.glyphs.map(g => `<g transform="${g.tf}"><path class="ref" d="${g.d}" fill-rule="${E.fillRule(g.key)}"/></g>`).join('')}</g>`;
   }
-  const base = ch;
-  if (exists(base) && !isAlt(base)) {
-    const d = E.outline(base, s); if (d) return `<path class="ref" d="${d}" fill-rule="${E.fillRule(base)}" style="opacity:${cr.ref}"/>`;
-  }
+  if (exists(ch) && !isAlt(ch)) { const d = E.outline(ch, s); if (d) return `<path class="ref" d="${d}" fill-rule="${E.fillRule(ch)}" style="opacity:${cr.ref}"/>`; }
   // not in Aqua: the system's drawing of it, scaled to Aqua's cap height
   return `<g transform="scale(1,-1)"><text class="ref" x="0" y="0" style="opacity:${cr.ref};font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:1024px">${A().esc(ch)}</text></g>`;
 }
+const GUIDES = () => { const M = E.METRICS; return [[0, 'Baseline'], [M.xHeight, 'x-height'], [M.capHeight, 'Capitals'], [M.ascender, 'Ascender'], [M.descender, 'Descender']]; };
 function guidesSVG() {
-  const M = E.METRICS, line = (y, cls) => `<line class="guide ${cls || ''}" x1="${VB.x}" x2="${VB.x + VB.w}" y1="${y}" y2="${y}"/>`;
-  return line(0, 'base') + line(M.xHeight) + line(M.capHeight) + line(M.descender) + line(M.ascender);
+  const v = view(), x0 = v.x - v.w, x1 = v.x + 2 * v.w;
+  let g = '';
+  // a fine grid when you zoom in close: 10 units, every 50 a little darker
+  if (v.w < 520) {
+    const step = v.w < 200 ? 5 : 10;
+    for (let x = Math.floor(v.x / step) * step; x < v.x + v.w; x += step) g += `<line class="grid ${x % 50 ? '' : 'g50'}" x1="${x}" x2="${x}" y1="${v.y}" y2="${v.y + v.h}"/>`;
+    for (let y = Math.floor(v.y / step) * step; y < v.y + v.h; y += step) g += `<line class="grid ${y % 50 ? '' : 'g50'}" x1="${v.x}" x2="${v.x + v.w}" y1="${y}" y2="${y}"/>`;
+  }
+  return g + GUIDES().map(([y, n]) => `<line class="guide ${y === 0 ? 'base' : ''}" x1="${x0}" x2="${x1}" y1="${y}" y2="${y}"><title>${n} · ${y}</title></line>`).join('');
 }
 function spineSVG(s) {
   if (!cr.spine) return '';
   return E.waterSpine(cr.model, s).map(b => {
     if (b.kind === 'drop') return `<circle class="sp-dot" cx="${r1(b.pts[0][0])}" cy="${r1(b.pts[0][1])}" r="7"/>`;
-    const pl = b.pts.map(p => `${r1(p[0])},${r1(p[1])}`).join(' ');
-    return `<polyline class="sp-line ${b.kind}" points="${pl}"/>`;
+    return `<polyline class="sp-line ${b.kind}" points="${b.pts.map(p => `${r1(p[0])},${r1(p[1])}`).join(' ')}"/>`;
   }).join('');
 }
 function pointsSVG(s) {
@@ -97,52 +104,161 @@ function pointsSVG(s) {
   const d = E.waterOutline({ masters: cr.result }, s);
   return E.parsePath(d).flat().map(g => `<circle class="sp-pt" cx="${r1(g[3][0])}" cy="${r1(g[3][1])}" r="6"/>`).join('');
 }
+// the nodes you can take hold of with the Edit tool: every pour's nodes and every drop's centre
+const isSel = (t, i, j) => cr.sel.some(q => q.t === t && q.i === i && (t === 'drop' || q.j === j));
+function nodesSVG() {
+  if (cr.tool !== 'edit') return '';
+  const m = cr.model, k = unitPx(), r = 5.5 * k, out = [];
+  m.pours.forEach((p, i) => {
+    out.push(`<polyline class="nd-line" points="${p.pts.map(q => `${q.x},${q.y}`).join(' ')}" style="stroke-width:${1.2 * k}"/>`);
+    p.pts.forEach((q, j) => out.push(`<rect class="nd ${isSel('pour', i, j) ? 'on' : ''}" x="${q.x - r}" y="${q.y - r}" width="${2 * r}" height="${2 * r}" style="stroke-width:${1.6 * k}"/>`));
+  });
+  m.drops.forEach((d, i) => out.push(`<circle class="nd ${isSel('drop', i) ? 'on' : ''}" cx="${d.x}" cy="${d.y}" r="${r * 1.1}" style="stroke-width:${1.6 * k}"/>`));
+  return out.join('');
+}
 function shownD(s, cell) { return cr.result && cr.result.ok && cr.spine ? E.waterOutline({ masters: cr.result }, s) : liveD(s, cell); }
 function canvasSVG(s, cell = 4) {
-  return `<svg id="csvg" viewBox="${VB.x} ${-(VB.y + VB.h)} ${VB.w} ${VB.h}" preserveAspectRatio="xMidYMid meet">
-    <g id="cg" transform="scale(1,-1)">${guidesSVG()}<g id="ref">${refSVG(s)}</g>
+  const v = view();
+  return `<svg id="csvg" viewBox="${v.x} ${-(v.y + v.h)} ${v.w} ${v.h}" preserveAspectRatio="xMidYMid meet">
+    <g id="cg" transform="scale(1,-1)"><g id="guides">${guidesSVG()}</g><g id="ref">${refSVG(s)}</g>
       <path id="water" class="water" d="${shownD(s, cell)}" fill-rule="nonzero"/>
-      <g id="spine">${spineSVG(s)}${pointsSVG(s)}</g></g></svg>`;
+      <g id="spine">${spineSVG(s)}${pointsSVG(s)}</g><g id="nodes">${nodesSVG()}</g>
+      <g id="snapg"></g><circle id="brush" r="${cr.brush}" cx="-9999" cy="-9999"/></g></svg>`;
 }
 function redraw(fast) {
   const s = A().S.stem, w = document.getElementById('water'); if (!w) return;
   w.setAttribute('d', liveD(s, fast ? 9 : 4));
   const sp = document.getElementById('spine'); if (sp) sp.innerHTML = fast ? '' : spineSVG(s) + pointsSVG(s);
+  const nd = document.getElementById('nodes'); if (nd) nd.innerHTML = nodesSVG();
 }
 let raf = 0;
 const redrawSoon = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; redraw(true); }); };
+// font units per screen pixel
+function unitPx() { const svg = document.getElementById('csvg'); if (!svg || !svg.clientWidth) return view().w / 900; const v = view(); return Math.max(v.w / svg.clientWidth, v.h / svg.clientHeight); }
 
-// ── hit test: the drop or pour under a point ──
+// ── hit tests ──
+function spineOf(p) { return E.pourSpine(p); }
 function hit(x, y) {
-  const s = A().S.stem, m = cr.model; let best = null, bd = Infinity;
-  m.drops.forEach((d, i) => { const r = 0.5 * s * d.w, g = Math.hypot(x - d.x, y - d.y) - r; if (g < 10 && g < bd) { bd = g; best = { type: 'drop', i }; } });
-  m.pours.forEach((p, i) => p.pts.forEach((q, j) => { const r = 0.5 * s * q.w * 0.8, g = Math.hypot(x - q.x, y - q.y) - r; if (g < 10 && g < bd) { bd = g; best = { type: 'pour', i, j }; } }));
+  const s = A().S.stem, m = cr.model; let best = null, bd = Infinity, slack = 6 * unitPx();
+  m.drops.forEach((d, i) => { const r = 0.5 * s * d.w, g = Math.hypot(x - d.x, y - d.y) - r; if (g < slack && g < bd) { bd = g; best = { type: 'drop', i }; } });
+  m.pours.forEach((p, i) => { const sp = spineOf(p); sp.forEach(q => { const g = Math.hypot(x - q[0], y - q[1]) - 0.5 * s * q[2] * 0.8; if (g < slack && g < bd) { bd = g; let j = 0, jd = Infinity; p.pts.forEach((n, k) => { const e = Math.hypot(n.x - q[0], n.y - q[1]); if (e < jd) { jd = e; j = k; } }); best = { type: 'pour', i, j }; } }); });
   return best;
 }
-// a pour's width along its length: as wide as the drop it leaves, thinning to a tail
+function nodeAt(x, y) {
+  const m = cr.model, reach = 9 * unitPx(); let best = null, bd = reach;
+  m.pours.forEach((p, i) => p.pts.forEach((q, j) => { const e = Math.hypot(q.x - x, q.y - y); if (e < bd) { bd = e; best = { t: 'pour', i, j }; } }));
+  m.drops.forEach((d, i) => { const e = Math.hypot(d.x - x, d.y - y); if (e < bd) { bd = e; best = { t: 'drop', i }; } });
+  return best;
+}
+const nodeRef = q => q.t === 'drop' ? cr.model.drops[q.i] : cr.model.pours[q.i] && cr.model.pours[q.i].pts[q.j];
+
+// ── pours: drawn freely, kept as a few nodes (Ramer–Douglas–Peucker), the curve smooth through them ──
 const taper = (w0, t) => w0 * (1 - 0.62 * Math.pow(Math.max(0, (t - 0.35) / 0.65), 1.6));
+function rdp(P, tol) {
+  if (P.length < 3) return P.slice();
+  // a loop (end back on its start): simplify each half, split at the point farthest from the start
+  if (Math.hypot(P[0][0] - P[P.length - 1][0], P[0][1] - P[P.length - 1][1]) < 30 && P.length > 6) {
+    let f = 1, fd = -1; P.forEach((q, i) => { const d = Math.hypot(q[0] - P[0][0], q[1] - P[0][1]); if (d > fd) { fd = d; f = i; } });
+    if (f > 1 && f < P.length - 2) return rdp(P.slice(0, f + 1), tol).concat(rdp(P.slice(f), tol).slice(1));
+  }
+  const keep = new Uint8Array(P.length); keep[0] = keep[P.length - 1] = 1;
+  const go = (a, b) => { let w = -1, wd = tol; const [x0, y0] = P[a], [x1, y1] = P[b], L = Math.hypot(x1 - x0, y1 - y0) || 1;
+    for (let i = a + 1; i < b; i++) { const d = Math.abs((P[i][0] - x0) * (y1 - y0) - (P[i][1] - y0) * (x1 - x0)) / L; if (d > wd) { wd = d; w = i; } }
+    if (w > 0) { keep[w] = 1; go(a, w); go(w, b); } };
+  go(0, P.length - 1);
+  return P.filter((_, i) => keep[i]);
+}
 function shapePour(p, w0) {
   const cum = [0]; for (let i = 1; i < p.raw.length; i++) cum.push(cum[i - 1] + Math.hypot(p.raw[i][0] - p.raw[i - 1][0], p.raw[i][1] - p.raw[i - 1][1]));
   const L = cum[cum.length - 1] || 1;
   p.pts = p.raw.map((q, i) => ({ x: r1(q[0]), y: r1(q[1]), w: Math.round(taper(w0, cum[i] / L) * 1000) / 1000 }));
+}
+function settlePour(p) {
+  if (!p.raw) return;
+  const pts = p.pts.map(q => [q.x, q.y, q.w]), keep = rdp(pts, 5);
+  p.pts = keep.map(q => ({ x: r1(q[0]), y: r1(q[1]), w: q[2] }));
+  delete p.raw;
+}
+// ── the eraser: a round brush that cuts pours exactly where it passes and lifts drops it covers ──
+function eraseAt(x, y) {
+  const m = cr.model, R = cr.brush; let changed = false;
+  for (let i = m.drops.length - 1; i >= 0; i--) if (Math.hypot(m.drops[i].x - x, m.drops[i].y - y) < R) { m.drops.splice(i, 1); changed = true; }
+  const out = [];
+  for (const p of m.pours) {
+    const sp = spineOf(p);
+    if (!sp.some(q => Math.hypot(q[0] - x, q[1] - y) < R + 14)) { out.push(p); continue; }
+    // dense samples along the curve, then keep the runs outside the brush
+    const dense = [];
+    for (let k = 0; k < sp.length; k++) {
+      const a = sp[k], b = sp[(k + 1) % sp.length]; dense.push(a);
+      if (k === sp.length - 1 && !sp.closed) break;
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]), K = Math.ceil(L / 2);
+      for (let u = 1; u < K; u++) dense.push([a[0] + (b[0] - a[0]) * u / K, a[1] + (b[1] - a[1]) * u / K, a[2] + (b[2] - a[2]) * u / K]);
+    }
+    const inB = dense.map(q => Math.hypot(q[0] - x, q[1] - y) < R);
+    if (!inB.some(Boolean)) { out.push(p); continue; }
+    changed = true;
+    let order = dense.map((q, k) => k);
+    if (sp.closed) { const first = inB.indexOf(true); order = order.slice(first).concat(order.slice(0, first)); }
+    let run = [];
+    const flush = () => { if (run.length > 2) { const len = run.reduce((t, q, k) => k ? t + Math.hypot(q[0] - run[k - 1][0], q[1] - run[k - 1][1]) : 0, 0); if (len > 6) out.push({ pts: rdp(run, 1.5).map(q => ({ x: r1(q[0]), y: r1(q[1]), w: Math.round(q[2] * 1000) / 1000 })) }); } run = []; };
+    for (const k of order) { if (inB[k]) flush(); else run.push(dense[k]); }
+    flush();
+  }
+  m.pours = out;
+  return changed;
+}
+// ── snapping: guides, other nodes, the drag's own start ──
+function snapPoint(x, y, skip) {
+  const tol = 7 * unitPx(), lines = []; let sx = x, sy = y, bx = tol, by = tol;
+  for (const [g] of GUIDES()) if (Math.abs(y - g) < by) { by = Math.abs(y - g); sy = g; }
+  const others = [];
+  cr.model.pours.forEach((p, i) => p.pts.forEach((q, j) => { if (!skip(i, j, 'pour')) others.push(q); }));
+  cr.model.drops.forEach((d, i) => { if (!skip(i, 0, 'drop')) others.push(d); });
+  for (const o of others) { if (Math.abs(x - o.x) < bx) { bx = Math.abs(x - o.x); sx = o.x; } if (Math.abs(y - o.y) < by) { by = Math.abs(y - o.y); sy = o.y; } }
+  if (sx !== x) lines.push(`<line class="snapl" x1="${sx}" x2="${sx}" y1="${sy - 4000}" y2="${sy + 4000}"/>`);
+  if (sy !== y) lines.push(`<line class="snapl" x1="${sx - 4000}" x2="${sx + 4000}" y1="${sy}" y2="${sy}"/>`);
+  return { x: sx, y: sy, lines: lines.join('') };
 }
 
 function toFont(e) {
   const g = document.getElementById('cg'), svg = document.getElementById('csvg'), pt = svg.createSVGPoint();
   pt.x = e.clientX; pt.y = e.clientY; const p = pt.matrixTransform(g.getScreenCTM().inverse()); return [p.x, p.y];
 }
+function setView(v) { cr.view = v; const svg = document.getElementById('csvg'); if (svg) svg.setAttribute('viewBox', `${v.x} ${-(v.y + v.h)} ${v.w} ${v.h}`); const gd = document.getElementById('guides'); if (gd) gd.innerHTML = guidesSVG(); const nd = document.getElementById('nodes'); if (nd) nd.innerHTML = nodesSVG(); const z = document.getElementById('cr-zoom'); if (z) z.textContent = Math.round(100 * VB.w / v.w) + '%'; }
+function zoomAt(x, y, f) { const v = view(), w = Math.max(60, Math.min(4000, v.w / f)), h = v.h * w / v.w; setView({ x: x - (x - v.x) * w / v.w, y: y - (y - v.y) * h / v.h, w, h }); }
 function bindCanvas(root) {
   const svg = root.querySelector('#csvg'); if (!svg) return;
   svg.style.touchAction = 'none';
+  const brush = root.querySelector('#brush'), coords = root.querySelector('#cr-xy'), snapg = root.querySelector('#snapg');
   svg.onpointerdown = e => {
-    if (e.button && e.button !== 0) return;
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-    const [x, y] = toFont(e), m = cr.model, h = hit(x, y), size = SIZES[cr.size][1];
+    if (e.button === 1 || cr.space) { cr.drag = { kind: 'pan', cx: e.clientX, cy: e.clientY, k: unitPx(), v: { ...view() } }; svg.setPointerCapture(e.pointerId); e.preventDefault(); return; }
+    if (e.button) return;
+    const [x, y] = toFont(e), m = cr.model, size = SIZES[cr.size][1];
     svg.setPointerCapture(e.pointerId);
-    if (cr.tool === 'erase') { if (h) { snapshot(); if (h.type === 'drop') m.drops.splice(h.i, 1); else m.pours.splice(h.i, 1); done(); } return; }
+    if (cr.tool === 'edit') {
+      const n = nodeAt(x, y);
+      if (n) {
+        const has = cr.sel.some(q => q.t === n.t && q.i === n.i && q.j === n.j);
+        if (e.shiftKey) cr.sel = has ? cr.sel.filter(q => !(q.t === n.t && q.i === n.i && q.j === n.j)) : cr.sel.concat([n]);
+        else if (!has) cr.sel = [n];
+        snapshot(); cr.drag = { kind: 'nodes', x, y, n, o: cr.sel.map(q => ({ ...nodeRef(q) })), moved: false };
+        redraw(); renderSel(); return;
+      }
+      if (e.detail === 2) { // double-click on a pour: a new node there
+        const h = hit(x, y);
+        if (h && h.type === 'pour') { snapshot(); const P = m.pours[h.i].pts; let at = 0, bd = Infinity;
+          for (let k = 1; k < P.length; k++) { const a = P[k - 1], b = P[k], dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / L2)), d = Math.hypot(x - a.x - t * dx, y - a.y - t * dy); if (d < bd) { bd = d; at = k; } }
+          const a = P[at - 1], b = P[at]; P.splice(at, 0, { x: r1(x), y: r1(y), w: Math.round((a.w + b.w) / 2 * 1000) / 1000 }); cr.sel = [{ t: 'pour', i: h.i, j: at }]; done(); return; }
+      }
+      cr.drag = { kind: 'marquee', x, y, add: e.shiftKey ? cr.sel.slice() : [] }; if (!e.shiftKey) cr.sel = []; redraw(); renderSel(); return;
+    }
+    const h = hit(x, y);
+    if (cr.tool === 'erase') { snapshot(); cr.drag = { kind: 'erase', any: eraseAt(x, y) }; redrawSoon(); return; }
     if (cr.tool === 'drop' || cr.tool === 'move') {
       if (h) { snapshot(); const o = h.type === 'drop' ? [{ ...m.drops[h.i] }] : m.pours[h.i].pts.map(q => ({ ...q })); cr.drag = { kind: 'move', h, x, y, o, moved: false }; return; }
-      if (cr.tool === 'drop') { snapshot(); m.drops.push({ x: r1(x), y: r1(y), w: size }); cr.drag = { kind: 'move', h: { type: 'drop', i: m.drops.length - 1 }, x, y, o: [{ ...m.drops[m.drops.length - 1] }], moved: true }; redraw(true); }
+      if (cr.tool === 'drop') { snapshot(); const p = e.altKey ? { x, y } : snapPoint(x, y, () => false); m.drops.push({ x: r1(p.x), y: r1(p.y), w: size }); cr.drag = { kind: 'move', h: { type: 'drop', i: m.drops.length - 1 }, x, y, o: [{ ...m.drops[m.drops.length - 1] }], moved: true }; redraw(true); }
       return;
     }
     if (cr.tool === 'bend') {
@@ -162,42 +278,99 @@ function bindCanvas(root) {
     }
   };
   svg.onpointermove = e => {
+    const [x, y] = toFont(e);
+    if (coords) coords.textContent = `x ${Math.round(x)} · y ${Math.round(y)}`;
+    if (cr.tool === 'erase' && brush) { brush.setAttribute('cx', x); brush.setAttribute('cy', y); }
     const dr = cr.drag; if (!dr) return;
-    const [x, y] = toFont(e), m = cr.model;
+    const m = cr.model;
+    if (dr.kind === 'pan') { const v = dr.v; setView({ x: v.x - (e.clientX - dr.cx) * dr.k, y: v.y + (e.clientY - dr.cy) * dr.k, w: v.w, h: v.h }); return; }
+    if (dr.kind === 'erase') { if (eraseAt(x, y)) { dr.any = true; redrawSoon(); } return; }
+    if (dr.kind === 'marquee') {
+      const x0 = Math.min(dr.x, x), x1 = Math.max(dr.x, x), y0 = Math.min(dr.y, y), y1 = Math.max(dr.y, y), inn = q => q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1, sel = dr.add.slice();
+      m.pours.forEach((p, i) => p.pts.forEach((q, j) => { if (inn(q)) sel.push({ t: 'pour', i, j }); }));
+      m.drops.forEach((d, i) => { if (inn(d)) sel.push({ t: 'drop', i }); });
+      cr.sel = sel; snapg.innerHTML = `<rect class="marq" x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}"/>`; redraw(); return;
+    }
+    if (dr.kind === 'nodes') {
+      let dx = x - dr.x, dy = y - dr.y; if (Math.hypot(dx, dy) > unitPx()) dr.moved = true;
+      if (e.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0; }
+      const k0 = cr.sel.findIndex(q => q.t === dr.n.t && q.i === dr.n.i && q.j === dr.n.j), o0 = dr.o[Math.max(0, k0)];
+      if (!e.altKey) { const sp = snapPoint(o0.x + dx, o0.y + dy, (i, j, t) => cr.sel.some(q => q.t === t && q.i === i && (t === 'drop' || q.j === j))); dx = sp.x - o0.x; dy = sp.y - o0.y; snapg.innerHTML = sp.lines; } else snapg.innerHTML = '';
+      cr.sel.forEach((q, k) => { const n = nodeRef(q); if (n) { n.x = r1(dr.o[k].x + dx); n.y = r1(dr.o[k].y + dy); } });
+      renderSel(true); redrawSoon(); return;
+    }
     if (dr.kind === 'move') {
-      const dx = x - dr.x, dy = y - dr.y; if (Math.hypot(dx, dy) > 2) dr.moved = true;
-      if (dr.h.type === 'drop') { const d = m.drops[dr.h.i]; d.x = r1(dr.o[0].x + dx); d.y = r1(dr.o[0].y + dy); }
+      let dx = x - dr.x, dy = y - dr.y; if (Math.hypot(dx, dy) > 2) dr.moved = true;
+      if (dr.h.type === 'drop') { const d = m.drops[dr.h.i]; let nx = dr.o[0].x + dx, ny = dr.o[0].y + dy; if (!e.altKey) { const sp = snapPoint(nx, ny, (i, j, t) => t === 'drop' && i === dr.h.i); nx = sp.x; ny = sp.y; snapg.innerHTML = sp.lines; } d.x = r1(nx); d.y = r1(ny); }
       else m.pours[dr.h.i].pts.forEach((q, k) => { q.x = r1(dr.o[k].x + dx); q.y = r1(dr.o[k].y + dy); });
     } else if (dr.kind === 'bend') {
       const dx = x - dr.x, dy = y - dr.y, P = m.pours[dr.i].pts, c0 = dr.cum[dr.j], R = Math.max(80, 0.22 * dr.cum[dr.cum.length - 1]);
       P.forEach((q, k) => { const f = Math.exp(-Math.pow((dr.cum[k] - c0) / R, 2)); q.x = r1(dr.o[k].x + dx * f); q.y = r1(dr.o[k].y + dy * f); });
     } else if (dr.kind === 'pour') {
       const last = dr.p.raw[dr.p.raw.length - 1];
-      if (Math.hypot(x - last[0], y - last[1]) < 8) return;
+      if (Math.hypot(x - last[0], y - last[1]) < 3 * unitPx()) return;
       dr.p.raw.push([x, y]); shapePour(dr.p, dr.w0);
     }
     redrawSoon();
   };
+  svg.onpointerleave = () => { if (brush) { brush.setAttribute('cx', -9999); } };
   svg.onpointerup = svg.onpointercancel = () => {
-    const dr = cr.drag; cr.drag = null; if (!dr) return;
+    const dr = cr.drag; cr.drag = null; if (snapg) snapg.innerHTML = ''; if (!dr) return;
+    if (dr.kind === 'pan') return;
+    if (dr.kind === 'marquee') { renderSel(); return; }
+    if (dr.kind === 'nodes' && !dr.moved) { cr.undo.pop(); return; }
+    if (dr.kind === 'erase' && !dr.any) { cr.undo.pop(); return; }
     if (dr.kind === 'pour') {
       const p = dr.p;
-      if (p.raw.length < 3) { cr.model.pours.pop(); if (!dr.p.raw.length || true) { const [x, y] = p.raw[0]; if (!hit(x, y)) cr.model.drops.push({ x: r1(x), y: r1(y), w: dr.w0 }); } }
-      else delete p.raw;
+      if (p.raw.length < 3) { cr.model.pours.pop(); const [x, y] = p.raw[0]; if (!hit(x, y)) cr.model.drops.push({ x: r1(x), y: r1(y), w: dr.w0 }); }
+      else settlePour(p);
     }
     if (dr.kind === 'move' && !dr.moved && cr.tool === 'drop' && dr.h.type === 'drop') { cr.undo.pop(); }
     done();
   };
   svg.onwheel = e => {
-    const [x, y] = toFont(e), h = hit(x, y); if (!h) return;
-    e.preventDefault(); snapshot(); const k = e.deltaY < 0 ? 1.07 : 1 / 1.07;
-    if (h.type === 'drop') cr.model.drops[h.i].w = Math.max(0.25, Math.min(3.5, cr.model.drops[h.i].w * k));
-    else cr.model.pours[h.i].pts.forEach(q => { q.w = Math.max(0.15, Math.min(3, q.w * k)); });
-    cr.undo.length > 1 && JSON.stringify(cr.undo[cr.undo.length - 1]) === JSON.stringify(cr.undo[cr.undo.length - 2]) && cr.undo.pop();
-    redrawSoon(); clearTimeout(cr.wheelT); cr.wheelT = setTimeout(done, 250);
+    const [x, y] = toFont(e);
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomAt(x, y, Math.exp(-e.deltaY * 0.01)); return; }
+    const sel = cr.tool === 'edit' ? nodeAt(x, y) : null, h = !sel && cr.tool !== 'edit' ? hit(x, y) : null;
+    if (!sel && !h) { e.preventDefault(); const v = view(), k = unitPx(); setView({ x: v.x + e.deltaX * k, y: v.y - e.deltaY * k, w: v.w, h: v.h }); return; }
+    e.preventDefault(); if (!cr.wheelT) snapshot(); const f = e.deltaY < 0 ? 1.04 : 1 / 1.04;
+    if (sel) { const n = nodeRef(sel); n.w = Math.round(Math.max(0.1, Math.min(3.5, n.w * f)) * 1000) / 1000; renderSel(true); }
+    else if (h.type === 'drop') cr.model.drops[h.i].w = Math.max(0.2, Math.min(3.5, cr.model.drops[h.i].w * f));
+    else cr.model.pours[h.i].pts.forEach(q => { q.w = Math.max(0.1, Math.min(3.5, q.w * f)); });
+    redrawSoon(); clearTimeout(cr.wheelT); cr.wheelT = setTimeout(() => { cr.wheelT = 0; done(); }, 300);
   };
 }
-function done() { cr.model.pours.forEach(p => { delete p.raw; }); cr.result = null; persist(); A().renderRoom(); }
+function done() { cr.model.pours.forEach(settlePour); cr.sel = cr.sel.filter(q => nodeRef(q)); cr.result = null; persist(); A().renderRoom(); }
+// the selection panel: exact numbers for the nodes you hold
+function selPanel() {
+  if (cr.tool !== 'edit') return '';
+  if (!cr.sel.length) return `<h6>Nodes</h6><p class="small sub" style="margin:0 0 12px">Click a node to hold it, Shift-click or drag a box for more. Drag, or nudge with the arrows (Shift: 10 units). Snaps to the guides and to other nodes; Alt drags freely. Double-click a pour to add a node. Delete removes. Scroll over a node to make the water there thicker or thinner.</p>`;
+  const one = cr.sel.length === 1 ? nodeRef(cr.sel[0]) : null, ws = cr.sel.map(q => nodeRef(q).w), wAvg = ws.reduce((a, b) => a + b, 0) / ws.length;
+  return `<h6>${cr.sel.length === 1 ? (cr.sel[0].t === 'drop' ? 'Drop' : 'Node') : `${cr.sel.length} nodes`}</h6>
+    <div class="numrow">${one ? `<label>X<input type="number" step="1" id="nx" value="${Math.round(one.x * 10) / 10}"></label><label>Y<input type="number" step="1" id="ny" value="${Math.round(one.y * 10) / 10}"></label>` : ''}<label>Width<input type="number" step="0.05" min="0.1" max="3.5" id="nw" value="${Math.round(wAvg * 100) / 100}"></label></div>
+    <p class="small sub" style="margin:4px 0 12px">Width in stems: 1 is as thick as the stem at every weight.</p>`;
+}
+function renderSel(liveOnly) {
+  const box = document.getElementById('cr-sel'); if (!box) return;
+  if (liveOnly) { const one = cr.sel.length === 1 ? nodeRef(cr.sel[0]) : null; if (one) { const a = document.getElementById('nx'), b = document.getElementById('ny'), c = document.getElementById('nw'); if (a && document.activeElement !== a) a.value = Math.round(one.x * 10) / 10; if (b && document.activeElement !== b) b.value = Math.round(one.y * 10) / 10; if (c && document.activeElement !== c) c.value = Math.round(one.w * 100) / 100; } return; }
+  box.innerHTML = selPanel(); bindSel(box);
+}
+function bindSel(box) {
+  const set = (k, v) => { if (!isFinite(v)) return; snapshot(); cr.sel.forEach(q => { const n = nodeRef(q); if (n) n[k] = k === 'w' ? Math.max(0.1, Math.min(3.5, v)) : v; }); done(); };
+  const a = box.querySelector('#nx'), b = box.querySelector('#ny'), c = box.querySelector('#nw');
+  [[a, 'x'], [b, 'y'], [c, 'w']].forEach(([el, k]) => { if (!el) return; el.onchange = () => set(k, +el.value); el.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') el.blur(); }; });
+}
+function nudge(dx, dy) { if (!cr.sel.length) return; snapshot(); cr.sel.forEach(q => { const n = nodeRef(q); n.x = r1(n.x + dx); n.y = r1(n.y + dy); }); done(); }
+function deleteSel() {
+  if (!cr.sel.length) return; snapshot();
+  const m = cr.model, byPour = {};
+  cr.sel.filter(q => q.t === 'pour').forEach(q => (byPour[q.i] = byPour[q.i] || []).push(q.j));
+  Object.keys(byPour).forEach(i => { const P = m.pours[i]; P.pts = P.pts.filter((_, j) => !byPour[i].includes(j)); });
+  const drops = cr.sel.filter(q => q.t === 'drop').map(q => q.i);
+  m.drops = m.drops.filter((_, i) => !drops.includes(i));
+  m.pours = m.pours.filter(p => p.pts.length >= 2);
+  cr.sel = []; done();
+}
 
 // ── interpret, and add to Aqua ──
 function interpret() {
@@ -269,11 +442,15 @@ function room(root) {
     <div class="canvas" id="canvas">${canvasSVG(s)}
       <div class="crumb"><b>Create${cr.ch ? ' · ' + esc(cr.ch) : ''}</b> &nbsp;·&nbsp; ${E.weightName(s)} &nbsp;·&nbsp; ${m.drops.length} drop${m.drops.length === 1 ? '' : 's'}, ${m.pours.length} pour${m.pours.length === 1 ? '' : 's'}${res && res.ok ? ' · interpreted' : ''}</div>
       <div class="hint">${HINT[cr.tool]}</div>
-      <div class="tools" id="tools">${tool('drop', 'Drop')}${tool('pour', 'Pour')}${tool('bend', 'Bend')}${tool('move', 'Move')}${tool('erase', 'Erase')}</div>
+      <div class="cr-zoom"><b data-z="out" title="Zoom out (−)">−</b><span id="cr-zoom" data-z="fit" title="Fit (0)">${Math.round(100 * VB.w / view().w)}%</span><b data-z="in" title="Zoom in (+)">+</b></div>
+      <div class="cr-xy" id="cr-xy">Cmd/Ctrl + scroll zooms · Space-drag pans</div>
+      <div class="tools" id="tools">${tool('drop', 'Drop')}${tool('pour', 'Pour')}${tool('edit', 'Edit')}${tool('bend', 'Bend')}${tool('move', 'Move')}${tool('erase', 'Erase')}</div>
       ${n ? '' : `<div class="cr-empty">${cr.ch ? 'Tap to drop water.' : 'Say what you are making, on the left.<br>Then tap to drop water.'}</div>`}
     </div>
     <aside class="insp" id="insp">
       ${A().weightPicker()}
+      <div id="cr-sel">${selPanel()}</div>
+      ${cr.tool === 'erase' ? `<h6>Eraser</h6><div class="row"><label>Brush</label><input type="range" min="4" max="120" step="1" value="${cr.brush}" id="cr-brush"><div class="v">${cr.brush}</div></div><p class="small sub" style="margin:-6px 0 12px">The brush's radius, in font units (a stem at Regular is 78). Zoom in for fine work.</p>` : ''}
       <h6>Drop size</h6>
       <div class="seg w" id="cr-size">${SIZES.map(([name], i) => `<b class="${cr.size === i ? 'on' : ''}" data-size="${i}">${name}</b>`).join('')}</div>
       <p class="small sub" style="margin:-6px 0 12px">Sizes follow the weight: a Medium drop is a little wider than the stem, at every weight. Scroll over a drop or a pour to grow or shrink it.</p>
@@ -328,7 +505,9 @@ function room(root) {
   root.querySelector('#cr-undo').onclick = undo; root.querySelector('#cr-redo').onclick = redo;
   root.querySelector('#cr-clear').onclick = () => { if (!n) return; snapshot(); cr.model.drops = []; cr.model.pours = []; done(); };
   root.querySelectorAll('.bottom .wt').forEach(w => w.onclick = () => A().setStem(+w.dataset.stem));
-  bindCanvas(root);
+  bindCanvas(root); bindSel(root.querySelector('#cr-sel'));
+  const br = root.querySelector('#cr-brush'); if (br) br.oninput = () => { cr.brush = +br.value; br.nextElementSibling.textContent = cr.brush; const c = document.getElementById('brush'); if (c) c.setAttribute('r', cr.brush); persist(); };
+  root.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { const v = view(), cx = v.x + v.w / 2, cy = v.y + v.h / 2; if (b.dataset.z === 'fit') setView(VB), cr.view = null; else zoomAt(cx, cy, b.dataset.z === 'in' ? 1.5 : 1 / 1.5); });
 }
 function keydown(e) {
   if (A().S.room !== 'Create') return false;
@@ -336,6 +515,15 @@ function keydown(e) {
   if (mod && e.key.toLowerCase() === 'z') { if (e.shiftKey) redo(); else undo(); return true; }
   if (typing || mod) return false;
   const k = e.key.toLowerCase();
+  if (e.key === ' ') { cr.space = true; return true; }
+  if (cr.tool === 'edit' && cr.sel.length) {
+    const st = e.shiftKey ? 10 : 1, mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, st], ArrowDown: [0, -st] }[e.key];
+    if (mv) { nudge(mv[0], mv[1]); return true; }
+    if (e.key === 'Backspace' || e.key === 'Delete') { deleteSel(); return true; }
+    if (e.key === 'Escape') { cr.sel = []; A().renderRoom(); return true; }
+  }
+  if (e.key === '0') { cr.view = null; A().renderRoom(); return true; }
+  if (e.key === '+' || e.key === '=' || e.key === '-') { const v = view(); zoomAt(v.x + v.w / 2, v.y + v.h / 2, e.key === '-' ? 1 / 1.5 : 1.5); return true; }
   if (KEYS[k]) { cr.tool = KEYS[k]; persist(); A().renderRoom(); return true; }
   if (e.key === '[' || e.key === ']') { cr.size = Math.max(0, Math.min(SIZES.length - 1, cr.size + (e.key === ']' ? 1 : -1))); persist(); A().renderRoom(); return true; }
   if (k === 'i') { interpret(); return true; }
@@ -343,4 +531,6 @@ function keydown(e) {
   return false;
 }
 window.AquaCreate = { room, keydown, state: cr, interpret, tidy, addToAqua, open, fresh, undo, redo };
+addEventListener('keyup', e => { if (e.key === ' ') cr.space = false; });
 })();
+

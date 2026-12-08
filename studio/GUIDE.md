@@ -107,8 +107,19 @@ own drawing of it.
   is as wide as the drop it leaves and thins to a tail, and it follows the family's
   contrast: full where it stands up, thinner where it lies down. End it back where it began
   and it closes into a ring.
+- **Edit** (A) is for exact work. Every pour is kept as a few nodes with a smooth curve
+  through them; Edit shows them. Click a node to hold it (Shift-click or drag a box for more),
+  drag it, or nudge it with the arrows, one unit at a time (Shift: ten). Dragged nodes snap
+  to the guides and to other nodes, with a dashed line to show it; Alt drags freely. The
+  inspector shows the node's X, Y and width to type exact numbers. Scroll over a node to make
+  the water there thicker or thinner. Double-click a pour to add a node; Delete removes.
 - **Bend** (B): drag a pour to pull it softly, like a finger through a stream.
-- **Move** (V) carries a whole drop or pour. **Erase** (E) lifts one off.
+- **Move** (V) carries a whole drop or pour. **Erase** (E) is a round brush that wipes water
+  away exactly where it passes, cutting a pour in two if it crosses it. Set its size on the
+  right.
+- **Zoom** with Cmd/Ctrl + scroll (or pinch), the − / + buttons, or the + and − keys; 0 fits.
+  Scroll or Space-drag pans. Zoomed in, a fine grid shows every 10 units (5 closer still),
+  and the cursor's position is shown in font units at the bottom left.
 - **Surface tension** sets how far apart two drops can be and still pull into one.
 - Sizes follow the weight, so the canvas shows the water at whatever weight you pick. Two
   drops that melt at Black stay tied by a thin neck at Light, so the glyph never falls apart.
@@ -124,9 +135,9 @@ own drawing of it.
   Light and Black keep the same points.
 - **Add to Aqua** puts it in the set: every room, the Test room, the font build. Your
   creations are listed on the left to open again. Cmd/Ctrl+Z undoes on this canvas.
-- A variation shows up in the Glyphs room right after the glyph it varies, and under
-  **Variations of** that glyph; click it to edit its points like any other letter. From any
-  letter, **+ Pour a variation in Create** starts one.
+- A variation lives inside the glyph it varies: in the Glyphs room it is listed under
+  **Variations of** that glyph, and the glyph's tile shows a small count. Click it to edit its
+  points like any other letter. From any letter, **+ Pour a variation in Create** starts one.
 - **Ligatures.** Type two to four characters (fi, say) and you are pouring a ligature: the
   characters sit dim behind, side by side, and once added, typing them together sets this
   one glyph instead. **Always** is a ligature every text uses, like the classic fi;
@@ -168,6 +179,14 @@ arrow (or Cmd/Ctrl+S) saves a file called `aqua-studio-edits.json`; the upload a
 Cmd/Ctrl+O) opens one. Send that file over when you want changes made permanent in the
 typeface. Undo is Cmd/Ctrl+Z, redo is Shift+Cmd/Ctrl+Z.
 
+
+**Saved automatically, with history.** Every change is saved in this browser as you make it,
+and a few seconds after each one a version is kept in the **History** (the clock in the top
+bar): the whole document and the Create canvas, labelled with what changed. Restore any
+version; restoring is itself a change, so it can be undone. Name a moment with **Save
+checkpoint** (checkpoints are never thinned out; the 400 most recent versions are kept).
+Versions live in this browser, so to keep your work elsewhere or send it, use **Save**
+(Cmd/Ctrl+S) or a version's ↓, which download it as a file.
 ## What the Studio does not offer, and why
 
 - **Boolean operations** (union, subtract, intersect) on an outline. They change the number

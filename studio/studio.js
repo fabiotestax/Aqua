@@ -87,10 +87,11 @@ function renderTop() {
       <span>${E.allChars().length} letters · ${drawn} drawn by you</span>
       <span>offline</span>
       <span><i class="dot ${o.cls}"></i>${o.text}</span>
-      <span id="docstate" title="${esc(D.lastLabel())}">${D.changeCount() ? `${D.changeCount()} change${D.changeCount() > 1 ? 's' : ''}${D.dirty() ? ' · not saved to a file' : ' · saved'}` : 'no changes'}</span>
+      <span id="docstate" title="${esc(D.lastLabel())}">${D.changeCount() ? `${D.changeCount()} change${D.changeCount() > 1 ? 's' : ''} · saved automatically` : 'no changes'}</span>
+      <button class="iconbtn" id="histbtn" title="History: every version, saved as you work"><svg viewBox="0 0 20 20"><path d="M3.5 10a6.5 6.5 0 1 0 2-4.7M3 3v3.5h3.5M10 6.5V10l2.5 2"/></svg></button>
       <button class="iconbtn ${D.canUndo() ? '' : 'off'}" id="undo" title="Undo${D.canUndo() ? ' · ' + esc(D.lastLabel()) : ''}"><svg viewBox="0 0 20 20"><path d="M8 5L4 9l4 4M4 9h8a4 4 0 0 1 0 8h-2"/></svg></button>
       <button class="iconbtn ${D.canRedo() ? '' : 'off'}" id="redo" title="Redo"><svg viewBox="0 0 20 20"><path d="M12 5l4 4-4 4M16 9H8a4 4 0 0 0 0 8h2"/></svg></button>
-      <button class="iconbtn ${D.dirty() && D.changeCount() ? 'attn' : ''}" id="save" title="Save your changes to a file (Cmd/Ctrl+S)"><svg viewBox="0 0 20 20"><path d="M10 3v10M6 9l4 4 4-4M4 16h12"/></svg>${D.dirty() && D.changeCount() ? '<span>Save</span>' : ''}</button>
+      <button class="iconbtn ${D.dirty() && D.changeCount() ? 'attn' : ''}" id="save" title="Download your changes as a file (Cmd/Ctrl+S). They are already saved in this browser, with their history."><svg viewBox="0 0 20 20"><path d="M10 3v10M6 9l4 4 4-4M4 16h12"/></svg>${D.dirty() && D.changeCount() ? '<span>Save</span>' : ''}</button>
       <button class="iconbtn" id="open" title="Open a saved file"><svg viewBox="0 0 20 20"><path d="M10 13V3M6 7l4-4 4 4M4 16h12"/></svg></button>
       <input type="file" id="openfile" accept=".json,application/json" style="display:none">
       <button class="iconbtn" id="cheat" title="Keyboard shortcuts (?)"><b style="font-size:13px">?</b></button>
@@ -104,6 +105,7 @@ function renderTop() {
   $('#theme').onclick = () => { S.theme = isDark() ? 'light' : 'dark'; save('theme', S.theme); applyTheme(); renderTop(); renderRoom(); };
   $('#undo').onclick = () => D.undo(); $('#redo').onclick = () => D.redo();
   $('#cheat').onclick = () => toggleCheat();
+  $("#histbtn").onclick = () => window.AquaVersions && window.AquaVersions.open();
   $('#save').onclick = () => D.download();
   $('#open').onclick = () => $('#openfile').click();
   $('#openfile').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => { try { D.openText(t); } catch (err) { alert('That is not a Studio file: ' + err.message); } }); e.target.value = ''; };
@@ -533,6 +535,7 @@ addEventListener('keydown', e => {
   const mod = e.metaKey || e.ctrlKey;
   const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement && document.activeElement.tagName);
   if (e.key === 'Escape' && $('#cheatsheet')) { $('#cheatsheet').remove(); return; }
+  if (e.key === 'Escape' && $('#history')) { $('#history').remove(); return; }
   if (e.key === 'Escape' && $('#newletter')) { $('#newletter').remove(); return; }
   if (e.key === 'Enter' && $('#newletter') && !$('#newletter').contains(document.activeElement)) { e.preventDefault(); $('#nl-go').click(); return; }
   if (!typing && e.key === '?') { e.preventDefault(); toggleCheat(); return; }
@@ -546,7 +549,6 @@ addEventListener('keydown', e => {
   if (window.AquaNew && window.AquaNew.keydown(e)) { e.preventDefault(); return; }
   if (window.AquaEditor && window.AquaEditor.keydown(e)) e.preventDefault();
 });
-addEventListener('beforeunload', e => { if (D.dirty() && D.changeCount()) { e.preventDefault(); e.returnValue = ''; } });
 fetch('../tools/hand.json').then(r => r.ok ? r.json() : null).then(h => { if (h) { S.hand = h; computeHealth(); renderTop(); renderRoom(); } }).catch(() => {});
 fetch('fonts/build-info.json').then(r => r.ok ? r.json() : null).then(b => { if (b) { S.build = b; if (['Export', 'Test', 'Health'].includes(S.room)) renderRoom(); } }).catch(() => {});
 fetch('../aqua/masters/edited-paths.json').then(r => r.ok ? r.json() : null).then(ed => { if (ed) { S.edited = ed; S.diffs = E.buildDiffs(ed); if (S.room === 'Import') renderRoom(); } }).catch(() => {});

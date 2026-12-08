@@ -155,7 +155,21 @@ font build offers it through `salt` and `ss01`. `waterFit` places the points: ex
 one cubic per run split where it strays at either weight; `neat` 0–1 widens the corner angle,
 the merge gap and the tolerance; `dev` is the worst distance from the water (the field is a
 distance). Tidy in the room tries six neatnesses and keeps the lowest points + 10·(dev − 3).
-A poured variation sits after its base in the Glyphs grid and under "Variations of".
+A poured variation is never a tile of its own: it sits under "Variations of" its base, and
+the base's tile carries a count (`letterOrder()` / `pouredOf()` in `editor.js`). **Precision in
+Create:** a pour is a few nodes (`settlePour`: RDP at 5 units, loops split in two) and the engine's `pourSpine`
+draws a centripetal Catmull-Rom through them, widths eased node to node. The Edit tool (A)
+selects nodes (click, Shift, marquee), drags with snapping (`snapPoint`: guides and other
+nodes; Alt off), nudges with the arrows, takes typed X / Y / width, adds a node on
+double-click, deletes. The eraser is a brush (`eraseAt`, radius `cr.brush`) that cuts pours
+where it passes. Zoom and pan (`cr.view`), a fine grid below 520 units wide, a cursor readout.
+**Tidy anywhere:** `tidyPair(ch, neat)` / `tidyGlyph(ch)` in the engine redraw any glyph with
+`waterFit` (both weights sampled by Black's arc length, straight stretches kept straight);
+`D.tidy(ch)` makes a 'tidied' master pair (or a poured glyph's masters) and clears its point
+edits. It is the inspector's "Tidy up" in the Glyphs room, in place of "Redraw with fewer
+points". **History:** `studio/versions.js` keeps a snapshot of the document and the Create
+canvas in IndexedDB three seconds after each change settles (400 kept, named checkpoints
+always), with a History panel in the top bar to restore or download any version.
 **Ligatures:** typing 2–4 characters in Create makes `ligatureOf: 'fi'`, `liga: 'always' |
 'asked'`, name `f_i`; the engine's `ligate()` runs in `layout` before `alternateS` (asked
 ones only with `setLigatures({ asked: true })`, the Test room's switch); the font build
@@ -271,8 +285,8 @@ multi-select, marquee, pan, add / remove point, measure, cheat sheet, one-weight
 variations, save/open, autosave, import, forget, spacing, the built font, the digits, the
 Health counts and categories, the new-letter dialog, drops letters, the tracer, the skeleton
 library, liquid joins, simplify, Aqua's construction through the dialog and the Health
-room, the polish, copy/paste in both editors, the blob tool, the phone layout, handles and Preview, the Create room (variations, Tidy, ligatures) —
-117 checks) and must stay green.
+room, the polish, copy/paste in both editors, the blob tool, the phone layout, handles and Preview, the Create room (variations, Tidy, ligatures, precise editing, the brush), History —
+123 checks) and must stay green.
 
 **On a phone** (below 820px, the `@media` block at the end of `studio.css`) the Studio is one
 column that scrolls: the top bar wraps and the rooms become a strip you swipe (the open room

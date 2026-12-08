@@ -56,8 +56,9 @@ const selList = () => [...ed.sel].sort((a, b) => a - b);
 function letterOrder() {
   const base = E.allChars().filter(c => { const ng = E.newGlyphFor(c); return !ng || (ng.kind === 'water' && !ng.alternateOf && !ng.ligatureOf); });
   const out = [];
-  for (const c of base) { out.push(c); for (const g of pouredOf(c)) out.push(g.ch); }
-  for (const c of E.allChars()) { const ng = E.newGlyphFor(c); if (ng && ng.kind === 'water' && (ng.ligatureOf || (ng.alternateOf && !out.includes(c)))) out.push(c); }
+  // variations live inside their glyph (under "Variations of"), never as tiles of their own
+  for (const c of base) out.push(c);
+  for (const c of E.allChars()) { const ng = E.newGlyphFor(c); if (ng && ng.kind === 'water' && ng.ligatureOf) out.push(c); }
   return out;
 }
 function pouredOf(ch) { return Object.values(D.newGlyphs()).filter(g => g.kind === 'water' && g.use !== false && g.alternateOf === ch); }
@@ -80,7 +81,8 @@ function room(root) {
         const h = S.health[c].colour, hide = S.search && !c.toLowerCase().includes(S.search.toLowerCase()) && !(E.GNAME[c] || '').includes(S.search.toLowerCase());
         const mark = D.hasEdits(c) || D.hasMaster(c) ? '<i class="edited" title="changed in this session"></i>' : '';
         const poured = E.kindOf(c) === 'water';
-        return `<div class="c h-${h} ${c === ch ? 'on' : ''} ${hide ? 'hide' : ''} ${poured ? 'poured' : ''}" data-ch="${esc(c)}" title="${esc(shown(c))}${poured ? ' · poured in Create' : ''} · ${H.LABEL[h]}">${glyphSVG(c, s, { box: 'metrics', pad: 4 })}${mark}</div>`; }).join('')}
+        const nv = pouredOf(c).length + Math.max(0, D.variants(c).length - 1);
+        return `<div class="c h-${h} ${c === ch || baseOf(ch) === c ? 'on' : ''} ${hide ? 'hide' : ''} ${poured ? 'poured' : ''}" data-ch="${esc(c)}" title="${esc(shown(c))}${poured ? ' · poured in Create' : ''}${nv ? ` · ${nv + 1} variations` : ''} · ${H.LABEL[h]}">${glyphSVG(c, s, { box: 'metrics', pad: 4 })}${mark}${nv ? `<i class="vbadge">${nv + 1}</i>` : ''}</div>`; }).join('')}
         ${Object.keys(D.newGlyphs()).filter(k => D.newGlyphs()[k].kind !== 'water').map(k => { const ng = D.newGlyphs()[k]; return `<div class="c gen" data-new="${esc(k)}" title="${esc(ng.name)} · from drops${ng.use === false ? ' · draft' : ''}">${ng.strokes.length ? glyphSVG(ng.ch, s, { box: 'metrics', pad: 4, d: E.dropsOutline(ng, s), fill: 'nonzero' }) : `<b>${esc(ng.ch || '?')}</b>`}</div>`; }).join('')}
         <div class="c gen plus" data-act="newletter" title="Start a new letter (Cmd/Ctrl+N)">+</div></div>
       <div class="key"><i style="background:var(--ok)"></i>looks good &nbsp; <i style="background:var(--warn)"></i>needs a look &nbsp; <i style="background:var(--bad)"></i>not Aqua &nbsp; <i style="background:var(--blue)"></i>changed &nbsp; <i style="border:1.5px dashed var(--blue)"></i>from drops</div>
@@ -97,7 +99,7 @@ function room(root) {
     </aside>
     <div class="canvas ${ed.space ? 'grab' : ''} ${ed.preview ? 'clean' : ''} tool-${ed.tool}" id="canvas">${canvasSVG(ch, s, d, nodes, g)}
       <button class="previewbtn ${ed.preview ? 'on' : ''}" id="previewbtn" title="See the letter big and clean, without points or guides (P)">${ed.preview ? 'Back to editing' : 'Preview'}</button>
-      <div class="crumb"><b>${shown(ch)}</b>${ed.variant ? ' · ' + esc(vars[ed.variant].name) : ''} &nbsp;·&nbsp; ${E.weightName(s)} &nbsp;·&nbsp; ${nodes.length} points &nbsp;·&nbsp; ${A().KIND[g.kind].toLowerCase()}${D.hasMaster(ch) ? (E.masterPair(ch).source === 'simplified' ? ' · redrawn with fewer points' : ' · drawing brought in') : ''}</div>
+      <div class="crumb"><b>${shown(ch)}</b>${ed.variant ? ' · ' + esc(vars[ed.variant].name) : ''} &nbsp;·&nbsp; ${E.weightName(s)} &nbsp;·&nbsp; ${nodes.length} points &nbsp;·&nbsp; ${A().KIND[g.kind].toLowerCase()}${D.hasMaster(ch) ? ({ simplified: ' · redrawn with fewer points', tidied: ' · tidied' }[E.masterPair(ch).source] || ' · drawing brought in') : ''}</div>
       ${guidesFor(ch).map(([n, y]) => `<div class="pill ${n === 'Middle' ? 'faint' : ''}" data-y="${y}">${n}</div>`).join('')}
       <div class="hint" id="hint">${hintFor()}</div>
       <div class="tools" id="tools">${TOOLS.map(([k, n, t]) => tool(k, n, t)).join('')}</div>
@@ -438,8 +440,9 @@ function renderInspector() {
     <div class="btn pri ${differ ? '' : 'off'}" data-act="applyall" title="${differ ? 'Carry the ' + (s < 80 ? 'Light' : 'Black') + ' edits onto the other weight' : 'Both weights already match'}">Apply to all weights</div>
     <div class="btn" data-act="savevar">Save as a variation</div>
     <div class="btn ${edited ? '' : 'off'}" data-act="reset">Start this letter over</div>
-    ${nodes.length > 40 ? `<div class="btn" data-act="simplify" title="A point at every corner and extreme, one curve between them, the same in both weights">Redraw with fewer points (${nodes.length} now)</div>` : ''}
-    ${D.hasMaster(ch) ? `<div class="btn" data-act="forget" title="Go back to the drawing the Studio had before${E.masterPair(ch).source === 'simplified' ? ' the redraw' : ' you brought this one in'}">${E.masterPair(ch).source === 'simplified' ? 'Forget the redraw' : 'Forget the imported drawing'}</div>` : ''}
+    <div class="btn pri" data-act="tidy" title="A point on every outer edge with level or upright handles, corners kept sharp, lines kept straight, crowded points merged, the same in both weights">Tidy up · polish the points (${nodes.length} now)</div>
+    ${ed.flash && ed.flashFor === ch ? `<p class="small sub" style="margin:6px 0 0">${esc(ed.flash)}</p>` : ''}
+    ${D.hasMaster(ch) ? `<div class="btn" data-act="forget" title="Go back to the drawing the Studio had before${E.masterPair(ch).source === 'imported' ? ' you brought this one in' : ' the redraw'}">${{ simplified: 'Forget the redraw', tidied: 'Forget the tidy' }[E.masterPair(ch).source] || 'Forget the imported drawing'}</div>` : ''}
     ${E.extraChars().includes(ch) ? `<div class="btn" data-act="dropx" title="Aqua's rules keep drawing it; it just leaves the set">Take ${shown(ch)} out of the set</div>` : ''}
     ${healthLines(S.health[ch])}
     ${(() => { const r = AU.audit(ch, s); if (!r) return ''; return `<h6 style="margin-top:14px">Optical · at thickness ${s}</h6><div class="health">${r.findings.map(f => `<b class="${f.ok ? '' : 'w'}">${f.ok ? '✓' : '!'}</b>${esc(f.text)}<br>`).join('')}</div>`; })()}
@@ -486,6 +489,7 @@ function renderInspector() {
     else if (act === 'savevar') { const name = prompt('Name for the variation', `${shown(ch)} · ${D.variants(ch).length + 1}`); if (name) { const from = ed.variant; ed.variant = D.variants(ch).length; ed.sel = new Set(); D.addVariant(ch, name, from); } }
     else if (act === 'reset') { if (confirm(`Undo every change to ${shown(ch)}${ed.variant ? ' (' + D.variants(ch)[ed.variant].name + ')' : ''}?`)) { ed.sel = new Set(); D.resetGlyph(ch, ed.variant); } }
     else if (act === 'forget') { if (confirm(`Forget this drawing of ${shown(ch)} and go back to the one before?`)) D.forgetMaster(ch); }
+    else if (act === 'tidy') { const r = D.tidy(ch); if (!r.ok) alert('Could not tidy it: ' + r.why); else { ed.sel = new Set(); ed.flashFor = ch; ed.flash = `Tidied: ${r.before} → ${r.points} points, never more than ${r.dev} units from the drawing. Undo (Cmd/Ctrl+Z) brings the old drawing back.`; } }
     else if (act === 'simplify') { if (confirm(`Redraw ${shown(ch)} with a point at every corner and extreme and one curve between them, in both weights? It becomes a drawn letter you edit point by point; the rules no longer apply to it. "Forget the redraw" brings this drawing back.`)) { const r = D.simplify(ch); if (!r.ok) alert('Could not redraw it: ' + r.why); else ed.sel = new Set(); } }
     else if (act === 'savefile') D.download();
     else if (act === 'dropx') { if (confirm(`Take ${shown(ch)} out of the set? The rules keep it; you can bring it back from the Health room.`)) { A().setGlyph('a'); D.removeExtra(ch); } }

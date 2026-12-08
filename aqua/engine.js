@@ -2792,32 +2792,44 @@ function sdCone(px, py, ax, ay, bx, by, ra, rb) {
   if (k > a * h) return Math.hypot(x, y - h) - rb;
   return x * a + y * b - ra;
 }
-// a pour's spine: the drawn points, evened out to a step and smoothed, ends kept
+// a pour's spine: a smooth curve through its nodes (centripetal Catmull-Rom, so it never
+// overshoots or loops between close nodes), widths eased from node to node, then cut into
+// steps of about 14 units. A pour whose end lands back on its start is a ring.
 function pourSpine(p) {
-  const raw = (p.pts || []).map(q => [q.x, q.y, q.w == null ? 1 : q.w]);
-  if (raw.length < 2) return raw;
-  const step = 14, out = [raw[0]];
-  let carry = 0;
-  for (let i = 1; i < raw.length; i++) {
-    const a = raw[i - 1], b = raw[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  let N = (p.pts || []).map(q => [q.x, q.y, q.w == null ? 1 : q.w]);
+  if (N.length < 2) return N;
+  const last = N[N.length - 1];
+  const closed = p.closed || (N.length > 3 && Math.hypot(N[0][0] - last[0], N[0][1] - last[1]) < 30);
+  if (closed) N = N.slice(0, -1);
+  const n = N.length, at = i => closed ? N[(i + n) % n] : N[Math.max(0, Math.min(n - 1, i))];
+  const dense = [];
+  const segs = closed ? n : n - 1;
+  for (let i = 0; i < segs; i++) {
+    const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
+    const d = (a, b) => Math.pow(Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-3, 0.5);
+    const t0 = 0, t1 = t0 + d(p0, p1), t2 = t1 + d(p1, p2), t3 = t2 + d(p2, p3);
+    const L = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]), K = Math.max(2, Math.ceil(L / 4));
+    for (let k = 0; k < K; k++) {
+      const t = t1 + (t2 - t1) * k / K, lerp = (a, b, ta, tb) => { const u = (t - ta) / ((tb - ta) || 1); return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]; };
+      const A1 = lerp(p0, p1, t0, t1), A2 = lerp(p1, p2, t1, t2), A3 = lerp(p2, p3, t2, t3);
+      const B1 = lerp(A1, A2, t0, t2), B2 = lerp(A2, A3, t1, t3), C = lerp(B1, B2, t1, t2);
+      const u = k / K, w = p1[2] + (p2[2] - p1[2]) * (u * u * (3 - 2 * u));
+      dense.push([C[0], C[1], w]);
+    }
+  }
+  if (!closed) dense.push(N[n - 1].slice());
+  // even steps along the curve
+  const step = 14, out = [dense[0]]; let carry = 0;
+  for (let i = 1; i < dense.length; i++) {
+    const a = dense[i - 1], b = dense[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!L) continue;
     let t = step - carry;
     while (t <= L) { const u = t / L; out.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]); t += step; }
     carry = L - (t - step);
   }
-  const last = raw[raw.length - 1], e = out[out.length - 1];
-  if (Math.hypot(last[0] - e[0], last[1] - e[1]) > 2) out.push(last); else out[out.length - 1] = last;
-  let pts = out;
-  // a pour whose end lands back on its start is a ring: closed, smoothed all the way round
-  const closed = p.closed || (pts.length > 6 && Math.hypot(pts[0][0] - last[0], pts[0][1] - last[1]) < 30);
-  if (closed) pts.pop();
-  const n = pts.length;
-  for (let it = 0; it < 3; it++) pts = pts.map((q, i) => {
-    if (!closed && (i === 0 || i === n - 1)) return q;
-    const a = pts[(i - 1 + n) % n], b = pts[(i + 1) % n];
-    return [(a[0] + 2 * q[0] + b[0]) / 4, (a[1] + 2 * q[1] + b[1]) / 4, closed ? (a[2] + 2 * q[2] + b[2]) / 4 : q[2]];
-  });
-  if (closed) pts.closed = true;
-  return pts;
+  const e = dense[dense.length - 1], o = out[out.length - 1];
+  if (!closed) { if (Math.hypot(e[0] - o[0], e[1] - o[1]) > 3) out.push(e); else out[out.length - 1] = e; }
+  if (closed) out.closed = true;
+  return out;
 }
 // the radius at every spine point at stem s: full where the stroke stands, the contrast lying down
 function pourRadii(spine, s) {
@@ -3127,7 +3139,7 @@ function waterInterpret(m, opts = {}) {
 // extreme. Each run between two points is one cubic, split again only where it strays from
 // the water at either weight. neat (0 to 1) trades faithfulness for fewer, calmer points:
 // what counts as a corner, how close two points may sit, and how far a curve may stray.
-function waterFit(B, L, neat) {
+function waterFit(B, L, neat, lines) {
   const n = B.length, cum = [0];
   for (let i = 1; i <= n; i++) cum.push(cum[i - 1] + Math.hypot(B[i % n][0] - B[i - 1][0], B[i % n][1] - B[i - 1][1]));
   const step = cum[n] / n, tol = 1.2 + 4 * neat, cornerDeg = 70 + 40 * neat, gap = Math.max(2, Math.round((6 + 34 * neat) / step));
@@ -3140,6 +3152,10 @@ function waterFit(B, L, neat) {
   }
   const turn = i => { const a = dirAt(B, i, 10, -1), b = dirAt(B, i, 10, 1); return -(a[0] * b[0] + a[1] * b[1]); };
   for (let i = 0; i < n; i++) if (!role.has(i) && isCorner(B, i, cornerDeg, 10)) role.set(i, 'c');
+  // where a straight stretch (over 40 units) begins and ends, a point: the line stays a line
+  if (lines) { const ok = i => { const a = B[(i - 3 + n) % n], b = B[i], c = B[(i + 3) % n]; return Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / (Math.hypot(c[0] - a[0], c[1] - a[1]) || 1) < 0.25; };
+    const flag = B.map((_, i) => ok(i)), need = Math.max(4, Math.round(40 / step));
+    for (let i = 0; i < n; i++) if (flag[i] && !flag[(i - 1 + n) % n]) { let j = i, c = 0; while (flag[j % n] && c < n) { j++; c++; } if (c >= need) { for (const e of [(i - 2 + n) % n, (j + 1) % n]) if (!role.has(e)) role.set(e, 'c'); } } }
   // merge crowds: within `gap` samples keep one point, an extreme before a corner
   let idx = [...role.keys()].sort((a, b) => a - b);
   const rank = i => role.get(i) === 'c' ? 1 + turn(i) : 3;
@@ -3164,7 +3180,11 @@ function waterFit(B, L, neat) {
   const runOf = (P, a, b) => { const len = ((b - a) + n) % n || n, r = []; for (let i = 0; i <= len; i++) r.push(P[(a + i) % n]); return r; };
   const fitOn = (P, a, b) => { const t1 = tan(P, a, 1), t2 = tan(P, b, -1); return fitBest(runOf(P, a, b), t1, [-t2[0], -t2[1]], 4); };
   const segB = [], segL = [];
+  // a run that is straight at both weights stays a straight line (handles on the line)
+  const straight = (P, a, b) => { const r = runOf(P, a, b), p = r[0], q = r[r.length - 1], dx = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dx, dy); if (l < 12) return false; return r.every(m => Math.abs((m[0] - p[0]) * dy - (m[1] - p[1]) * dx) / l < 0.6); };
+  const line = (P, a, b) => { const p = P[a], q = P[b % n]; return [p, [p[0] + (q[0] - p[0]) / 3, p[1] + (q[1] - p[1]) / 3], [p[0] + 2 * (q[0] - p[0]) / 3, p[1] + 2 * (q[1] - p[1]) / 3], q, 'C']; };
   const go = (a, b, depth) => {
+    if (lines && straight(B, a, b) && straight(L, a, b)) { segB.push(line(B, a, b)); segL.push(line(L, a, b)); return; }
     const len = ((b - a) + n) % n || n, fb = fitOn(B, a, b), fl = fitOn(L, a, b);
     if ((fb.err <= tol && fl.err <= tol * 1.4) || len < 2 * gap || depth > 8) {
       segB.push([fb.b[0], fb.b[1], fb.b[2], fb.b[3], 'C']); segL.push([fl.b[0], fl.b[1], fl.b[2], fl.b[3], 'C']); return;
@@ -3174,6 +3194,46 @@ function waterFit(B, L, neat) {
   };
   for (let k = 0; k < keep.length; k++) go(keep[k], keep[(k + 1) % keep.length], 0);
   return { b: segB, l: segL };
+}
+// Tidy any glyph: both weights flattened to the same samples (by Black's arc length, carried
+// index for index onto Light), then redrawn by waterFit: a point on every extreme with level
+// or upright handles, true corners kept, crowded points merged, one curve per run.
+// Returns { black, regular, points, dev, neat } or null when the weights do not match.
+function tidyPair(ch, neat, s0) {
+  const b = outline(ch, 106), l = outline(ch, 53); if (!b || !l || !sameSkeleton(b, l).ok) return null;
+  const B = parsePath(b), L = parsePath(l), fb = [], fl = []; let dev = 0;
+  for (let i = 0; i < B.length; i++) {
+    const pb = flattenSub(B[i], 8), pl = flattenSub(L[i], 8), n = pb.length;
+    if (n < 8) { fb.push(B[i]); fl.push(L[i]); continue; }
+    const cum = [0]; for (let k = 1; k <= n; k++) cum.push(cum[k - 1] + Math.hypot(pb[k % n][0] - pb[k - 1][0], pb[k % n][1] - pb[k - 1][1]));
+    const len = cum[n], N = Math.max(40, Math.min(420, Math.round(len / 4))), Bu = [], Lu = [];
+    let j = 0;
+    for (let k = 0; k < N; k++) {
+      const t = len * k / N; while (cum[j + 1] < t) j++;
+      const u = (t - cum[j]) / ((cum[j + 1] - cum[j]) || 1), a = j % n, c = (j + 1) % n;
+      Bu.push([pb[a][0] + (pb[c][0] - pb[a][0]) * u, pb[a][1] + (pb[c][1] - pb[a][1]) * u]);
+      Lu.push([pl[a][0] + (pl[c][0] - pl[a][0]) * u, pl[a][1] + (pl[c][1] - pl[a][1]) * u]);
+    }
+    const f = waterFit(Bu, Lu, neat, true); fb.push(f.b); fl.push(f.l);
+    // how far the new curves stray from the old outline
+    for (const [segs, P] of [[f.b, Bu], [f.l, Lu]]) for (const sg of segs) for (let q = 1; q < 6; q++) {
+      const p = bezAt(sg.slice(0, 4), q / 6); let best = Infinity;
+      for (let k = 1; k <= P.length; k++) { const a = P[k - 1], c = P[k % P.length], dx = c[0] - a[0], dy = c[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)); best = Math.min(best, Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)); }
+      dev = Math.max(dev, best);
+    }
+  }
+  const black = serializePath(fb), regular = serializePath(fl);
+  if (!sameSkeleton(black, regular).ok) return null;
+  return { black, regular, neat, dev: Math.round(dev * 10) / 10, points: parsePath(black).reduce((k, x) => k + x.length, 0) };
+}
+// the calmest tidy that stays within about 3 units of the drawing
+function tidyGlyph(ch) {
+  let best = null, bs = Infinity;
+  for (const neat of [1, 0.85, 0.7, 0.55, 0.4, 0.25, 0.1]) {
+    const r = tidyPair(ch, neat); if (!r) continue;
+    const sc = r.points + 10 * Math.max(0, r.dev - 3); if (sc < bs) { bs = sc; best = r; }
+  }
+  return best;
 }
 // The spine of a creation, for drawing: every pour's centreline, every drop's centre, the threads.
 function waterSpine(m, s = 106) {
@@ -3208,8 +3268,8 @@ function nodes(d) {
 return {
   METRICS, WEIGHTS, weightName, bearing, kindOf, glyph, parsePath, bbox, nodes, spacing, shapeOf, kernOf, kernPairs,
   RESHAPE, WIND_AS_DRAWN, S_ALT, alternateS, strokeRound,
-  setLigatures, ligate, ligatureList, LIGA,
-  WATER, waterK, waterBodies, waterLoops, waterPath, waterInterpret, waterSpine, waterOutline,
+  setLigatures, ligate, ligatureList, LIGA, tidyPair, tidyGlyph,
+  pourSpine, WATER, waterK, waterBodies, waterLoops, waterPath, waterInterpret, waterSpine, waterOutline,
   TILE, strokeDrops, dropsOutline, spinePath, junctions, webs, simplifyPath, simplifyPair, polishPath, POLISH, NONZERO, EXT_DESC, describeGlyph, CAP, newGlyphs, newGlyphFor, allChars, fillRule, spareChars, extraChars,
   BAKED, setDoc, getDoc, serializePath, masterPair, basePath, applyEdits, applyOps, outline, nearestOnPath,
   normalizeSVGPath, toFontUnits, translatePath, sameSkeleton, RULES,

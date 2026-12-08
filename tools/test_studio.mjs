@@ -265,14 +265,14 @@ ok(await p.evaluate(() => window.AquaDoc.newGlyphs().ampersand.liquid === false)
 await p.goto('http://localhost:8000/studio/?room=Glyphs&theme=light&glyph=s&stem=106', { waitUntil: 'networkidle' }); await p.waitForFunction(() => window.studioReady === true);
 ok(await p.evaluate(() => document.querySelectorAll('#nodes .node').length < 40 && !window.AquaStudio.S.health.s.flags.some(f => /Too many/.test(f.text))), `the s by rules is polished into ${await p.evaluate(() => document.querySelectorAll('#nodes .node').length)} points`);
 await p.evaluate(() => { window.AquaEngine.POLISH.delete('s'); window.AquaStudio.renderRoom(); }); await p.waitForTimeout(150);
-ok(await p.evaluate(() => document.querySelector('[data-act="simplify"]') !== null && document.querySelectorAll('#nodes .node').length > 300), 'unpolished, the s offers "Redraw with fewer points"');
-await p.click('[data-act="simplify"]'); await p.waitForTimeout(300);
+ok(await p.evaluate(() => document.querySelector('[data-act="tidy"]') !== null && document.querySelectorAll('#nodes .node').length > 300), 'unpolished, the s offers "Tidy up"');
+await p.click('[data-act="tidy"]'); await p.waitForTimeout(600);
 const simp = await p.evaluate(() => { const E = window.AquaEngine; const n = s => E.parsePath(E.outline('s', s)).map(x => x.length).join('+'); return { n106: n(106), n53: n(53), kind: E.kindOf('s'), nodes: document.querySelectorAll('#nodes .node').length, src: E.masterPair('s').source }; });
-ok(simp.kind === 'drawn' && simp.src === 'simplified' && simp.nodes < 40 && simp.n106 === simp.n53, `the s is redrawn with ${simp.nodes} points, the same in both weights`);
+ok(simp.kind === 'drawn' && simp.src === 'tidied' && simp.nodes < 40 && simp.n106 === simp.n53, `Tidy redraws the s with ${simp.nodes} points, the same in both weights`);
 ok(await p.evaluate(() => { const h = window.AquaStudio.S.health.s; return h.compatible && !h.flags.some(f => /Too many points/.test(f.text)); }), 'blends across weights and is no longer flagged as a trace');
 await p.screenshot({ path: 'studio/shots/glyphs-simplified-light.png' });
 await p.click('[data-act="forget"]'); await p.waitForTimeout(200);
-ok(await p.evaluate(() => window.AquaEngine.kindOf('s') === 'parametric' && document.querySelectorAll('#nodes .node').length > 300), '"Forget the redraw" brings the rules back');
+ok(await p.evaluate(() => window.AquaEngine.kindOf('s') === 'parametric' && document.querySelectorAll('#nodes .node').length > 300), '"Forget the tidy" brings the rules back');
 await p.evaluate(() => { window.AquaEngine.POLISH.add('s'); });
 // ── Aqua's construction: a capital from the family's parts, through the dialog ──
 await p.goto('http://localhost:8000/studio/?room=Glyphs&theme=light&glyph=a&stem=106', { waitUntil: 'networkidle' }); await p.waitForFunction(() => window.studioReady === true);
@@ -343,6 +343,7 @@ await p.keyboard.press('p'); await p.evaluate(() => { window.AquaDoc.clearAll();
 await p.evaluate(() => { localStorage.removeItem('aqua.create'); window.AquaDoc.clearAll(); });
 await p.goto('http://localhost:8000/studio/?room=Create&theme=light&stem=78', { waitUntil: 'networkidle' }); await p.waitForFunction(() => window.studioReady === true);
 ok(await p.locator('#csvg').count() === 1 && await p.locator('.cr-empty').count() === 1, 'the Create room opens on an empty canvas');
+await p.evaluate(() => { window.AquaCreate.state.tool = 'drop'; window.AquaStudio.renderRoom(); });
 await p.fill('#cr-ch', '@'); await p.waitForTimeout(900);
 ok(await p.evaluate(() => /variation/.test(document.getElementById('cr-status').textContent) && !!document.querySelector('#ref path')), 'typing @ says it will be a variation and shows Aqua\'s @ dim behind');
 { const at = (x, y) => p.evaluate(([x, y]) => { const g = document.getElementById('cg'), svg = document.getElementById('csvg'), pt = svg.createSVGPoint(); pt.x = x; pt.y = y; const q = pt.matrixTransform(g.getScreenCTM()); return [q.x, q.y]; }, [x, y]);
@@ -369,10 +370,27 @@ await p.click('#cr-add'); await p.waitForTimeout(300);
 ok(await p.evaluate(() => { const E = window.AquaEngine, c = E.allChars().find(c => E.kindOf(c) === 'water'); const g = c && E.newGlyphFor(c); return g && g.alternateOf === '@' && g.name === 'at.alt1' && E.glyph(c, 53).d !== E.glyph(c, 106).d; }), 'Add to Aqua keeps it beside the @ as at.alt1, drawn at every weight');
 await p.evaluate(() => window.AquaStudio.setGlyph('@')); await p.waitForTimeout(200);
 ok(await p.evaluate(() => [...document.querySelectorAll('#vars .var.poured')].some(v => /at\.alt1/.test(v.textContent))), 'the Glyphs room lists the poured at.alt1 under Variations of @');
+ok(await p.evaluate(() => { const alt = Object.values(window.AquaDoc.newGlyphs()).find(g => g.alternateOf === '@').ch; return !document.querySelector(`#matrix [data-ch="${alt}"]`) && !!document.querySelector('#matrix [data-ch="@"] .vbadge'); }), 'the variation lives inside the @: no tile of its own, a count on the @');
+await p.waitForTimeout(3500);
+ok(await p.evaluate(async () => (await window.AquaVersions.list()).length >= 1), 'every change is kept in the History, automatically');
+await p.click('#histbtn'); await p.waitForTimeout(300);
+ok(await p.evaluate(() => document.querySelectorAll('#history .hrow').length >= 1), 'the History panel lists the versions');
+await p.keyboard.press('Escape');
 await p.click('[data-room="Create"]'); await p.waitForTimeout(200);
 { const before = await p.evaluate(() => window.AquaCreate.state.result && window.AquaCreate.state.result.points);
   await p.evaluate(() => window.AquaCreate.interpret()); await p.click('#cr-tidy'); await p.waitForTimeout(300);
   ok(await p.evaluate(() => { const r = window.AquaCreate.state.result; return r.ok && r.dev <= 6 && window.AquaEngine.sameSkeleton(r.black, r.light).ok; }), 'Tidy up keeps a clean drawing that still follows the water at both weights'); }
+// precise editing: a node moved by the arrows, a width typed in, the brush cutting a pour in two
+await p.evaluate(() => { const c = window.AquaCreate.state; c.model = { drops: [], pours: [{ pts: [{ x: 100, y: 300, w: 1 }, { x: 300, y: 300, w: 1 }, { x: 500, y: 300, w: 1 }] }], tension: 0.5 }; c.sel = []; c.tool = 'edit'; window.AquaStudio.renderRoom(); });
+{ const [sx, sy] = await p.evaluate(() => { const g = document.getElementById('cg'), svg = document.getElementById('csvg'), pt = svg.createSVGPoint(); pt.x = 300; pt.y = 300; const q = pt.matrixTransform(g.getScreenCTM()); return [q.x, q.y]; });
+  await p.mouse.click(sx, sy); await p.waitForTimeout(100); await p.keyboard.press('ArrowUp'); await p.keyboard.press('Shift+ArrowRight'); await p.waitForTimeout(100); }
+ok(await p.evaluate(() => { const q = window.AquaCreate.state.model.pours[0].pts[1]; return q.x === 310 && q.y === 301; }), 'Edit: a node nudged one unit up and ten right, exactly');
+await p.fill('#nw', '0.5'); await p.press('#nw', 'Enter'); await p.waitForTimeout(150);
+ok(await p.evaluate(() => window.AquaCreate.state.model.pours[0].pts[1].w === 0.5), 'a width typed in sets the water there');
+await p.evaluate(() => { const c = window.AquaCreate.state; c.tool = 'erase'; c.brush = 12; window.AquaStudio.renderRoom(); });
+{ const [sx, sy] = await p.evaluate(() => { const g = document.getElementById('cg'), svg = document.getElementById('csvg'), pt = svg.createSVGPoint(); pt.x = 200; pt.y = 300; const q = pt.matrixTransform(g.getScreenCTM()); return [q.x, q.y]; });
+  await p.mouse.click(sx, sy); await p.waitForTimeout(150); }
+ok(await p.evaluate(() => { const P = window.AquaCreate.state.model.pours; return P.length === 2 && Math.max(...P[0].pts.map(q => q.x)) < 200 && Math.min(...P[1].pts.map(q => q.x)) > 200; }), 'the eraser brush cuts the pour where it passes, and only there');
 // a ligature: f + i typed together become one glyph
 await p.click('[data-act="fresh"]'); await p.fill('#cr-ch', 'fi'); await p.waitForTimeout(900);
 ok(await p.evaluate(() => /ligature/.test(document.getElementById('cr-status').textContent) && document.querySelectorAll('#ref path').length === 2), 'typing fi makes a ligature, with f and i dim behind');

@@ -134,6 +134,19 @@ function simplify(ch) {
   commit(`Redraw ${ch} with ${r.points} points`);
   return { ok: true, points: r.points };
 }
+// Tidy: the letter as it looks now (edits included) redrawn by the engine's tidy, in both
+// weights. A poured glyph keeps its water and gets the tidy drawing as its masters; any other
+// letter becomes a drawn letter with a 'tidied' master pair (forgetMaster brings it back).
+function tidy(ch) {
+  const r = E.tidyGlyph(ch); if (!r) return { ok: false, why: 'Light and Black do not have the same points yet' };
+  const before = E.parsePath(E.outline(ch, 106)).reduce((k, x) => k + x.length, 0);
+  const ng = E.newGlyphFor(ch), key = ng && Object.keys(doc.newGlyphs || {}).find(k => doc.newGlyphs[k] === ng);
+  if (ng && ng.kind === 'water' && key) doc.newGlyphs[key].masters = { black: r.black, light: r.regular };
+  else { const cur = E.masterPair(ch); doc.masters[ch] = { black: r.black, regular: r.regular, source: 'tidied', when: new Date().toISOString().slice(0, 10), from: cur ? cur.source : 'rules' }; }
+  const g = doc.glyphs[ch]; if (g) for (const v of g.variants) { v.light = {}; v.black = {}; delete v.ops; }
+  commit(`Tidy ${ch}: ${before} → ${r.points} points`);
+  return { ok: true, before, points: r.points, dev: r.dev };
+}
 function hasMaster(ch) { return !!doc.masters[ch]; }
 
 // ── spacing ──
@@ -195,10 +208,10 @@ function download() {
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   savedAt = at; listeners.forEach(f => f());
 }
-function openText(text) {
+function openText(text, label) {
   const d = JSON.parse(text);
   if (!d || typeof d !== 'object' || !d.glyphs) throw new Error('not a Studio file');
-  doc = Object.assign(empty(), d); commit('Open file'); savedAt = at; listeners.forEach(f => f());
+  doc = Object.assign(empty(), d); commit(label || 'Open file'); if (!label) savedAt = at; listeners.forEach(f => f());
 }
 function clearAll() { doc = empty(); commit('Clear every change'); }
 function onChange(f) { listeners.add(f); return () => listeners.delete(f); }
@@ -207,7 +220,7 @@ function get() { return doc; }
 return { init, get, commit, live, undo, redo, canUndo, canRedo, lastLabel, dirty,
          variants, variant, used, hasEdits, nudge, setNode, resetNode, nodeState, applyToAll, weightsDiffer, resetGlyph,
          addVariant, useVariant, renameVariant, removeVariant,
-         importMaster, forgetMaster, hasMaster, simplify, changeCount, toJSON, download, openText, clearAll, onChange,
+         importMaster, forgetMaster, hasMaster, simplify, tidy, changeCount, toJSON, download, openText, clearAll, onChange,
          setFromInk, setShape, setKern, resetSpacing, spacingChanges, spacing: spacingDoc,
          newGlyphs, addNewGlyph, updateNewGlyph, setStrokes, removeNewGlyph,
          insertNode, deleteNodes, hasOps, nudgeMany, categories, setCategories, categoryOf, setCategory,
