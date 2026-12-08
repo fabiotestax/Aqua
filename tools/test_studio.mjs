@@ -191,20 +191,21 @@ await p.evaluate(() => { window.AquaDoc.clearAll(); localStorage.clear(); });
 await p.goto('http://localhost:8000/studio/?room=Glyphs&theme=light&glyph=a&stem=106', { waitUntil: 'networkidle' }); await p.waitForFunction(() => window.studioReady === true);
 await p.evaluate(() => { window.AquaDoc.clearAll(); });
 p.removeAllListeners('dialog'); p.on('dialog', d => d.accept());
-// the digits: Aqua's rules already draw them, so the dialog offers to bring a 6 in as it is
+// a capital: Aqua's rules already draw it, so the dialog offers to bring an A in as it is
+// (the figures are in the set from the start since the December 2026 reshape)
 await p.click('[data-act="newletter"]'); await p.waitForSelector('#newletter');
-ok(await p.evaluate(() => document.querySelectorAll('#nl-keys b').length > 20 && [...document.querySelectorAll('#nl-keys b')].some(b => b.textContent === '6')), 'the new-letter dialog lists the free keys');
-await p.locator('#nl-ch').fill('6'); await p.waitForTimeout(50);
-ok(await p.evaluate(() => !document.querySelector('input[value="rules"]').disabled && document.querySelector('#nl-cat').value === 'Numbers' && document.querySelector('#nl-height b.on').dataset.h === 'caps'), 'typing 6 offers Aqua\'s rules and guesses Numbers · Capitals');
+ok(await p.evaluate(() => document.querySelectorAll('#nl-keys b').length > 20 && [...document.querySelectorAll('#nl-keys b')].some(b => b.textContent === 'A')), 'the new-letter dialog lists the free keys');
+await p.locator('#nl-ch').fill('A'); await p.waitForTimeout(50);
+ok(await p.evaluate(() => !document.querySelector('input[value="rules"]').disabled && document.querySelector('#nl-cat').value === 'Capitals' && document.querySelector('#nl-height b.on').dataset.h === 'caps'), 'typing A offers Aqua\'s rules and guesses Capitals · Capitals');
 await p.click('input[value="rules"]'); await p.click('#nl-go'); await p.waitForTimeout(200);
-ok(await p.evaluate(() => window.AquaEngine.allChars().includes('6') && window.AquaStudio.S.glyph === '6' && window.AquaEngine.kindOf('6') === 'parametric' && !!document.querySelector('#nodes .node')), 'the 6 joins the set, drawn by the rules, open for editing');
-ok(await p.evaluate(() => document.querySelector('#matrix .c[data-ch="6"]') !== null && window.AquaStudio.S.health['6'] !== undefined), 'the matrix and the health know the 6');
+ok(await p.evaluate(() => window.AquaEngine.allChars().includes('A') && window.AquaStudio.S.glyph === 'A' && window.AquaEngine.kindOf('A') === 'parametric' && !!document.querySelector('#nodes .node')), 'the A joins the set, drawn by the rules, open for editing');
+ok(await p.evaluate(() => document.querySelector('#matrix .c[data-ch="A"]') !== null && window.AquaStudio.S.health['A'] !== undefined), 'the matrix and the health know the A');
 await p.goto('http://localhost:8000/studio/?room=Health&theme=light', { waitUntil: 'networkidle' }); await p.waitForFunction(() => window.studioReady === true);
-ok(await p.evaluate(() => document.body.innerText.includes('Glyphs in Aqua') && document.body.innerText.includes('Numbers · 1') && document.body.innerText.includes('Letters · 26')), 'the Health room counts the set by category');
+ok(await p.evaluate(() => document.body.innerText.includes('Glyphs in Aqua') && document.body.innerText.includes('Capitals · 2') && document.body.innerText.includes('Numbers · 10') && document.body.innerText.includes('Letters · 26')), 'the Health room counts the set by category');
 await p.locator('#newcat').fill('Arrows'); await p.keyboard.press('Enter'); await p.waitForTimeout(200);
 ok(await p.evaluate(() => window.AquaDoc.categories().includes('Arrows') && document.body.innerText.includes('Arrows · 0')), 'a category can be added');
-await p.click('[data-dropx="6"]'); await p.waitForTimeout(200);
-ok(await p.evaluate(() => !window.AquaEngine.allChars().includes('6') && !!document.querySelector('[data-addx="6"]')), 'and the 6 can leave the set again from the Health room');
+await p.click('[data-dropx="A"]'); await p.waitForTimeout(200);
+ok(await p.evaluate(() => !window.AquaEngine.allChars().includes('A') && !!document.querySelector('[data-addx="A"]')), 'and the A can leave the set again from the Health room');
 await p.screenshot({ path: 'studio/shots/health-set-light.png' });
 // a new letter from drops, through the dialog
 await p.goto('http://localhost:8000/studio/?room=Glyphs&theme=light&glyph=a&stem=106', { waitUntil: 'networkidle' }); await p.waitForFunction(() => window.studioReady === true);
