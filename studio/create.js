@@ -411,7 +411,7 @@ function addToAqua() {
   A().S.saved = key; A().renderTop(); A().renderRoom();
 }
 function open(key) {
-  const g = D.newGlyphs()[key]; if (!g || g.kind !== 'water') return;
+  const g = D.newGlyphs()[key]; if (!g || g.kind !== 'water' || !g.water) return;
   cr.key = key; cr.ch = g.ligatureOf || g.alternateOf || g.ch; cr.mode = g.alternateOf ? 'variation' : 'replace'; cr.liga = g.liga || 'always';
   cr.model = clone(g.water); cr.undo = []; cr.redo = []; cr.result = null; cr.spine = false; persist();
 }

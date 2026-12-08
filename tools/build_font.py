@@ -232,6 +232,20 @@ for s in stems:
         rules = "".join(f"  sub {b} from [{' '.join(v)}];\n" if len(v) > 1 else f"  sub {b} by {v[0]};\n" for b, v in sorted(alts.items()))
         ss01 = "".join(f"  sub {b} by {v[0]};\n" for b, v in sorted(alts.items()))
         f.features.text = (f.features.text or "") + f"feature salt {{\n{rules}}} salt;\nfeature ss01 {{\n{ss01}}} ss01;\n"
+    # glyphs whose drawings take turns (the Studio's "In text · Take turns"): each occurrence
+    # takes the next drawing when the last one stood up to three lowercase letters before
+    cyc = []
+    for n, gd in src["glyphs"].items():
+        forms = gd.get("turns")
+        if not forms or len(forms) < 2 or not all(x in src["glyphs"] for x in forms): continue
+        for i, prev in enumerate(forms):
+            nxt = forms[(i + 1) % len(forms)]
+            if nxt == n: continue
+            for gap in ("", "@LCT ", "@LCT @LCT "):
+                cyc.append(f"  sub {prev} {gap}{n}' by {nxt};\n")
+    if cyc:
+        lct = [m for m, gd in src["glyphs"].items() if len(gd["ch"]) == 1 and gd["ch"].isalpha() and gd["ch"].islower()]
+        f.features.text = (f.features.text or "") + "@LCT = [" + " ".join(lct) + "];\nfeature calt {\n" + "".join(cyc) + "} calt;\n"
     # ligatures poured in the Create room: 'always' ones in liga, conceptual ones in dlig
     ligs = {"liga": [], "dlig": []}
     for n, gd in src["glyphs"].items():

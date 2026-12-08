@@ -170,6 +170,17 @@ edits. It is the inspector's "Tidy up" in the Glyphs room, in place of "Redraw w
 points". **History:** `studio/versions.js` keeps a snapshot of the document and the Create
 canvas in IndexedDB three seconds after each change settles (400 kept, named checkpoints
 always), with a History panel in the top bar to restore or download any version.
+**In text** (`doc.inText[ch]`, `D.setInText`, the engine's `inTextOf` / `chooseForms` /
+`formOf` / `isArchived`): `{ mode: 'one', pick }` anchors one drawing (others archived: listed,
+left out of text and font) or `{ mode: 'turns', picks }` cycles them (next turn when the last
+stood within three letters in the same word, else the first: the engine and the calt rules
+`build_font.py` writes agree, checked with HarfBuzz). `chooseForms` runs in `layout` after
+`alternateS`; kerning reads a form as its base (`baseOfForm`). `export_masters.mjs` exports an
+anchored glyph under its own name with the picked drawing, skips archived variations, and
+gives turns `glyphs[name].turns`. **Built-in variations** (`BUILTIN_GLYPHS`, merged under the
+document's new glyphs in `newGlyphs()`): the water k v x z e of 8 December, made by
+`tools/melt.mjs` (raster, close 0.38·s, open 0.20·s, contour, `pairFit` with neat 0.7 and
+tol 1). `waterFit` only forces a level or upright handle where that weight really turns.
 **Ligatures:** typing 2–4 characters in Create makes `ligatureOf: 'fi'`, `liga: 'always' |
 'asked'`, name `f_i`; the engine's `ligate()` runs in `layout` before `alternateS` (asked
 ones only with `setLigatures({ asked: true })`, the Test room's switch); the font build
@@ -285,8 +296,8 @@ multi-select, marquee, pan, add / remove point, measure, cheat sheet, one-weight
 variations, save/open, autosave, import, forget, spacing, the built font, the digits, the
 Health counts and categories, the new-letter dialog, drops letters, the tracer, the skeleton
 library, liquid joins, simplify, Aqua's construction through the dialog and the Health
-room, the polish, copy/paste in both editors, the blob tool, the phone layout, handles and Preview, the Create room (variations, Tidy, ligatures, precise editing, the brush), History —
-123 checks) and must stay green.
+room, the polish, copy/paste in both editors, the blob tool, the phone layout, handles and Preview, the Create room (variations, Tidy, ligatures, precise editing, the brush), History, In text —
+126 checks) and must stay green.
 
 **On a phone** (below 820px, the `@media` block at the end of `studio.css`) the Studio is one
 column that scrolls: the top bar wraps and the rooms become a strip you swipe (the open room

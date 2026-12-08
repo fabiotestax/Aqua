@@ -249,7 +249,7 @@ function Test(root) {
   const wght = s <= 78 ? 300 + (s - 53) / 25 * 100 : 400 + (s - 78) / 28 * 500;
   const real = S.realFont && S.build;
   const rf = (text, px) => `<div class="realfont" style="font-variation-settings:'wght' ${wght.toFixed(0)};font-size:${px ? px + 'px' : 'min(11vw, 150px)'}">${esc(text)}</div>`;
-  const avail = E.allChars().map(shown).join(' ');
+  const avail = E.allChars().filter(c => { const g = E.newGlyphFor(c); return !(g && g.alternateOf); }).map(shown).join(' ');
   root.innerHTML = `
     <aside class="side">
       <h6>Type anything</h6>

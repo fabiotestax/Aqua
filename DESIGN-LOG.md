@@ -30,6 +30,17 @@ https://github.com/fabiotestax/Aqua/commits/claude/aqua-kit-setup-stage-1-26lpix
 
 ---
 
+## 8 December 2026, late night — the water k v x z e, and choosing what text uses
+
+The "softened" k, v, x, z and e of the first reshape table were only a picture (a blur, then
+a threshold). They are now real outlines: each letter as it is, at Light and at Black, with
+its joins filled and its corners and ends rounded, more at Black than at Light, a touch calmer
+than the table (Fabio: "a touch calmer"), both weights matched point for point. They ship as
+variations (k.water and so on); the original letters are unchanged and still used in text
+until Fabio anchors a water one. Each glyph now has an In text switch: as drawn, anchor one
+(the rest archived), or take turns; the font build follows it. To undo: delete the entry
+from `BUILTIN_GLYPHS` in `aqua/engine.js`.
+
 ## 8 December 2026, night — precision in Create, variations inside the glyph, Tidy in Glyphs, History
 
 Fabio: creating should be exact, the eraser was too coarse, variations must not fill the

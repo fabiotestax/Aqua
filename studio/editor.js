@@ -61,7 +61,20 @@ function letterOrder() {
   for (const c of E.allChars()) { const ng = E.newGlyphFor(c); if (ng && ng.kind === 'water' && ng.ligatureOf) out.push(c); }
   return out;
 }
-function pouredOf(ch) { return Object.values(D.newGlyphs()).filter(g => g.kind === 'water' && g.use !== false && g.alternateOf === ch); }
+// In text: which of a glyph's drawings the text uses. As drawn, one picked (the rest archived:
+// kept here, left out of the text and the font), or several taking turns.
+function inTextPanel(ch) {
+  const P = pouredKeys(ch); if (!P.length) return '';
+  const { esc, shown } = A(), t = D.inText(ch), mode = t ? t.mode : 'as';
+  const opts = [['base', `the original ${shown(ch)}`]].concat(P.map(([k, g]) => [k, g.name]));
+  const on = id => mode === 'one' ? t.pick === id : mode === 'turns' ? (t.picks || []).includes(id) : id === 'base';
+  return `<h6>In text</h6>
+    <div class="seg s intext" id="intext"><b class="${mode === 'as' ? 'on' : ''}" data-m="as" title="The original in text; variations only as font alternates">As drawn</b><b class="${mode === 'one' ? 'on' : ''}" data-m="one" title="One drawing everywhere; the others archived">Anchor one</b><b class="${mode === 'turns' ? 'on' : ''}" data-m="turns" title="Several drawings take turns through a line">Take turns</b></div>
+    ${mode === 'as' ? `<p class="small sub" style="margin:6px 0 10px">Text uses the original. Variations go into the font as alternates you can switch on.</p>` : `<div class="itlist">${opts.map(([id, name], i) => `<div class="itrow ${on(id) ? 'on' : ''}" data-it="${esc(id)}"><i>${mode === 'one' ? (on(id) ? '●' : '○') : (on(id) ? '☑' : '☐')}</i><span>${esc(name)}</span><span>${on(id) ? (mode === 'turns' ? `turn ${(t.picks || []).indexOf(id) + 1}` : 'in text') : 'archived'}</span></div>`).join('')}</div>
+    <p class="small sub" style="margin:6px 0 10px">${mode === 'one' ? 'Only the one with ● appears in text and in the font. The others stay here, archived, to bring back any time.' : 'Ticked ones take turns in order through a line (in the font, each one follows the last). Unticked ones are archived.'}</p>`}`;
+}
+function pouredKeys(ch) { const all = E.newGlyphs(); return Object.keys(all).filter(k => all[k].kind === 'water' && all[k].use !== false && all[k].alternateOf === ch).map(k => [k, all[k]]); }
+function pouredOf(ch) { return Object.values(E.newGlyphs()).filter(g => g.kind === 'water' && g.use !== false && g.alternateOf === ch); }
 function baseOf(ch) { const ng = E.newGlyphFor(ch); return ng && ng.alternateOf ? ng.alternateOf : null; }
 function room(root) {
   const { S, glyphSVG, weightPicker, bindWeightPicker, esc, shown, setStem, setGlyph } = A();
@@ -88,11 +101,12 @@ function room(root) {
       <div class="key"><i style="background:var(--ok)"></i>looks good &nbsp; <i style="background:var(--warn)"></i>needs a look &nbsp; <i style="background:var(--bad)"></i>not Aqua &nbsp; <i style="background:var(--blue)"></i>changed &nbsp; <i style="border:1.5px dashed var(--blue)"></i>from drops</div>
       <h6>Variations of ${shown(ch)}</h6>
       <div id="vars">${vars.map((v, i) => `<div class="var ${i === ed.variant ? 'on' : ''}" data-var="${i}"><span>${esc(v.name)}</span><span>${i === D.used(ch) ? 'in text' : ''}</span></div>`).join('')}
-      ${pouredOf(ch).map(g => `<div class="var poured" data-goto="${esc(g.ch)}" title="Poured in the Create room"><span>${esc(g.name)}</span><span>poured ›</span></div>`).join('')}
+      ${pouredOf(ch).map(g => `<div class="var poured ${E.isArchived(g.ch) ? 'arch' : ''}" data-goto="${esc(g.ch)}" title="${g.builtin ? 'Part of Aqua: the letter as water' : 'Poured in the Create room'}"><span>${esc(g.name)}</span><span>${E.isArchived(g.ch) ? 'archived · ' : ''}${g.builtin ? 'water' : 'poured'} ›</span></div>`).join('')}
       ${baseOf(ch) ? `<div class="var poured" data-goto="${esc(baseOf(ch))}"><span>‹ back to ${esc(shown(baseOf(ch)))}</span><span>original</span></div>` : ''}
       <div class="var new" data-act="newvar"><span>+ New variation</span><span></span></div>
-      ${E.kindOf(ch) === 'water' ? `<div class="var new" data-act="reopen"><span>Open in Create to pour again</span><span></span></div>` : `<div class="var new" data-act="pourvar"><span>+ Pour a variation in Create</span><span></span></div>`}</div>
+      ${E.kindOf(ch) === 'water' && E.newGlyphFor(ch).water ? `<div class="var new" data-act="reopen"><span>Open in Create to pour again</span><span></span></div>` : `<div class="var new" data-act="pourvar"><span>+ Pour a variation in Create</span><span></span></div>`}</div>
       ${vars.length > 1 && ed.variant !== D.used(ch) ? `<div class="btn" data-act="usevar" style="margin-top:4px">Use this one in text</div>` : ''}
+      ${inTextPanel(baseOf(ch) || ch)}
       ${ed.variant > 0 ? `<div class="btn" data-act="delvar" style="margin-top:4px">Remove this variation</div>` : ''}
       <h6 style="margin-top:18px">Category</h6>
       <select class="sel" id="cat">${cats.map(c => `<option ${D.categoryOf(ch) === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
@@ -122,10 +136,17 @@ function room(root) {
   root.querySelector('#search').oninput = e => { S.search = e.target.value; root.querySelectorAll('#matrix .c[data-ch]').forEach(c => {
     const k = c.dataset.ch, hit = !S.search || k.toLowerCase().includes(S.search.toLowerCase()) || (E.GNAME[k] || '').includes(S.search.toLowerCase());
     c.classList.toggle('hide', !hit); }); };
+  root.querySelectorAll('#intext [data-m]').forEach(b => b.onclick = () => { const base = baseOf(ch) || ch, m = b.dataset.m, cur = D.inText(base);
+    if (m === 'as') D.setInText(base, null, `${base}: the original in text`);
+    else if (m === 'one') D.setInText(base, { mode: 'one', pick: cur && cur.mode === 'one' ? cur.pick : 'base' }, `${base}: anchor one drawing`);
+    else D.setInText(base, { mode: 'turns', picks: cur && cur.mode === 'turns' ? cur.picks : ['base'].concat(pouredKeys(base).map(p => p[0])) }, `${base}: drawings take turns`); });
+  root.querySelectorAll('[data-it]').forEach(r => r.onclick = () => { const base = baseOf(ch) || ch, t = D.inText(base), id = r.dataset.it; if (!t) return;
+    if (t.mode === 'one') D.setInText(base, { mode: 'one', pick: id }, `${base}: anchor ${id === 'base' ? 'the original' : E.newGlyphs()[id].name}`);
+    else { const picks = (t.picks || []).includes(id) ? t.picks.filter(x => x !== id) : t.picks.concat([id]); D.setInText(base, { mode: 'turns', picks }, `${base}: which drawings take turns`); } });
   root.querySelector('#vars').onclick = e => {
     const gt = e.target.closest('[data-goto]'); if (gt) { setGlyph(gt.dataset.goto); return; }
     if (e.target.closest('[data-act="pourvar"]')) { window.AquaCreate.fresh(); Object.assign(window.AquaCreate.state, { ch, mode: 'variation' }); A().go('Create'); return; }
-    if (e.target.closest('[data-act="reopen"]')) { const all = D.newGlyphs(), k = Object.keys(all).find(k => all[k].ch === ch); if (k) { window.AquaCreate.open(k); A().go('Create'); } return; }
+    if (e.target.closest('[data-act="reopen"]')) { const all = E.newGlyphs(), k = Object.keys(all).find(k => all[k].ch === ch); if (k) { window.AquaCreate.open(k); A().go('Create'); } return; }
     const v = e.target.closest('[data-var]'); if (v) { ed.variant = +v.dataset.var; ed.sel = new Set(); A().renderRoom(); return; }
     if (e.target.closest('[data-act="newvar"]')) { const name = prompt('Name for the new variation', `${shown(ch)} · ${vars.length + 1}`); if (name) { const from = ed.variant; ed.variant = vars.length; ed.sel = new Set(); D.addVariant(ch, name, from); } }
   };

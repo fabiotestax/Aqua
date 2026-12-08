@@ -140,13 +140,16 @@ function simplify(ch) {
 function tidy(ch) {
   const r = E.tidyGlyph(ch); if (!r) return { ok: false, why: 'Light and Black do not have the same points yet' };
   const before = E.parsePath(E.outline(ch, 106)).reduce((k, x) => k + x.length, 0);
-  const ng = E.newGlyphFor(ch), key = ng && Object.keys(doc.newGlyphs || {}).find(k => doc.newGlyphs[k] === ng);
-  if (ng && ng.kind === 'water' && key) doc.newGlyphs[key].masters = { black: r.black, light: r.regular };
+  const ng = E.newGlyphFor(ch), all = E.newGlyphs(), key = ng && Object.keys(all).find(k => all[k] === ng);
+  if (ng && ng.kind === 'water' && key) { if (!doc.newGlyphs) doc.newGlyphs = {}; doc.newGlyphs[key] = Object.assign({}, ng, { masters: { black: r.black, light: r.regular } }); delete doc.newGlyphs[key].builtin; }
   else { const cur = E.masterPair(ch); doc.masters[ch] = { black: r.black, regular: r.regular, source: 'tidied', when: new Date().toISOString().slice(0, 10), from: cur ? cur.source : 'rules' }; }
   const g = doc.glyphs[ch]; if (g) for (const v of g.variants) { v.light = {}; v.black = {}; delete v.ops; }
   commit(`Tidy ${ch}: ${before} → ${r.points} points`);
   return { ok: true, before, points: r.points, dev: r.dev };
 }
+// which drawing a glyph uses in text: null (as drawn), { mode: 'one', pick }, { mode: 'turns', picks }
+function inText(ch) { return (doc.inText && doc.inText[ch]) || null; }
+function setInText(ch, v, label) { if (!doc.inText) doc.inText = {}; if (v) doc.inText[ch] = v; else delete doc.inText[ch]; commit(label || `${ch}: which drawing in text`); }
 function hasMaster(ch) { return !!doc.masters[ch]; }
 
 // ── spacing ──
@@ -220,7 +223,7 @@ function get() { return doc; }
 return { init, get, commit, live, undo, redo, canUndo, canRedo, lastLabel, dirty,
          variants, variant, used, hasEdits, nudge, setNode, resetNode, nodeState, applyToAll, weightsDiffer, resetGlyph,
          addVariant, useVariant, renameVariant, removeVariant,
-         importMaster, forgetMaster, hasMaster, simplify, tidy, changeCount, toJSON, download, openText, clearAll, onChange,
+         importMaster, forgetMaster, hasMaster, simplify, tidy, inText, setInText, changeCount, toJSON, download, openText, clearAll, onChange,
          setFromInk, setShape, setKern, resetSpacing, spacingChanges, spacing: spacingDoc,
          newGlyphs, addNewGlyph, updateNewGlyph, setStrokes, removeNewGlyph,
          insertNode, deleteNodes, hasOps, nudgeMany, categories, setCategories, categoryOf, setCategory,

@@ -1975,6 +1975,34 @@ function ligate(chars) {
   }
   return out;
 }
+// Which drawing a glyph uses in text, set per glyph in the Studio (doc.inText[ch]):
+//   { mode: 'one', pick: 'base' | key }       one drawing everywhere, the others archived
+//   { mode: 'turns', picks: ['base', key…] }  they take turns, in that order, through a line
+// A key names a poured variation (doc.newGlyphs). No entry: the glyph as it is.
+function inTextOf(ch) { const t = DOC.inText && DOC.inText[ch]; return t && (t.mode === 'one' || t.mode === 'turns') ? t : null; }
+function formOf(ch, id) { if (id === 'base' || id == null) return ch; const g = newGlyphs()[id]; return g && g.use !== false && g.ch ? g.ch : ch; }
+function isArchived(ch) {
+  const g = newGlyphFor(ch); if (!g || !g.alternateOf) return false;
+  const t = inTextOf(g.alternateOf); if (!t) return false;
+  const key = Object.keys(newGlyphs()).find(k => newGlyphs()[k] === g);
+  return t.mode === 'one' ? t.pick !== key : !(t.picks || []).includes(key);
+}
+function chooseForms(chars) {
+  if (!DOC.inText) return chars;
+  const seen = {};
+  return chars.map((c, i) => {
+    const t = inTextOf(c); if (!t) return c;
+    if (t.mode === 'one') return formOf(c, t.pick);
+    const P = (t.picks || []).filter(id => id === 'base' || newGlyphs()[id]); if (!P.length) return c;
+    // as the font does it: a glyph takes the next turn when the last one stood at most three
+    // letters before, in the same word; otherwise it starts again from the first
+    const last = seen[c];
+    const k = last && i - last.at <= 4 && !chars.slice(last.at + 1, i).some(x => x === ' ') ? (last.k + 1) % P.length : 0;
+    seen[c] = { at: i, k }; return formOf(c, P[k]);
+  });
+}
+// the glyph a form stands for (for kerning and spacing)
+function baseOfForm(ch) { const g = newGlyphFor(ch); return g && g.alternateOf ? g.alternateOf : ch; }
 function alternateS(chars) {
   if (!RESHAPE.s) return chars;
   const out = chars.slice(), lc = c => c >= 'a' && c <= 'z' && c !== 's';
@@ -1992,11 +2020,11 @@ function layout(str, s, noKern) {
   const sb = bearing(s), kS = 0.40 + 0.32 * s / 106;
   let cur = 0, prev = null;
   const glyphs = [], pairs = [];
-  for (const ch of alternateS(ligate([...str]))) {
+  for (const ch of chooseForms(alternateS(ligate([...str])))) {
     if (ch === ' ') { cur += 4.0 * sb; prev = null; continue; }
     const g = glyph(ch, s);
     if (!g) continue;
-    const kv = prev && !noKern ? kernOf((prev === S_ALT ? 's' : prev) + (ch === S_ALT ? 's' : ch)) * kS : 0;
+    const kb = c => c === S_ALT ? 's' : baseOfForm(c), kv = prev && !noKern ? kernOf(kb(prev) + kb(ch)) * kS : 0;
     if (prev) { cur += kv; pairs.push({ p: prev + ch, k: Math.round(kv) }); }
     glyphs.push({ key: ch, d: g.d, tf: `translate(${(cur + g.lsb - g.minX).toFixed(1)},0)` });
     cur += g.lsb + g.w + g.rsb;
@@ -2125,7 +2153,7 @@ function buildDiffs(ed) {
 // tools/bake_edits.mjs writes a document into this file for good.
 const BAKED = { glyphs: {}, masters: {}, spacing: {} };
 let DOC = { glyphs: {}, masters: {}, spacing: null, newGlyphs: null, extra: null };
-function setDoc(doc) { DOC = { glyphs: (doc && doc.glyphs) || {}, masters: (doc && doc.masters) || {}, spacing: (doc && doc.spacing) || null, newGlyphs: (doc && doc.newGlyphs) || null, extra: (doc && doc.extra) || null }; }
+function setDoc(doc) { DOC = { glyphs: (doc && doc.glyphs) || {}, masters: (doc && doc.masters) || {}, spacing: (doc && doc.spacing) || null, newGlyphs: (doc && doc.newGlyphs) || null, extra: (doc && doc.extra) || null, inText: (doc && doc.inText) || null }; }
 function getDoc() { return DOC; }
 const fxp = v => fx(v);
 function serializePath(subs) {
@@ -2403,7 +2431,27 @@ function strokeDrops(pts, s, opt) {
   for (let i = 1; i < ring.length; i++) d += `L${f(ring[i][0])} ${f(ring[i][1])}`;
   return d + 'Z';
 }
-function newGlyphs() { return DOC.newGlyphs || {}; }
+// ── Built-in variations ──────────────────────────────────────────────────────
+// Variations that ship with the engine, listed under their letter like a poured one and
+// chosen the same way ("In text"). The water k v x z e, 8 December 2026: each letter as it is,
+// at Light and at Black, with its joins filled and its corners and ends rounded as water
+// would (a closing then an opening, radii 0.38 and 0.20 of the stem, so the water grows with
+// the weight), then both weights paired into one point structure (tools/melt.mjs:
+// node tools/melt.mjs k '{"join":0.38,"round":0.2,"neat":0.7,"tol":1}').
+// The document's own new glyphs override one of these by key.
+const BUILTIN_GLYPHS = {
+  'k.water': { ch: '\uE900', name: 'k.water', alternateOf: 'k', kind: 'water', builtin: true, use: true, strokes: [], shape: 'rr', category: 'Letters',
+    masters: { black: 'M81.7 741.7C73.1 741.7 48.4 732.1 39.2 728.7C4.7 715.9 0 700.3 0 665.8C0 502.4 0 339 0 175.5C0 143.3 0 111.1 0 79C0 65.4 -2.3 30.7 2.2 19.8C6 10.8 14.4 3.5 23.8 0.9C29.9 -0.9 46.4 0.3 53.5 0.3C60.6 0.3 77 -0.8 83.1 1C107.6 8.2 106.4 29.7 106.4 50C106.4 76.6 104.9 105.3 106.4 131.7C107 143.5 107.2 149.7 114.7 159.5C122.5 169.8 133.9 175.3 146.8 175.3C158.2 175.3 165.2 171.5 174 165C183 158.2 192.4 147.2 200.7 139.3C231.1 110.3 261.7 81.3 292.4 52.6C305 40.8 317.4 28.7 330.1 16.9C336 11.5 345.3 0.5 354.1 0.5C382.7 0.5 378.4 24.6 378.4 44.7C378.4 55.7 380.3 79.8 376 88.9C372 97.2 347 117.8 339.1 125.3C312.2 150.9 285.7 176.9 258.9 202.5C249.4 211.4 234.2 223.2 226.6 233.1C219.8 242.1 217.4 249.4 217.4 260.7C217.4 271.5 221.5 279.4 228.1 287.7C233.3 294.2 242.6 302.8 248.6 309.1C267.3 328.7 286.7 348.3 305.8 367.4C316.1 377.7 345.9 405 349.6 417.2C351.5 423.5 350.4 439.7 350.4 446.9C350.4 460.2 353.2 489.4 331.8 489.4C317.4 489.4 316.3 485.8 306.6 476.6C295.8 466.2 285.9 455.3 275.6 444.6C251.8 419.6 226.5 395.6 202.6 370.6C193.5 361 181.9 346.4 171.3 339C161.4 332.1 155.4 330.7 143.5 330.7C134.7 330.7 123.1 336.9 117.2 343.2C105.3 355.9 106.4 369 106.4 385C106.4 454.3 106.4 523.7 106.4 593C106.4 620.2 106.4 647.5 106.4 674.7C106.4 685.3 108.3 718.5 105 726.6C100.8 736.8 92.5 741.7 81.7 741.7Z', light: 'M52.1 736.5C49.6 747.8 41.3 746.1 32.4 744.4C-11.3 736.1 0 699.9 0 665.7C0 502.5 0 339.2 0 175.9C0 143.6 0 111.3 0 79C0 59.1 -1 37.9 0 18.2C0.9 1.3 8 0.9 22.7 0.9C37.8 0.9 49.2 -3.5 52.2 15.8C53.1 21.9 52.2 33.9 52.2 40.9C52.2 48.2 52.2 55.5 52.2 62.9C52.2 87.1 52.2 111.3 52.2 135.6C52.2 152 46.3 198.9 65.3 205.7C83.4 212.1 128.7 169.8 144.7 157.3C149.4 153.6 154.1 149.9 158.9 146.2C167.9 139.1 176.9 132 185.9 124.9C219.1 98.9 252.1 72.6 285.3 46.6C299.1 35.8 312.8 25 326.7 14.3C331.9 10.2 347 -3.1 353.1 -3.1C367.9 -3.1 366.5 37.5 362.7 44.5C359.8 49.7 342.1 61.8 335.7 66.8C327 73.6 318.2 80.4 309.5 87.3C281.1 109.7 252.8 132.2 224.3 154.5C209.3 166.3 194.3 178.2 179.3 190.1C165.8 200.8 110.6 238.5 110.6 254.1C110.6 270.4 159.1 305.7 172.6 317.1C182.2 325.3 191.9 333.4 201.5 341.6C223.2 359.9 244.9 378.1 266.6 396.4C279.4 407.2 292.4 418.1 305.3 428.9C311.4 433.9 317.4 439.2 323.5 444.3C332.7 451.9 376.2 508 339.3 508C331.6 508 312.3 489.7 305.7 484.1C294.1 474.3 282.6 464.5 271.1 454.7C244.2 432 217.2 409.3 190.2 386.8C180 378.2 169.8 369.7 159.6 361.2C154.4 356.8 149.4 352.4 144.2 348.1C132.8 338.5 91.5 297.9 79.2 295.8C41.1 289.1 52.2 358.3 52.2 381.9C52.2 452 52.2 522 52.2 592.1C52.2 619.4 52.2 646.8 52.2 674.2C52.2 684.1 52.2 694 52.2 704C52.2 711.8 53.3 730.6 52.1 736.5Z' } },
+  'v.water': { ch: '\uE901', name: 'v.water', alternateOf: 'v', kind: 'water', builtin: true, use: true, strokes: [], shape: 'rr', category: 'Letters',
+    masters: { black: 'M87.9 513.8C78.9 513.8 39.8 500 30.9 495.7C21.4 491.1 14.2 484.3 14.2 473C14.2 462.3 19 449.5 21.8 439C27.8 416.5 33.9 394 39.9 371.5C63.1 284.7 86.7 198 109.8 111.1C115.7 88.6 121.9 66.1 127.9 43.6C130.6 33.3 133.1 19.4 136.8 9.8C141.1 -1.1 146.9 -6.5 159.1 -6.5C178.4 -6.5 183.3 21.6 187.6 35.9C195.8 62.9 204.5 90 213 116.9C239.5 201 265.9 285.2 292.4 369.3C299.9 393.1 307.4 416.9 314.9 440.7C318.2 451.2 325.6 468.6 325.6 479C325.6 492.8 316.8 505.8 301.9 505.8C289.7 505.8 254.6 494.5 246.5 485.5C240.6 478.9 237.7 466.7 235 458.1C229 439.1 218.2 391.8 204.6 379.8C196.9 373 187.3 369.8 177.1 369.8C167.4 369.8 157 374 149.9 380.8C136.4 393.6 126.7 445.1 121.2 465C116 484 113.9 513.8 87.9 513.8Z', light: 'M57.4 507.4C53.5 517 48.2 518.6 37.5 516.1C27.3 513.7 7.4 508.9 7.4 496.1C7.4 487 14.1 469.4 16.7 459.9C23.2 436.5 29.9 413.3 36.4 390C61.7 299.7 87.5 209.6 112.6 119.3C119.1 96 125.8 72.8 132.3 49.5C135.6 38 138.8 26.4 142 14.9C144.3 6.4 146.2 -8.9 157.8 -8.9C169.9 -8.9 177.6 28.4 180.9 38.5C190.3 66.6 200.2 94.8 209.1 123C236.9 210.6 266.5 298 295.5 385.2C303.8 409.9 312 434.7 320.3 459.4C323.1 468 332.6 492.5 332.6 500C332.6 507.3 327.4 513.2 319.9 513.2C292.3 513.2 290.1 486.8 283.2 466.1C281.4 460.6 279.5 455 277.6 449.4C264.5 410.1 251.7 370.7 238.6 331.4C229.6 304.2 195 166.7 168.1 166.7C140.7 166.7 112.3 311.9 104.9 338.3C94 377 82.9 415.5 72.2 454.2C67.6 470.6 63.2 492.7 57.4 507.4Z' } },
+  'x.water': { ch: '\uE902', name: 'x.water', alternateOf: 'x', kind: 'water', builtin: true, use: true, strokes: [], shape: 'rr', category: 'Letters',
+    masters: { black: 'M13.4 494.6C13.4 486.6 30.6 454.4 34.8 445.5C54.7 403.5 74.4 361.1 93.6 318.9C101.3 302 116.3 277.2 116.3 259.1C116.3 244.4 101.2 218.7 94.7 204.6C73.6 159.2 52.8 113.5 31.3 68.3C26.3 57.8 13.3 34.4 13.3 23.8C13.3 -1.3 35.5 0 53.2 0C62.2 0 83.1 -1.5 90.6 1.4C112.3 9.8 123.3 70 141.8 87.9C149.9 95.7 160.1 99 171.2 99C181.6 99 192.8 93.8 199.8 86.1C208.1 77.2 216.6 55 221.9 43.3C225.9 34.5 232.7 16.6 238.5 9.6C248.4 -2.4 259.1 0 273 0C282.1 0 296.8 -1.3 305.3 0.1C320.2 2.4 326.6 11.4 326.6 26.1C326.6 33.5 313.6 57.7 309.9 65.6C287.7 112.4 265.8 159.6 244.2 206.7C237 222.5 223.7 244.6 223.7 261.6C223.7 276.9 242.7 310.8 249.8 325.9C268.9 366.4 287.1 407.3 306.3 447.7C311.5 458.7 326.7 486.2 326.7 497.1C326.7 522 305.3 521.4 287.2 521.4C277.4 521.4 258.2 522.9 249.7 519.8C227.5 511.5 217 451.9 198.2 433.6C190.2 425.9 179.9 422.4 168.9 422.4C158.4 422.4 147.3 427.5 140.2 435.2C131.1 445 121.7 469.8 115.7 482.8C111.4 491.9 105.2 509.2 97.7 515.5C88.6 523 77.8 521.4 66.8 521.4C58.2 521.4 42.5 522.7 34.6 521.2C20.3 518.6 13.4 508.7 13.4 494.6Z', light: 'M8.3 507.9C8.3 499.4 29.8 466.4 34.8 457.6C58.7 414.9 82.4 372.1 106.5 329.5C114.1 315.9 141.7 271.4 141.7 259.7C141.7 249 115.8 208.6 109 196.2C83.5 149.9 57.2 104 31.8 57.7C26.6 48.4 8.2 20.3 8.2 11.4C8.2 -7.3 45.7 -4.8 57.8 15.3C63.2 24.2 67.9 33.4 72.9 42.4C86.6 66.8 100.4 91.1 114 115.6C123.6 133 150.7 194.4 170.1 194.4C189.4 194.4 215 135.3 224.6 118.3C234.3 101.2 243.7 84 253.2 66.8C256.3 61.2 259.5 55.7 262.7 50.2C265.4 45.3 268 40.2 270.8 35.4C274.7 28.5 286.6 4.2 292.4 1.2C299.8 -2.7 331.4 -3.2 331.4 11.6C331.4 20 316.2 43.5 311.4 51.9C284.4 99.2 258.4 147.3 231.8 194.8C225 206.8 198 248.9 198 259.9C198 272.3 228.2 319.8 235.9 333.5C259 374.8 281.9 416 304.9 457.3C309.8 466.2 331.4 499.6 331.4 508.3C331.4 527.7 294.1 524.8 282.2 505.7C276.8 497 271.9 487.5 266.9 478.5C253.6 454.2 239.7 430 226.2 405.7C216.3 387.8 190 326.8 169.6 326.8C151 326.8 123.5 388.2 114.2 405C103.5 424.4 92.6 443.7 81.7 463.1C78.7 468.4 75.7 473.7 72.8 479C69.9 484.2 66.9 489.3 64.1 494.5C53.9 512.8 57.7 516.5 36.9 520.2C26.7 522 8.3 522.1 8.3 507.9Z' } },
+  'z.water': { ch: '\uE903', name: 'z.water', alternateOf: 'z', kind: 'water', builtin: true, use: true, strokes: [], shape: 'rr', category: 'Letters',
+    masters: { black: 'M0 484.9C0 456.3 3 444 35.5 444C47.4 444 58.9 445 70.8 445C88.6 445 106.1 444 123.9 444C134.4 444 149.3 445.2 159.3 443.7C169.4 442.1 177.9 437.7 184.6 429.8C191.4 421.7 194 413 194 402.6C194 383.5 169.9 352.1 159.6 335.1C131 288 101.7 241.3 72.8 194.5C58.3 171.1 43.8 147.7 29.4 124.3C21.5 111.5 11.2 97.3 4.6 84.1C-1.3 72.4 0 68.3 0 55.6C0 40.6 -4.1 15.4 8.7 5.2C17.8 -2.1 31.8 0 42.9 0C107.8 0 172.7 0 237.7 0C259.3 0 280.9 0 302.6 0C312.2 0 323 -1.6 331.1 4.6C341.9 13 340.4 25.3 340.4 37.2C340.4 74.5 333.9 76.4 298.6 76.4C271.1 76.4 243.5 76.4 216 76.4C205.5 76.4 190.6 75.2 180.6 76.6C170.5 78.1 161.8 82.5 155.1 90.2C148.4 98 145.4 107.2 145.4 117.4C145.4 136.6 169.3 167.8 179.8 184.8C218 246.7 256.2 308.7 294.4 370.6C303.7 385.6 313.2 400.5 322.4 415.7C326.9 423.2 334.4 433.1 337.5 441C341.5 450.9 340.4 459.7 340.4 470.1C340.4 486.6 344.6 508.7 327.2 518.2C318.7 522.8 307.6 521.4 298.2 521.4C235.3 521.4 172.3 521.4 109.3 521.4C85.7 521.4 62.1 521.4 38.5 521.4C28.7 521.4 18.4 522.8 9.9 516.9C-2 508.5 0 497.6 0 484.9Z', light: 'M27.6 494C36.4 494 45.2 494 54 494C59.6 494 65.3 494 70.9 494C88.2 494 105.5 494 122.8 494C137.8 494 152.8 494 167.8 494C183.5 494 246 498.5 256.9 490.8C282.9 472.5 241 424.1 229.4 405C212.9 377.9 196.3 350.8 179.8 323.7C151.2 276.6 122.5 229.6 93.9 182.5C79.6 158.9 65.1 135.3 50.8 111.7C43.3 99.1 35.5 86.6 27.8 74.1C24.1 67.9 20.5 61.7 16.7 55.5C9.4 43.5 -11.4 14.6 5.1 1.9C9.5 -1.6 35.6 0 42.4 0C107.3 0 172.1 0 237 0C258.7 0 280.4 0 302.1 0C307.2 0 329.3 -1.6 333 1.2C354.9 17.6 329.2 27.2 312.7 27.2C303.3 27.2 293.8 27.2 284.4 27.2C261.8 27.2 239.1 27.2 216.5 27.2C201.8 27.2 187.2 27.2 172.5 27.2C156.9 27.2 96.4 22.8 85.1 29.5C55.7 47.2 98.1 95.3 110 114.9C126.5 142.1 143.2 169.2 159.6 196.5C197.3 258.8 235.3 321 273.4 383.1C282.6 398.2 291.5 413.5 300.8 428.6C305.1 435.7 309.5 442.7 313.8 449.8C317.9 456.6 322 463.4 326.1 470.1C334.2 483.4 352.1 512 328.4 520.1C324.2 521.6 303.9 520.2 298.6 520.2C235.5 520.2 172.5 520.2 109.5 520.2C85.6 520.2 61.8 520.2 38 520.2C33.5 520.2 12.4 521.9 8.5 519.8C-16.8 506.3 8.7 494.1 27.6 494Z' } },
+  'e.water': { ch: '\uE904', name: 'e.water', alternateOf: 'e', kind: 'water', builtin: true, use: true, strokes: [], shape: 'rr', category: 'Letters',
+    masters: { black: 'M188.7 528.4C110.1 528.4 29.9 479.9 6.5 402.4C0.6 382.7 0 364.2 0 343.8C0 300.4 0 256.9 0 213.5C0 191.4 -1.9 164.1 1.1 142.5C11 72.4 68.5 17.7 135.3 0C154.9 -5.2 173.6 -7 193.9 -7C266.1 -7 379.2 36.9 379.2 123.4C379.2 141.1 367.8 153.4 349.9 153.4C341.2 153.4 324.7 146 316 143C306.4 139.7 290.8 136.2 283.2 129.8C270.9 119.4 275.1 110.7 270.5 97.7C266.4 86.1 258.7 77.2 247.2 72.4C237.6 68.4 228.1 69.4 218 69.4C201.4 69.4 180.8 67.8 164.8 70.8C124.1 78.3 106.4 108.9 106.4 148C106.4 161.8 104.7 182.2 106.7 195.3C108.3 205.5 112.8 214 120.7 220.6C133.3 231.2 144.7 230 159.9 230C209.3 230 258.6 230 308 230C322.3 230 336.4 227 349.1 227C376.5 227 379.4 247.2 379.4 268.3C379.4 278.2 379.4 288.1 379.4 298C379.4 307.8 379.4 317.7 379.4 327.6C379.4 356.5 379.6 381.5 370 409.4C344.1 483.9 265.1 528.4 188.7 528.4ZM181.7 451C191.1 451 202.4 451.8 211.6 450.8C240 447.8 264.4 425.1 270.7 397.4C273 387.3 273 378 273 367.7C273 356.8 274.3 343.4 270.7 333.1C262.3 309.7 244.5 306.4 222.5 306.4C204.2 306.4 185.9 306.4 167.6 306.4C156.7 306.4 143.3 305.1 133 308.8C123.4 312.2 115.6 318.7 110.9 327.8C105.7 337.8 106.4 346.3 106.4 357C106.4 366.4 105.6 377.7 106.4 386.9C110.2 428.2 142.3 451 181.7 451Z', light: 'M189.1 527.2C109.3 527.2 30.9 482.5 6.5 403C0.8 384.6 0 363.3 0 344C0 300.4 0 256.8 0 213.2C0 189.3 -0.7 166 1.9 142.3C9.8 71.4 69.9 17.2 136.4 -0.6C154.8 -5.5 176.1 -6.7 195.2 -6.7C273.1 -6.7 378.2 48.5 378.2 136.8C378.2 147.7 379.7 158.2 364.7 158.2C351 158.2 329.9 150.7 326 136.8C323.9 129.3 323.7 118.8 321.5 110.5C319.9 104.1 317.3 97.9 314.6 92C305.2 71.3 292.1 55 273.3 42.2C264.8 36.4 241.3 23.9 230.7 23.9C210.4 23.9 189.5 19.1 166.9 20.2C103.1 23.4 52.9 72.3 52.9 137.1C52.9 156.6 52.2 176.4 52.2 196C52.2 214.9 46.6 265.4 62.8 276.5C73.7 283.9 134.2 280 150.8 280C200.4 280 250.1 280 299.8 280C306 280 312.3 280 318.5 280C326.7 280 334.9 280 343 280C361 280 371.3 273.9 378.2 292.6C379.8 296.9 378.2 318.8 378.2 323.4C378.2 351.9 380.3 379 371.3 406.4C345.6 484.5 267.8 527.2 189.1 527.2ZM181.3 501C193.7 501 205.9 501.5 218.2 500.1C270.4 494.2 311.3 462.6 322.7 409.9C326.1 394.5 326 383 326 367.5C326 354.2 328.5 322.6 320.2 313.7C309.1 301.9 244.7 306.2 223.2 306.2C204.4 306.2 185.6 306.2 166.9 306.2C155.2 306.2 143.4 306.2 131.7 306.2C116 306.2 85.4 303.8 72.2 306.7C46.7 312.4 52.2 336.7 52.2 356.6C52.2 368.3 52.1 379.8 53.2 391.5C59.7 463.2 112.2 501 181.3 501Z' } },
+};
+function newGlyphs() { return DOC.newGlyphs ? Object.assign({}, BUILTIN_GLYPHS, DOC.newGlyphs) : BUILTIN_GLYPHS; }
 function newGlyphFor(ch) { const all = newGlyphs(); for (const k in all) if (all[k].ch === ch && all[k].use !== false) return all[k]; return null; }
 // ── Liquid joins ──────────────────────────────────────────────────────────────
 // Where one stroke meets another, the union of two round strokes leaves a sharp notch on
@@ -3080,6 +3128,23 @@ function waterInterpret(m, opts = {}) {
     else if (parts(53) !== parts(106)) why = `The water breaks into ${parts(53)} pieces at Light and ${parts(106)} at Black. Bring the pieces closer, or join them with a pour.`;
     return { ok: false, why, at: { light: at[53].length, black: at[106].length } };
   }
+  const r = pairFit(at[106], at[53], opts);
+  if (!r.ok) return r;
+  // how far the curves stray from the water, at each weight (the field is a distance)
+  const dev = {};
+  for (const [w, d] of [[106, r.black], [53, r.light]]) {
+    const F = waterFieldFn(waterBodies(m, w), waterK(m, w)); let worst = 0;
+    for (const sub of parsePath(d)) for (const sg of sub) for (let i = 1; i < 8; i++) { const q = bezAt(sg.slice(0, 4), i / 8); worst = Math.max(worst, Math.abs(F(q[0], q[1]))); }
+    dev[w] = Math.round(worst * 10) / 10;
+  }
+  r.dev = Math.max(dev[53], dev[106]);
+  return r;
+}
+// Two sets of outline loops (Black and Light, same count and nesting, as from waterLoops) into
+// a pair of masters with the same points: loops paired by depth and centre, points paired by
+// time warping anchored on the extremes, then waterFit.
+function pairFit(atB, atL, opts = {}) {
+  const at = { 106: atB, 53: atL };
   // pair the loops: same depth, nearest centre
   const used = new Set(), pairs = [];
   for (const b of at[106].slice().sort((p, q) => q.area - p.area)) {
@@ -3120,18 +3185,11 @@ function waterInterpret(m, opts = {}) {
     bl.push(B); ll.push(Ls);
   }
   const neat = opts.neat == null ? 0.4 : Math.max(0, Math.min(1, opts.neat));
-  const fits = bl.map((B, k) => waterFit(B, ll[k], neat));
+  const fits = bl.map((B, k) => waterFit(B, ll[k], opts.tol ? { neat, tol: opts.tol } : neat));
   const black = serializePath(fits.map(f => f.b)), light = serializePath(fits.map(f => f.l));
   const chk = sameSkeleton(black, light);
   if (!chk.ok) return { ok: false, why: 'The two weights did not come out with the same points: ' + chk.why };
-  // how far the curves stray from the water, at each weight (the field is a distance)
-  const dev = {};
-  for (const [w, d] of [[106, black], [53, light]]) {
-    const F = waterFieldFn(waterBodies(m, w), waterK(m, w)); let worst = 0;
-    for (const sub of parsePath(d)) for (const sg of sub) for (let i = 1; i < 8; i++) { const q = bezAt(sg.slice(0, 4), i / 8); worst = Math.max(worst, Math.abs(F(q[0], q[1]))); }
-    dev[w] = Math.round(worst * 10) / 10;
-  }
-  return { ok: true, black, light, neat, dev: Math.max(dev[53], dev[106]), points: parsePath(black).reduce((k, s) => k + s.length, 0), loops: pairs.length, counters: pairs.filter(p => p[0].depth % 2).length };
+  return { ok: true, black, light, neat, dev: 0, points: parsePath(black).reduce((k, s) => k + s.length, 0), loops: pairs.length, counters: pairs.filter(p => p[0].depth % 2).length };
 }
 // Where the points go on a loop, and the curves between them. Points sit on every extreme
 // (left, right, top, bottom: found on Black, paired with Light's) with their handles exactly
@@ -3142,7 +3200,8 @@ function waterInterpret(m, opts = {}) {
 function waterFit(B, L, neat, lines) {
   const n = B.length, cum = [0];
   for (let i = 1; i <= n; i++) cum.push(cum[i - 1] + Math.hypot(B[i % n][0] - B[i - 1][0], B[i % n][1] - B[i - 1][1]));
-  const step = cum[n] / n, tol = 1.2 + 4 * neat, cornerDeg = 70 + 40 * neat, gap = Math.max(2, Math.round((6 + 34 * neat) / step));
+  const o = typeof neat === 'object' ? neat : { neat }; neat = o.neat == null ? 0.4 : o.neat;
+  const step = cum[n] / n, tol = o.tol || 1.2 + 4 * neat, cornerDeg = 70 + 40 * neat, gap = Math.max(2, Math.round((6 + 34 * neat) / step));
   const sm = B.map((p, i) => { let x = 0, y = 0; for (let d = -2; d <= 2; d++) { const q = B[(i + d + n) % n]; x += q[0]; y += q[1]; } return [x / 5, y / 5]; });
   const role = new Map();   // index → 'x' | 'y' (an extreme) | 'c' (a corner)
   for (const ax of [0, 1]) for (let i = 0; i < n; i++) {
@@ -3166,14 +3225,24 @@ function waterFit(B, L, neat, lines) {
     else keep.push(i);
   }
   if (keep.length > 1 && keep[0] + n - keep[keep.length - 1] < gap) { const a = keep[0], b = keep.pop(); if (rank(b) > rank(a)) keep[0] = b; }
+  // the same crowding judged on Light, where the stroke is thin and Black's features sit close
+  const cL = [0]; for (let i = 1; i <= n; i++) cL.push(cL[i - 1] + Math.hypot(L[i % n][0] - L[i - 1][0], L[i % n][1] - L[i - 1][1]));
+  const minL = 0.55 * (6 + 34 * neat), arcL = (a, b) => b >= a ? cL[b] - cL[a] : cL[n] - cL[a] + cL[b];
+  {
+    for (let pass = 0; pass < 2 && keep.length > 2; pass++) for (let k = 0; k < keep.length && keep.length > 2; k++) {
+      const a = keep[k], b = keep[(k + 1) % keep.length];
+      if (arcL(a, b) < minL) { if (rank(b) > rank(a)) keep.splice(k, 1); else keep.splice((k + 1) % keep.length, 1); k--; }
+    } }
   if (!keep.length) keep.push(0);
   if (keep.length === 1) keep.push((keep[0] + (n >> 1)) % n);
   keep.sort((a, b) => a - b);
   // the tangent at a point, on one weight's samples
   const tan = (P, i, side) => {
     const r = role.get(i), d = dirAt(P, i, 8, 0);
-    if (r === 'x') return [0, Math.sign(d[1]) || 1];
-    if (r === 'y') return [Math.sign(d[0]) || 1, 0];
+    // level or upright only where this weight really turns there (within about 25°): at Light a
+    // Black extreme can land on a slope, and forcing it would kink the curve
+    if (r === 'x' && Math.abs(d[0]) < 0.42) return [0, Math.sign(d[1]) || 1];
+    if (r === 'y' && Math.abs(d[1]) < 0.42) return [Math.sign(d[0]) || 1, 0];
     if (r === 'c') return dirAt(P, i, 8, side);
     return d;
   };
@@ -3186,10 +3255,13 @@ function waterFit(B, L, neat, lines) {
   const go = (a, b, depth) => {
     if (lines && straight(B, a, b) && straight(L, a, b)) { segB.push(line(B, a, b)); segL.push(line(L, a, b)); return; }
     const len = ((b - a) + n) % n || n, fb = fitOn(B, a, b), fl = fitOn(L, a, b);
-    if ((fb.err <= tol && fl.err <= tol * 1.4) || len < 2 * gap || depth > 8) {
+    if ((fb.err <= tol && fl.err <= tol * 1.4) || len < 2 * gap || arcL(a, b % n) < 2 * minL || depth > 8) {
       segB.push([fb.b[0], fb.b[1], fb.b[2], fb.b[3], 'C']); segL.push([fl.b[0], fl.b[1], fl.b[2], fl.b[3], 'C']); return;
     }
-    const worst = fb.err / tol >= fl.err / (tol * 1.4) ? fb.at : fl.at, m = (a + Math.max(gap, Math.min(len - gap, worst))) % n;
+    let worst = fb.err / tol >= fl.err / (tol * 1.4) ? fb.at : fl.at;
+    // keep the new point clear of both ends at Light too
+    let lo = gap, hi = len - gap; while (lo < hi && arcL(a, (a + lo) % n) < minL) lo++; while (hi > lo && arcL((a + hi) % n, b % n) < minL) hi--;
+    const m = (a + Math.max(lo, Math.min(hi, worst))) % n;
     go(a, m, depth + 1); go(m, b, depth + 1);
   };
   for (let k = 0; k < keep.length; k++) go(keep[k], keep[(k + 1) % keep.length], 0);
@@ -3268,8 +3340,8 @@ function nodes(d) {
 return {
   METRICS, WEIGHTS, weightName, bearing, kindOf, glyph, parsePath, bbox, nodes, spacing, shapeOf, kernOf, kernPairs,
   RESHAPE, WIND_AS_DRAWN, S_ALT, alternateS, strokeRound,
-  setLigatures, ligate, ligatureList, LIGA, tidyPair, tidyGlyph,
-  pourSpine, WATER, waterK, waterBodies, waterLoops, waterPath, waterInterpret, waterSpine, waterOutline,
+  BUILTIN_GLYPHS, setLigatures, ligate, ligatureList, LIGA, tidyPair, tidyGlyph, inTextOf, chooseForms, isArchived, formOf, baseOfForm,
+  pourSpine, pairFit, loopArea, inPoly, WATER, waterK, waterBodies, waterLoops, waterPath, waterInterpret, waterSpine, waterOutline,
   TILE, strokeDrops, dropsOutline, spinePath, junctions, webs, simplifyPath, simplifyPair, polishPath, POLISH, NONZERO, EXT_DESC, describeGlyph, CAP, newGlyphs, newGlyphFor, allChars, fillRule, spareChars, extraChars,
   BAKED, setDoc, getDoc, serializePath, masterPair, basePath, applyEdits, applyOps, outline, nearestOnPath,
   normalizeSVGPath, toFontUnits, translatePath, sameSkeleton, RULES,

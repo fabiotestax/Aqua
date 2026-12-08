@@ -367,7 +367,7 @@ ok(await p.evaluate(() => /variation/.test(document.getElementById('cr-status').
 await p.click('#cr-interpret'); await p.waitForTimeout(300);
 ok(await p.evaluate(() => { const r = window.AquaCreate.state.result; return r && r.ok && window.AquaEngine.sameSkeleton(r.black, r.light).ok; }), 'interpret finds the same points at Light and Black');
 await p.click('#cr-add'); await p.waitForTimeout(300);
-ok(await p.evaluate(() => { const E = window.AquaEngine, c = E.allChars().find(c => E.kindOf(c) === 'water'); const g = c && E.newGlyphFor(c); return g && g.alternateOf === '@' && g.name === 'at.alt1' && E.glyph(c, 53).d !== E.glyph(c, 106).d; }), 'Add to Aqua keeps it beside the @ as at.alt1, drawn at every weight');
+ok(await p.evaluate(() => { const E = window.AquaEngine, c = E.allChars().find(c => E.kindOf(c) === 'water' && E.newGlyphFor(c).alternateOf === '@'); const g = c && E.newGlyphFor(c); return g && g.alternateOf === '@' && g.name === 'at.alt1' && E.glyph(c, 53).d !== E.glyph(c, 106).d; }), 'Add to Aqua keeps it beside the @ as at.alt1, drawn at every weight');
 await p.evaluate(() => window.AquaStudio.setGlyph('@')); await p.waitForTimeout(200);
 ok(await p.evaluate(() => [...document.querySelectorAll('#vars .var.poured')].some(v => /at\.alt1/.test(v.textContent))), 'the Glyphs room lists the poured at.alt1 under Variations of @');
 ok(await p.evaluate(() => { const alt = Object.values(window.AquaDoc.newGlyphs()).find(g => g.alternateOf === '@').ch; return !document.querySelector(`#matrix [data-ch="${alt}"]`) && !!document.querySelector('#matrix [data-ch="@"] .vbadge'); }), 'the variation lives inside the @: no tile of its own, a count on the @');
@@ -398,6 +398,16 @@ await p.evaluate(() => { const c = window.AquaCreate.state; c.model = { drops: [
 await p.waitForTimeout(300); await p.click('#cr-add'); await p.waitForTimeout(300);
 ok(await p.evaluate(() => { const E = window.AquaEngine, L = E.layout('fish', 78), g = Object.values(E.newGlyphs()).find(g => g.ligatureOf === 'fi'); return g && g.name === 'f_i' && L.glyphs.length === 3 && L.glyphs[0].key === g.ch; }), 'Add to Aqua: "fish" is now set with the f_i ligature');
 await p.evaluate(() => { window.AquaDoc.clearAll(); localStorage.removeItem('aqua.create'); });
+
+// ── In text: anchor one drawing, or let them take turns ──
+await p.evaluate(() => { window.AquaDoc.clearAll(); });
+await p.goto('http://localhost:8000/studio/?room=Glyphs&theme=light&glyph=k&stem=106', { waitUntil: 'networkidle' }); await p.waitForFunction(() => window.studioReady === true);
+ok(await p.evaluate(() => [...document.querySelectorAll('#vars .var.poured')].some(v => /k\.water/.test(v.textContent))), 'the water k is listed under Variations of k');
+await p.click('#intext [data-m="one"]'); await p.waitForTimeout(150); await p.click('[data-it="k.water"]'); await p.waitForTimeout(150);
+ok(await p.evaluate(() => { const E = window.AquaEngine, L = E.layout('kick', 106).glyphs; return L[0].key === E.formOf('k', 'k.water') && L[3].key === L[0].key; }), 'Anchor one: every k in text is the water k, the original archived');
+await p.evaluate(() => window.AquaDoc.setInText('k', { mode: 'turns', picks: ['base', 'k.water'] }));
+ok(await p.evaluate(() => { const E = window.AquaEngine, w = E.formOf('k', 'k.water'); return E.layout('kkk kak', 106).glyphs.map(g => g.key === w ? 1 : 0).join('') === '010001'; }), 'Take turns: k, water k, k, and a new word starts again (as the font does)');
+await p.evaluate(() => { window.AquaDoc.clearAll(); });
 
 // ── on a phone: every room fits the width and the page scrolls ──
 { const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); const m = await ctx.newPage();

@@ -138,6 +138,13 @@ own drawing of it.
 - A variation lives inside the glyph it varies: in the Glyphs room it is listed under
   **Variations of** that glyph, and the glyph's tile shows a small count. Click it to edit its
   points like any other letter. From any letter, **+ Pour a variation in Create** starts one.
+- **In text.** Under Variations, a glyph with variations has an **In text** switch: **As
+  drawn** (the original in text; variations go into the font as alternates you can switch
+  on), **Anchor one** (pick the drawing used everywhere, in the Test room and in the font; the
+  others stay listed, marked archived, to bring back any time) or **Take turns** (tick the
+  drawings that take turns through a line, in order; a new word starts again from the first,
+  and the font does exactly the same). Built-in variations such as the water k, v, x, z and
+  e work the same way.
 - **Ligatures.** Type two to four characters (fi, say) and you are pouring a ligature: the
   characters sit dim behind, side by side, and once added, typing them together sets this
   one glyph instead. **Always** is a ligature every text uses, like the classic fi;
