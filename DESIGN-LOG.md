@@ -221,3 +221,13 @@ lengthened so the curvature eases in); the ends are the x's flat cuts and corner
 the l's own. 24 points at every weight. The proof shows curvature combs on both k's. The combs
 also show a jump at the l's top, inherited by every letter that uses that stem: one to smooth
 in the l itself.
+
+## 8 December 2026 — the capital M drawn with rules
+
+`M.draft1`, from `tools/M.mjs`: one polygon outline with the capitals' corners (0.20 s top,
+0.30 s feet), 26 points at every weight. The diagonals are drawn by their thickness across the
+stroke, lighter than the capital stem and tapering toward a flat vertex raised 7% of the cap;
+they give way as the weight grows (0.88 of the stem at Light, 0.54 at Black, 0.74 of that at
+the vertex), because a Black M has no room and otherwise reads darker than the H. The three
+pockets of white are balanced and every crotch keeps a small open round. Curvature combs in
+the proof.
