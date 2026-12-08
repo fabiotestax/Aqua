@@ -1669,7 +1669,9 @@ const COMPOSED = {
   Ý: ['Y', 'acute', 'Yacute']
 };
 const MARK_WORDS = { grave: 'a grave accent', acute: 'an acute accent', circumflex: 'a circumflex', dieresis: 'a dieresis', tilde: 'a tilde', ring: 'a ring', cedilla: 'a cedilla', caron: 'a caron', macron: 'a macron', dot: 'a dot' };
-for (const ch in COMPOSED) { const [base, mark, name] = COMPOSED[ch]; EXT[ch] = [compose(base, mark), null, null, name, `the ${base} with ${MARK_WORDS[mark]}`, false, false, base]; }
+// a cedilla hangs into the letter's foot: the two overlap, so the letter fills by winding (with
+// even-odd the overlap was cut out as a white notch where the cedilla meets the c)
+for (const ch in COMPOSED) { const [base, mark, name] = COMPOSED[ch]; EXT[ch] = [compose(base, mark), null, null, name, `the ${base} with ${MARK_WORDS[mark]}`, mark === 'cedilla', false, base]; }
 const EXT_W = {}, EXT_SHAPE = {}, EXT_NAME = {}, EXT_DESC = {}, NONZERO = new Set(), POLISH = new Set(['s', '2', '3', '5']), EXT_BASE = {};
 for (const ch in EXT) {
   const [fn, w, shape, name, desc, nz, stroke, base] = EXT[ch];
@@ -3040,7 +3042,25 @@ function shapeBody(sh, s) {
   let f, pts = [];
   if (sh.type === 'glyph') {
     const R = glyphRings(sh, s); if (!R.length) return null;
-    f = (x, y) => {
+    // one ring as a distance, inside by its own crossing count
+    const ringSD = ring => (x, y) => { let d = Infinity, ins = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const a = ring[i], b = ring[j], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2)), e = Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy); if (e < d) d = e;
+        if ((a[1] > y) !== (b[1] > y) && x < dx * (y - a[1]) / (dy || 1e-9) + a[0]) ins = !ins; }
+      return ins ? -d : d; };
+    const nonzero = sh.nonzero != null ? sh.nonzero : (sh.ch != null && fillRule(sh.ch) === 'nonzero');
+    if (nonzero) {
+      // A letter of overlapping strokes (the figures, & @ $ ...) fills by winding, as the font does:
+      // a spot is ink when the outlines wind round it at all, so where two strokes (or one stroke
+      // looping over itself, as in the 8) cross, the ink is doubled, not cut out.
+      f = (x, y) => { let d = Infinity, w = 0;
+        for (const ring of R) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          const a = ring[i], b = ring[j], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1;
+          const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2)), e = Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy); if (e < d) d = e;
+          if ((a[1] > y) !== (b[1] > y) && x < dx * (y - a[1]) / (dy || 1e-9) + a[0]) w += b[1] > a[1] ? 1 : -1; }
+        return w !== 0 ? -d : d; };
+    } else f = (x, y) => {
       let d = Infinity, ins = false;
       for (const ring of R) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
         const a = ring[i], b = ring[j], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1;
@@ -3053,6 +3073,9 @@ function shapeBody(sh, s) {
     for (const ring of R) for (let i = 0; i < ring.length; i += 3) { const [x, y] = ring[i], e = 0.7, v = f(x, y), gx = (f(x + e, y) - v) / e, gy = (f(x, y + e) - v) / e, l = Math.hypot(gx, gy) || 1;
       const q = [x - gx / l * 5, y - gy / l * 5]; if (f(q[0], q[1]) < 0) pts.push([q[0], q[1], 4]); }
     if (!pts.length) return null;
+    // and the letter's own extreme points, so its box takes in a sharp tip (the quotes' points,
+    // where no sample fits inside)
+    const all = R.flat(); for (const pick of [q => q[0], q => -q[0], q => q[1], q => -q[1]]) { const e = all.reduce((m, q) => pick(q) > pick(m) ? q : m, all[0]); pts.push([e[0], e[1], 0.5]); }
     return { kind: 'shape', custom: true, glyph: true, f, pts };
   }
   if (sh.type === 'path') {
@@ -3294,7 +3317,9 @@ function fieldContours(F, V, x0, y0, cell, nx, ny) {
       for (let it = 0; it < 2; it++) { const v = F(x, y), [gx, gy] = g(x, y, v), l2 = gx * gx + gy * gy; if (l2 < 1e-9) break; const st = Math.max(-cell, Math.min(cell, v / l2)); x -= st * gx; y -= st * gy; }
       return [x, y];
     });
-    const a = loopArea(loop); if (Math.abs(a) < 30) continue;
+    // a pinhole (under about 12 × 12 units, as at the foot of the 2 at Regular) is a flaw of construction,
+    // not a counter: it is dropped, so it cannot make the weights disagree
+    const a = loopArea(loop); if (Math.abs(a) < 150) continue;
     out.push(loop);
   }
   // nesting: a loop inside an odd number of others is a counter
@@ -3352,6 +3377,19 @@ function pairLoops(B, Lp) {
   return Array.from(sum, (v, k) => v / cnt[k]);
 }
 // Interpret a creation: both masters, same points. Returns { ok, black, light, points, loops, why }.
+// Does a letter, on its own, change shape between its weights (a piece that joins at one weight
+// and not the other, a counter that closes)? Then no water can carry it as one shape. Returns a
+// plain sentence, or null.
+function glyphOwnTopology(g) {
+  const m = { drops: [], pours: [], shapes: [g], cuts: [], tension: 0.5, construct: true };
+  const at = w => waterLoops(m, w, 4), sig = ls => ls.map(l => l.depth % 2 ? 'c' : 'p').sort().join('');
+  const L = at(53), R = at(78), B = at(106); if (sig(L) === sig(B) && sig(R) === sig(B)) return null;
+  const n = (ls, c) => ls.filter(l => (l.depth % 2 ? 'c' : 'p') === c).length, ch = g.ch || 'This letter';
+  const parts = n(L, 'p') !== n(B, 'p') ? ` it is in ${n(L, 'p')} piece${n(L, 'p') > 1 ? 's' : ''} at Light and ${n(B, 'p')} at Black` : '';
+  const holes = n(L, 'c') !== n(B, 'c') ? `${parts ? ',' : ''} it has ${n(L, 'c')} counter${n(L, 'c') === 1 ? '' : 's'} at Light and ${n(B, 'c')} at Black` : '';
+  const reg = !parts && !holes ? ' its shape at Regular is not the shape of Light and Black' : '';
+  return `The ${ch} itself changes between its weights:${parts}${holes}${reg}. Water needs one shape at every weight, so mend that in the letter's drawing first (Points), then bring it in again.`;
+}
 function waterInterpret(m, opts = {}) {
   const cell = opts.cell || 3;
   const at = { 106: waterLoops(m, 106, cell), 53: waterLoops(m, 53, cell), 78: waterLoops(m, 78, cell) };
@@ -3362,11 +3400,18 @@ function waterInterpret(m, opts = {}) {
     let why = 'The water changes shape between Light and Black.';
     if (holes(53) > holes(106)) why = `A counter closes up at Black (${holes(53)} at Light, ${holes(106)} at Black). Move the drops around it a little apart, or lower the surface tension.`;
     else if (parts(53) !== parts(106)) why = `The water breaks into ${parts(53)} pieces at Light and ${parts(106)} at Black. Bring the pieces closer, or join them with a pour.`;
+    // a letter brought in that already changes between its weights on its own: say so, it is
+    // the letter's drawing to mend, not the water
+    const g = (m.shapes || []).find(x => x.type === 'glyph');
+    if (g && glyphOwnTopology(g)) why = glyphOwnTopology(g);
     return { ok: false, why, at: { light: at[53].length, black: at[106].length } };
   }
   // a letter of the set brought into the water keeps what the water did not touch
   const gl = (m.shapes || []).filter(x => x.type === 'glyph');
-  let r = gl.length === 1 && opts.splice !== false ? waterSplice(gl[0], at[106], at[53], opts) : null;
+  // (a letter of overlapping strokes has outline running inside its own ink, which no water edge
+  // follows: it comes back as one merged outline, redrawn as a pair, instead of spliced)
+  const overlapping = gl.length === 1 && (gl[0].nonzero != null ? gl[0].nonzero : gl[0].ch != null && fillRule(gl[0].ch) === 'nonzero');
+  let r = gl.length === 1 && opts.splice !== false && !overlapping ? waterSplice(gl[0], at[106], at[53], opts) : null;
   if (!r) r = pairFit(at[106], at[53], opts);
   if (!r.ok) return r;
   // how far the curves stray from the water, at each weight (the field is a distance)
@@ -3397,7 +3442,7 @@ function waterSplice(sh, atB, atL, opts = {}) {
     const n = O[106][ci].length, kept = new Array(n).fill(true), li = {};
     for (const w of [106, 53]) {
       const sub = O[w][ci], votes = new Map();
-      sub.forEach((sg, k) => { const ok = [0, 0.25, 0.5, 0.75, 1].every(t => { const q = bezAt(sg.slice(0, 4), t), r = near(at[w], q); if (r.li >= 0) votes.set(r.li, (votes.get(r.li) || 0) + 1); return r.d < (t === 0 || t === 1 ? 3.5 : 1.2); }); if (!ok) kept[k] = false; });
+      sub.forEach((sg, k) => { const ok = [0, 0.25, 0.5, 0.75, 1].every(t => { const q = bezAt(sg.slice(0, 4), t), r = near(at[w], q); if (r.li >= 0) votes.set(r.li, (votes.get(r.li) || 0) + 1); return r.d < (t === 0 || t === 1 ? 1.6 : 1.2); }); if (!ok) kept[k] = false; });
       li[w] = [...votes.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? -1;
     }
     if (li[106] < 0 || li[53] < 0 || !kept.some(Boolean)) return null;
@@ -3419,7 +3464,7 @@ function waterSplice(sh, atB, atL, opts = {}) {
       const tanOf = (R, k, dir) => { const q = R[Math.max(0, Math.min(R.length - 1, k + 3 * dir))], p = R[k]; return unitV([q[0] - p[0], q[1] - p[1]]); };
       // one plan for both weights: start from Black's, then split any piece that misses the water
       // by more than a unit at either weight, until both follow it
-      const pieces = fitRun(RB, tanOf(RB, 0, 1), tanOf(RB, RB.length - 1, -1), opts.spliceTol || 0.5, 0);
+      const pieces = fitRun(RB, tanOf(RB, 0, 1), tanOf(RB, RB.length - 1, -1), opts.spliceTol || 1.0, 0);
       const cum = R => { const c = [0]; for (let k = 1; k < R.length; k++) c.push(c[k - 1] + Math.hypot(R[k][0] - R[k - 1][0], R[k][1] - R[k - 1][1])); return c; };
       // points of the two weights are paired by a measure that is half length, half turning, so
       // the top of a circle at Black meets the top of the circle at Light, whatever its share of length
@@ -3429,15 +3474,35 @@ function waterSplice(sh, atB, atL, opts = {}) {
       const cB = meas(RB), cL = meas(RL), LB = 1, LL = 1;
       const tcAt = (R, k) => unitV([R[Math.max(0, k - 1)][0] - R[Math.min(R.length - 1, k + 1)][0], R[Math.max(0, k - 1)][1] - R[Math.min(R.length - 1, k + 1)][1]]);
       const idxAt = (c, L, f) => { if (f <= 0) return 0; if (f >= 1) return c.length - 1; let k = 1; while (k < c.length - 1 && c[k] < f * L) k++; return k; };
-      let F = [0, ...pieces.map(pc => cB[pc.to])]; F[F.length - 1] = 1; F = F.filter((f, k) => k === 0 || f > F[k - 1]);
-      const fitAll = (R, c, L) => { const ix = F.map(f => idxAt(c, L, f)); for (let k = 1; k < ix.length; k++) if (ix[k] <= ix[k - 1]) ix[k] = Math.min(R.length - 1, ix[k - 1] + 1);
+      // a point at every extreme of the new stretch (Aqua's rule: points on extrema), handles level
+      // or upright there, at both weights
+      const extIn = R => { const out = []; for (let k = 6; k < R.length - 6; k++) { const a = R[k - 5], o = R[k], c = R[k + 5];
+          if ((o[1] - a[1]) * (c[1] - o[1]) < 0 && Math.abs(o[1] - a[1]) > 1 && Math.abs(c[1] - o[1]) > 1) { let m = k; for (let d = -3; d <= 3; d++) { const q = R[k + d]; if (c[1] > o[1] ? q[1] < R[m][1] : q[1] > R[m][1]) m = k + d; } out.push({ k: m, ax: 'h' }); }
+          else if ((o[0] - a[0]) * (c[0] - o[0]) < 0 && Math.abs(o[0] - a[0]) > 1 && Math.abs(c[0] - o[0]) > 1) { let m = k; for (let d = -3; d <= 3; d++) { const q = R[k + d]; if (c[0] > o[0] ? q[0] < R[m][0] : q[0] > R[m][0]) m = k + d; } out.push({ k: m, ax: 'v' }); } }
+        return out.filter((e, i, A) => i === 0 || e.k - A[i - 1].k > 6); };
+      const exB = extIn(RB);
+
+      let F = [0, ...pieces.map(pc => cB[pc.to])]; F[F.length - 1] = 1;
+      const AX = new Map(); for (const e of exB) { const f = cB[e.k]; F.push(f); AX.set(f, e.ax); }
+      const LD = new Map();
+      F.sort((a, b) => a - b); F = F.filter((f, k) => k === 0 || f - F[k - 1] > 0.004 || AX.has(f) && (F[k - 1] = f, false));
+      // where an extreme falls at Light: the true extreme of Light near the matching place
+      const exAt = (R, c, f, ax) => { let k = idxAt(c, 1, f), best = k; for (let d = -6; d <= 6; d++) { const q = R[Math.max(1, Math.min(R.length - 2, k + d))]; if (!q) continue; const bq = R[best];
+          const a = R[Math.max(0, k - 8)], b = R[Math.min(R.length - 1, k + 8)];
+          if (ax === 'h') { const up = (a[1] + b[1]) / 2 < R[k][1]; if (up ? q[1] > bq[1] : q[1] < bq[1]) best = Math.max(1, Math.min(R.length - 2, k + d)); }
+          else { const rt = (a[0] + b[0]) / 2 < R[k][0]; if (rt ? q[0] > bq[0] : q[0] < bq[0]) best = Math.max(1, Math.min(R.length - 2, k + d)); } } return best; };
+      const axT = (R, i, ax, dir) => { const q = R[Math.min(R.length - 1, Math.max(0, i + 3 * dir))], o = R[i]; return ax === 'h' ? [Math.sign(q[0] - o[0]) || dir, 0] : [0, Math.sign(q[1] - o[1]) || dir]; };
+      const fitAll = (R, c, L) => { const ix = F.map(f => AX.has(f) ? exAt(R, c, f, AX.get(f)) : idxAt(c, L, f)); for (let k = 1; k < ix.length; k++) if (ix[k] <= ix[k - 1]) ix[k] = Math.min(R.length - 1, ix[k - 1] + 1);
         return F.slice(0, -1).map((_, j) => { const i0 = ix[j], i1 = Math.max(ix[j + 1], i0 + 1), sub = R.slice(i0, i1 + 1);
-          const t1 = j === 0 ? tanOf(R, 0, 1) : (() => { const t = tcAt(R, i0); return [-t[0], -t[1]]; })(), t2 = j === F.length - 2 ? tanOf(R, R.length - 1, -1) : tcAt(R, i1);
+          const a0 = AX.get(F[j]), a1 = AX.get(F[j + 1]);
+          const ld = (f, i, dir) => { const d = LD.get(f); if (!d) return null; const q = R[Math.min(R.length - 1, Math.max(0, i + 3 * dir))], o = R[i]; return (q[0] - o[0]) * d[0] + (q[1] - o[1]) * d[1] >= 0 ? d : [-d[0], -d[1]]; };
+          const t1 = j === 0 ? tanOf(R, 0, 1) : a0 ? axT(R, i0, a0, 1) : ld(F[j], i0, 1) || (() => { const t = tcAt(R, i0); return [-t[0], -t[1]]; })();
+          const t2 = j === F.length - 2 ? tanOf(R, R.length - 1, -1) : a1 ? axT(R, i1, a1, -1) : ld(F[j + 1], i1, -1) || tcAt(R, i1);
           const f = sub.length >= 2 ? fitBest(sub, t1, t2, 4) : { b: [R[i0], R[i0], R[i0], R[i0]], err: 0, at: 0 }; return { b: f.b, err: f.err, at: (c[i0 + (f.at || 0)] || 0) / L }; }); };
       let fB, fL;
       for (let it = 0; it < 14; it++) {
         fB = fitAll(RB, cB, LB); fL = fitAll(RL, cL, LL);
-        let worst = -1, wf = 0, we = 1.0;
+        let worst = -1, wf = 0, we = 1.5;
         fB.forEach((p, j) => { const e = Math.max(p.err, fL[j].err); if (e > we && F[j + 1] - F[j] > 0.02) { we = e; worst = j; wf = p.err >= fL[j].err ? p.at : fL[j].at; } });
         if (worst < 0) break;
         if (!(wf > F[worst] + 0.005 && wf < F[worst + 1] - 0.005)) wf = (F[worst] + F[worst + 1]) / 2;
@@ -3768,7 +3833,7 @@ return {
   BUILTIN_GLYPHS, sideOf, setLigatures, ligate, ligatureList, LIGA, tidyPair, tidyGlyph, inTextOf, chooseForms, isArchived, formOf, baseOfForm,
   shapeBody, flattenShapePath, pourSpine, pairFit, loopArea, inPoly, WATER, waterK, waterBodies, waterLoops, waterPath, waterInterpret, waterSpine, waterOutline,
   TILE, strokeDrops, dropsOutline, spinePath, junctions, webs, simplifyPath, simplifyPair, polishPath, POLISH, NONZERO, EXT_DESC, describeGlyph, CAP, newGlyphs, newGlyphFor, allChars, fillRule, spareChars, extraChars,
-  cutDist, cutContours, fieldContours, waterSplice, glyphStems, smoothPair, smoothAuto,
+  cutDist, cutContours, fieldContours, waterSplice, glyphStems, glyphOwnTopology, smoothPair, smoothAuto,
   BAKED, setDoc, getDoc, serializePath, masterPair, basePath, applyEdits, editAt, TM, applyOps, outline, nearestOnPath,
   normalizeSVGPath, toFontUnits, translatePath, sameSkeleton, RULES,
   SRC, REF22, REF28, thinRatio, contrastK, CONTRAST, SLANT, SL,

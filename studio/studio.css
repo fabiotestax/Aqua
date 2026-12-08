@@ -449,3 +449,4 @@ kbd { font: 11px/1 -apple-system, Inter, Helvetica, sans-serif; background: var(
 #smoothbar .sm-info { color: var(--sub, #888); }
 #smoothbar .sm-btn { cursor: pointer; padding: 5px 10px; border-radius: 7px; border: 1px solid var(--line); font-weight: 500; }
 #smoothbar .sm-btn.keep { background: var(--blue); color: #fff; border-color: var(--blue); }
+.cr-status.warn { color: var(--bad) !important; }

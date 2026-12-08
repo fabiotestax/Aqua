@@ -85,6 +85,7 @@ function status() {
   const mine = cr.key && D.newGlyphs()[cr.key];
   if (mine) return { kind: 'editing', text: `You are reworking ${mine.name}, poured earlier.` };
   if (isLiga(ch)) return { kind: 'liga', text: `${[...ch].join(' + ')}: a ligature. When ${[...ch].join(' and ')} are typed together, this one glyph takes their place (${ligaName(ch)}).` };
+  if (exists(ch) && reshaping() && ownTopo()) return { kind: 'exists', warn: true, text: ownTopo() };
   if (exists(ch) && reshaping()) return { kind: 'exists', text: `${ch} is here as it stands. Drop, pour or erase where you want it to change: the rest stays exactly as drawn. Shape it at Black: what you add rides with the letter to Light and Regular (the three small previews below). "Put it back" returns it to its points, at every weight.` };
   if (exists(ch)) return { kind: 'exists', text: `Aqua already has ${ch}. What you pour here becomes ${cr.mode === 'replace' ? `the new ${ch}, in place of the current one` : `a variation of it (${baseName(ch)}.alt${altsOf(ch).length + 1}), kept beside the original`}.` };
   return { kind: 'new', text: `${ch} is new to Aqua. What you pour here becomes it.` };
@@ -946,6 +947,9 @@ function fromGlyph(ch) {
     undo: [], redo: [], result: null, spine: false, sel: [], obj: null, view: null });
   persist(); if (A().S.stem !== 106) A().setStem(106); return true;
 }
+// whether the letter brought in changes shape between its own weights (worked out once per letter)
+const topoCache = {};
+const ownTopo = () => { const g = (cr.model.shapes || []).find(sh => sh.type === 'glyph'); if (!g) return null; const key = g.ch + (g.black || '').length + (g.light || '').length; if (!(key in topoCache)) topoCache[key] = E.glyphOwnTopology(g); return topoCache[key]; };
 const reshaping = () => cr.mode !== 'variation' && (cr.model.shapes || []).some(sh => sh.type === 'glyph' && sh.ch === cr.ch);
 function toPoints() { const { S, setGlyph, go } = A(); const ch = cr.ch; if (ch && [...ch].length === 1 && E.glyph(ch, S.stem)) setGlyph(ch); go('Glyphs'); }
 function fresh() { const keep = { size: cr.size, tool: cr.tool, ref: cr.ref }; Object.assign(cr, blank(), keep, { undo: [], redo: [], result: null, spine: false }); persist(); }
@@ -962,7 +966,7 @@ function room(root) {
     <aside class="side">
       <h6>What are you making?</h6>
       <input class="search" id="cr-ch" placeholder="A glyph, U+0040, or fi for a ligature" value="${esc(cr.ch)}" maxlength="12" autocomplete="off">
-      <p class="small sub cr-status ${st.kind}" id="cr-status">${esc(st.text)}</p>
+      <p class="small sub cr-status ${st.kind} ${st.warn ? 'warn' : ''}" id="cr-status">${esc(st.text)}</p>
       ${st.kind === 'liga' || (st.kind === 'editing' && isLiga(cr.ch)) ? `<div class="seg s" id="cr-liga"><b class="${cr.liga !== 'asked' ? 'on' : ''}" data-liga="always" title="Like f + i: every text uses it">Always</b><b class="${cr.liga === 'asked' ? 'on' : ''}" data-liga="asked" title="A conceptual ligature: only when a text asks for it">When asked</b></div>
       <p class="small sub" style="margin:8px 0 12px">${cr.liga === 'asked' ? 'Conceptual: off in ordinary text, on when switched on (the Test room has the switch; in the font, discretionary ligatures).' : 'On in every text, like the classic fi (in the font, standard ligatures).'}</p>` : ''}
       ${st.kind === 'exists' ? `<div class="seg s" id="cr-mode"><b class="${cr.mode === 'variation' ? 'on' : ''}" data-mode="variation">A variation</b><b class="${cr.mode === 'replace' ? 'on' : ''}" data-mode="replace">Replace it</b></div>` : ''}

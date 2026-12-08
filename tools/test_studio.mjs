@@ -522,6 +522,16 @@ ok(await p.evaluate(() => { const E = window.AquaEngine, ch = 'k', sh = { type: 
   return !inside(m([sh])) && inside(m([sh, rect])) && !inside({ drops: [], pours: [], shapes: [sh, rect], cuts: [Object.assign({}, cut, { z: 3 })], tension: 0.5, construct: true }); }),
   'an erasure takes away what was there before it, and a rectangle drawn after it stays whole');
 
+// ── every letter goes into the water as the font fills it (Fabio, 8 Dec: the 3 had a hole) ──
+ok(await p.evaluate(() => { const E = window.AquaEngine; return ['3', '8', '0', '&', '‘', 'ç'].every(ch => {
+  const g = { type: 'glyph', ch, light: E.outline(ch, 53), regular: E.outline(ch, 78), black: E.outline(ch, 106), grow: 0 };
+  const L = E.waterLoops({ drops: [], pours: [], shapes: [g], cuts: [], tension: 0.5, construct: true }, 106, 3);
+  // as many counters in the water as the letter shows (the 3, ‘ and ç none, the 0 one, the 8 and the & two)
+  const want = { '3': 0, '8': 2, '0': 1, '&': 2, '‘': 0, 'ç': 0 }[ch]; return L.filter(l => l.depth % 2).length === want && L.filter(l => !(l.depth % 2)).length === 1; }); }),
+  'the 3, 8, 0, &, ‘ and ç go into the water whole: overlaps filled, sharp tips kept, no stray holes');
+ok(await p.evaluate(() => { const E = window.AquaEngine, g = { type: 'glyph', ch: 'ﬁ', light: E.outline('ﬁ', 53), regular: E.outline('ﬁ', 78), black: E.outline('ﬁ', 106), grow: 0 };
+  return /itself changes between its weights/.test(E.glyphOwnTopology(g) || ''); }), 'a letter that changes shape between its own weights is named as such');
+
 // ── Smooth (Fabio, 8 Dec: Illustrator's Simplify, every point on the grid) ──
 { await p.evaluate(() => { window.AquaStudio.setGlyph('b'); window.AquaStudio.setStem(106); window.AquaStudio.go('Glyphs'); }); await p.waitForTimeout(150);
   await p.keyboard.press('s'); await p.waitForTimeout(300);
@@ -553,7 +563,9 @@ ok(await p.evaluate(() => { const E = window.AquaEngine, ch = 'k', sh = { type: 
   await p.evaluate(() => window.AquaCreate.interpret()); await p.waitForTimeout(100);
   ok(await p.evaluate(() => { const r = window.AquaCreate.state.result, E = window.AquaEngine; if (!r || !r.ok) return false;
     // the ends at Black and Light are mirror images about the stem's axis
-    const sym = (d, ax, ytop) => { const P = E.parsePath(d).flat().map(g => g[0]).filter(q => q[1] > ytop); const xs = P.map(q => q[0]); return Math.abs((Math.min(...xs) + Math.max(...xs)) / 2 - ax) < 2.5; };
+    // the drawn curve, sampled, not just its points: its left and right reach meet round the stem's axis
+    const sym = (d, ax, ytop) => { const P = []; E.parsePath(d).flat().forEach(g => { for (let k = 0; k < 16; k++) { const t = k / 16, u = 1 - t; P.push([u*u*u*g[0][0] + 3*u*u*t*g[1][0] + 3*u*t*t*g[2][0] + t*t*t*g[3][0], u*u*u*g[0][1] + 3*u*u*t*g[1][1] + 3*u*t*t*g[2][1] + t*t*t*g[3][1]]); } });
+      const xs = P.filter(q => q[1] > ytop).map(q => q[0]); return Math.abs((Math.min(...xs) + Math.max(...xs)) / 2 - ax) < 1.5; };
     return sym(r.black, 53, 640) && sym(r.light, 26.5, 640); }), 'the new end is symmetric about the stem at Black and at Light');
   await p.evaluate(() => { window.AquaCreate.fresh ? 0 : 0; localStorage.removeItem('aqua.create'); }); }
 

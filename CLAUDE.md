@@ -220,6 +220,18 @@ only over the bodies older than it (`cutFn(m).list`, `cutsBefore`, in both `wate
 last. A canvas without `seq` takes its cuts as the oldest; the brought-in letter (z 0) is older
 than all. Clean-ups that rebuild a pour carry its z. While reshaping a letter the dim copy behind
 (`refSVG`) is off, and cut edges are no longer flaw-marked (`flaws({ cuts: true })` to ask).
+**Every letter goes into the water as the font fills it** (8 December): a nonzero letter (the
+figures, & @ * $ # × € £ Q, and now ç Ç) reads by the winding number across all its rings in
+`shapeBody` (an overlap is ink, not a hole; the 8's self-crossing rings too); the glyph body's
+sample points include the rings' four extremes, so a sharp tip (the quotes) is inside its box;
+`fieldContours` drops loops under 150 units² (pinholes such as the one at the foot of the 2 at
+Regular). Nonzero letters come back from `waterInterpret` merged through `pairFit`, not spliced
+(their outlines run inside their own ink). `glyphOwnTopology(g)` names a letter that changes
+shape between its own weights (B, @, { }, ﬁ ﬂ today): Water shows that in red when the letter is
+brought in, and says it instead of a water message. `waterSplice` puts a point at every extreme
+of a changed stretch (handles level/upright at both weights), trusts a kept segment's ends only
+within 1.6 units, and fits at 1.0 / splits over 1.5. Checked over all 182 glyphs: water fill =
+font fill, and an untouched round trip comes back within 1.5% (merged letters) or exactly.
 **Smooth** (8 December, S in the Glyphs room, `smoothBar` / `smoothRun` / `smoothApply` in
 editor.js, `D.smoothApply`, engine `smoothPair(ch, { smooth, grid })` / `smoothAuto`): both weights
 sampled by Black's length; straight segments of the drawing (handles on the chord, ≥ 20 units)

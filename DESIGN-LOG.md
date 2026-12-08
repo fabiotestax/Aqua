@@ -152,3 +152,15 @@ the draft build 0.4 (8 December) reports "every glyph interpolates".
 - Figures redrawn as marker strokes: "the previous glyphs were better", reverted.
 - The 3 as an egg-shaped pour: "too cartoonish and oval"; then with square ends: "not working".
 - Six ampersands; the third was chosen and rebuilt as geometry.
+
+
+## 8 December 2026 — ç and Ç fill by winding
+
+The cedilla hangs into the foot of the c and C, and the two overlap. With the even-odd fill the
+overlap was cut out: a small white notch where the cedilla meets the letter, at every size and in
+the font. Both now fill by winding (`mark === 'cedilla'` sets the nonzero flag in the COMPOSED
+loop), like the figures. To undo: pass `false` there again.
+
+Also found, not changed (they need a drawing decision): the B, @, { }, ﬁ and ﬂ change shape
+between Light and Black on their own (a piece that joins, or a counter that closes, at one weight
+only), and the 2 has a pinhole about 6 × 6 units at its foot at Regular.
