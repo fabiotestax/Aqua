@@ -11,7 +11,8 @@ There are three ways back, from the smallest to the largest.
    *The December 2026 reshape*, there is one switch per glyph:
 
    ```js
-   const RESHAPE = { s: true, d: true, '3': true, '@': true, '*': true, '&': true };
+   const RESHAPE = { s: true, d: true, '3': true, '@': true, '*': true, '&': true,
+     '0': true, '1': true, '4': true, '5': true, '6': true, '7': true, '8': true, '9': true };
    ```
 
    Change a `true` to `false` and that glyph goes back to exactly how it was before. Nothing
@@ -28,6 +29,22 @@ GitHub keeps the full history:
 https://github.com/fabiotestax/Aqua/commits/claude/aqua-kit-setup-stage-1-26lpix
 
 ---
+
+## 8 December 2026, morning — the figures, and everything visible
+
+Fabio: "I think you haven't implemented the latest version nor the new glyphs." Right on both
+counts. The 3, @, * and & were in the engine but hidden: like every glyph beyond the first
+thirty, they only showed in the Studio once switched on by hand, and the s.alt never showed.
+And the figures in the 3's manner were still only studies.
+
+- **Shown from the start:** the figures 0–9, @, *, & and the s.alt are now in the Studio's
+  grid, the Test room and every font build without switching anything on.
+- **Figures 0 1 4 5 7 8 9** in the 3's manner, as last shown: 1, 5 and 7 simplified, the 9
+  with its more curved tail. All 380 wide, like the 3. The 2 is unchanged. Switches `'0'`…`'9'`.
+- **The 6 is provisional:** option A, the new 9 turned round, until Fabio picks. The other
+  two: B, a straight stroke into the bowl; C, a full arch over the bowl.
+
+Draft build 0.5: 178 glyphs, every glyph interpolates.
 
 ## 8 December 2026 — the first reshape (Fabio directing, Claude drawing)
 
@@ -68,9 +85,6 @@ the draft build 0.4 (8 December) reports "every glyph interpolates".
 
 - **Stem tops everywhere** as round drops instead of the slanted pointed cut (b h k l i …).
   Done on the d; the rest waits for a decision: soft dome or full drop.
-- **The figures 0 1 4 5 6 7 8 9** in the manner of the 3. Fabio asked for 1 5 6 7 to be
-  simpler, then for another 6 (three offered: the 9 turned round, a straight stroke into the
-  bowl, a full arch) and a more curved tail on the 9. Waiting for the choice of 6.
 - **e k v z, the capitals, the signs** (€ £ $ ~ ^ { } and the accents): reviewed, to do.
 
 ### Tried and dropped
