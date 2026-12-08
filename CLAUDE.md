@@ -185,7 +185,10 @@ copy taken when the Calm slider is picked up; `flaws()` finds width lumps and pi
 against ±5 samples), wobbles (turn > 0.2 rad off the local mean) and restarts (two pours' ends
 together, running the same way), one mark per 45 units, drawn in `#flaws`; `fixFlaw` smooths
 ±6 samples there or joins the restart into one pour; `strokeAs(pi, 'straight' | 'smooth' |
-'even' | 'shape')` from the Edit inspector. The thickness slider in Create only redraws the
+'even' | 'shape')` from the Edit inspector. **Cuts clean up too** (8 December): a cut is the eraser's stroke `{ r, pts }` until
+something acts on it; `settleCut` turns it into `{ loops }`, the outline of what it removes
+(engine `cutContours` / `cutDist`, the same hole), and Calm, the flaw marks, Refine and Shape up
+then smooth those loops (Shape up makes a nearly elliptical hole a true 64-point ellipse). The thickness slider in Create only redraws the
 water roughly while dragging (`quickStem`), other rooms once a frame; the full redraw is on
 release.
 **Tidy anywhere:** `tidyPair(ch, neat)` / `tidyGlyph(ch)` in the engine redraw any glyph with

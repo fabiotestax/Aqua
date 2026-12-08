@@ -434,6 +434,20 @@ await p.evaluate(() => { const c = window.AquaCreate.state; c.model = { drops: [
   ok(await p.evaluate(() => (window.AquaCreate.state.model.cuts || []).length === 1 && window.AquaEngine.waterLoops(window.AquaCreate.state.model, 78).length === 3), 'the eraser cuts the rectangle in two'); }
 await p.evaluate(() => window.AquaCreate.interpret()); await p.waitForTimeout(300);
 ok(await p.evaluate(() => { const r = window.AquaCreate.state.result; return r && r.ok && window.AquaEngine.sameSkeleton(r.black, r.light).ok; }), 'shapes and cuts interpret into Light and Black with the same points');
+// a wobbly counter cut by the eraser calms, and Shape up makes it a true ellipse (Fabio's %, 8 Dec)
+ok(await p.evaluate(() => {
+  const C = window.AquaCreate, cr = C.state, E = window.AquaEngine, keep = cr.model;
+  const pts = []; for (let a = 0; a <= 2 * Math.PI + 0.01; a += Math.PI / 6) pts.push({ x: 250 + 95 * Math.cos(a), y: 400 + 110 * Math.sin(a), w: 1.2 });
+  const cut = { r: 16, pts: [] }; for (let a = 0; a <= 2 * Math.PI + 0.3; a += 0.08) cut.pts.push({ x: 250 + 30 * Math.cos(a) + (a > 4.5 && a < 6 ? 9 * Math.sin(14 * a) : 0), y: 400 + 45 * Math.sin(a) });
+  const rough = l => { let t = 0; const n = l.length; for (let i = 0; i < n; i++) { const a = l[(i - 1 + n) % n], b = l[i], c = l[(i + 1) % n]; const u = Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.atan2(b[1] - a[1], b[0] - a[0]); t += Math.abs(Math.atan2(Math.sin(u), Math.cos(u))); } return t; };
+  cr.model = { drops: [], pours: [{ pts }], shapes: [], cuts: [cut], tension: 0.5 };
+  const found = C.flaws().some(f => f.ci != null), before = rough(E.cutContours(cut)[0]);
+  const m2 = C.calmed(cr.model, 0.68), after = rough(m2.cuts[0].loops[0]);
+  cr.model = m2; const fits = E.waterInterpret(cr.model).ok;
+  cr.model = { drops: [], pours: [{ pts }], shapes: [], cuts: [JSON.parse(JSON.stringify(cut))], tension: 0.5 }; C.shapeUp();
+  const ell = cr.model.cuts[0].loops.some(l => l.length === 64);
+  cr.model = keep; return found && after < before * 0.8 && fits && ell;
+}), 'a wobbly cut shows a flaw mark, calms, and Shape up turns its outer edge into an ellipse');
 await p.evaluate(() => { window.AquaCreate.state.tool = 'drop'; window.AquaCreate.state.obj = null; });
 // a ligature: f + i typed together become one glyph
 await p.click('[data-act="fresh"]'); await p.fill('#cr-ch', 'fi'); await p.waitForTimeout(900);

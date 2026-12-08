@@ -379,6 +379,36 @@ function taubin(D, closed, iters, lo = 0, hi = D.length - 1, widthToo = 1) {
   }
   return D;
 }
+
+// ── cuts: what the eraser took away ──
+// A cut starts as the brush's own path (round, with the brush's radius). To be calmed, refined,
+// fixed or shaped up it is first settled into the outline of what it removes: loops of points a
+// few units apart, which then smooth like any line. A settled cut keeps exactly the same hole.
+const loopLen = l => l.reduce((t, q, i) => t + Math.hypot(q[0] - l[(i + 1) % l.length][0], q[1] - l[(i + 1) % l.length][1]), 0);
+function resampleRing(l, step) {
+  const n = Math.max(8, Math.round(loopLen(l) / step)), q = l.concat([l[0]]), cum = [0];
+  for (let i = 1; i < q.length; i++) cum.push(cum[i - 1] + Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]));
+  const L = cum[cum.length - 1], out = []; let j = 1;
+  for (let k = 0; k < n; k++) { const t = L * k / n; while (cum[j] < t && j < q.length - 1) j++; const u = (t - cum[j - 1]) / ((cum[j] - cum[j - 1]) || 1); out.push([q[j - 1][0] + (q[j][0] - q[j - 1][0]) * u, q[j - 1][1] + (q[j][1] - q[j - 1][1]) * u]); }
+  return out;
+}
+const hasCut = c => (c.pts && c.pts.length) || (c.loops && c.loops.length);
+function settleCut(c) { if (!c.loops) { c.loops = E.cutContours(c).map(l => resampleRing(l, 4)); delete c.pts; c.r = 0; } return c; }
+const roundLoops = c => { c.loops = c.loops.filter(l => l.length > 5).map(l => l.map(q => [r1(q[0]), r1(q[1])])); return c; };
+function cutNear(c, x, y, R) { return (c.loops ? c.loops.flat().some(q => Math.hypot(q[0] - x, q[1] - y) < R) : (c.pts || []).some(q => Math.hypot(q.x - x, q.y - y) < R + c.r)); }
+// an ellipse that fits a loop, if it is one: centre and axes from its second moments
+function ellipseOf(l) {
+  const P = resampleRing(l, 3); let cx = 0, cy = 0; P.forEach(q => { cx += q[0]; cy += q[1]; }); cx /= P.length; cy /= P.length;
+  let a = 0, b = 0, c = 0; P.forEach(q => { const dx = q[0] - cx, dy = q[1] - cy; a += dx * dx; b += dx * dy; c += dy * dy; }); a /= P.length; b /= P.length; c /= P.length;
+  let ang = 0.5 * Math.atan2(2 * b, a - c);
+  for (const t of [0, 90, -90, 180, -180]) if (Math.abs(ang * 180 / Math.PI - t) < 6) ang = t * Math.PI / 180;
+  const co = Math.cos(ang), si = Math.sin(ang), l1 = a * co * co + 2 * b * co * si + c * si * si, l2 = a * si * si - 2 * b * co * si + c * co * co;
+  const rx = Math.sqrt(2 * l1), ry = Math.sqrt(2 * l2);
+  // how far the loop strays from that ellipse, against its size
+  let worst = 0; P.forEach(q => { const dx = q[0] - cx, dy = q[1] - cy, u = dx * co + dy * si, v = -dx * si + dy * co, k = Math.hypot(u / rx, v / ry); worst = Math.max(worst, Math.abs(1 - k)); });
+  return { cx, cy, rx, ry, ang, worst };
+}
+function ellipseRing({ cx, cy, rx, ry, ang }, n = 64) { const co = Math.cos(ang), si = Math.sin(ang), out = []; for (let k = 0; k < n; k++) { const t = 2 * Math.PI * k / n, u = rx * Math.cos(t), v = ry * Math.sin(t); out.push([cx + u * co - v * si, cy + u * si + v * co]); } return out; }
 // Calm, 0 to 1, from a copy of the model as it was when the slider was picked up
 function calmed(base, a) {
   const m = clone(base);
@@ -392,6 +422,8 @@ function calmed(base, a) {
     D.forEach((q, i) => { const endish = !closed && (i < 2 || i > D.length - 3); if (!endish) q[2] += a * 0.7 * (med - q[2]); });
     return { pts: fromDense(D, closed, 1.5 + a * 7) };
   });
+  // the eraser's cuts calm too: their outline is smoothed, so a wobbly counter comes out even
+  m.cuts = (m.cuts || []).filter(hasCut).map(c => { settleCut(c); c.loops = c.loops.map(l => taubin(l.map(q => q.slice()), true, Math.round(2 + a * 40), 0, l.length - 1, 0)); return roundLoops(c); });
   return m;
 }
 // Flaws: where the thickness swells or pinches against its surroundings, where the path
@@ -410,6 +442,18 @@ function flaws() {
       const tw = Math.abs(turn(i) - ta);
       if (tw > 0.2 && tw >= Math.abs(turn(i - 1) - ta) && tw >= Math.abs(turn(i + 1) - ta)) out.push({ x: D[i][0], y: D[i][1], kind: 'wobble', pi, i });
     }
+  });
+  // wobbles along the edge of a cut (the eraser's hand shows there as a bumpy counter)
+  (m.cuts || []).forEach((c, ci) => {
+    if (!hasCut(c)) return;
+    const loops = c.loops || E.cutContours(c);
+    loops.forEach((l0, li) => {
+      const D = resampleRing(l0, 12), n = D.length; if (n < 12) return;
+      const at = i => D[(i + n) % n];
+      const turn = i => { const a = at(i - 1), b = at(i), q = at(i + 1); const t = Math.atan2(q[1] - b[1], q[0] - b[0]) - Math.atan2(b[1] - a[1], b[0] - a[0]); return Math.atan2(Math.sin(t), Math.cos(t)); };
+      for (let i = 0; i < n; i++) { let ta = 0; for (let d = -5; d <= 5; d++) if (d) ta += turn(i + d); ta /= 10;
+        const tw = Math.abs(turn(i) - ta); if (tw > 0.2 && tw >= Math.abs(turn(i - 1) - ta) && tw >= Math.abs(turn(i + 1) - ta)) out.push({ x: D[i][0], y: D[i][1], kind: 'wobble', ci, li, pi: 'c' + ci }); }
+    });
   });
   // restarts: a pour's end lying on another pour, running the same way
   m.pours.forEach((p, pi) => {
@@ -435,6 +479,17 @@ function flaws() {
 const FLAW = { blob: 'a lump in the thickness', pinch: 'a pinch in the thickness', wobble: 'a wobble in the line', restart: 'two pours meeting end to end' };
 function fixFlaw(f) {
   const m = cr.model;
+  if (f.ci != null) {
+    const c = m.cuts[f.ci]; if (!c) return; settleCut(c);
+    // the loop nearest the mark, smoothed over about 60 units either side of it
+    let best = null; c.loops.forEach((l, li) => l.forEach((q, i) => { const d = Math.hypot(q[0] - f.x, q[1] - f.y); if (!best || d < best.d) best = { d, li, i }; }));
+    if (!best) return;
+    const l = c.loops[best.li], n = l.length, span = Math.min(n >> 2, 15);
+    const rot = ((best.i - span) % n + n) % n, ring = l.slice(rot).concat(l.slice(0, rot));
+    taubin(ring, true, 30, 1, 2 * span - 1, 0);
+    c.loops[best.li] = ring; roundLoops(c);
+    return;
+  }
   if (f.kind === 'restart') {
     const A1 = m.pours[f.pi], B1 = m.pours[f.oi]; if (!A1 || !B1) return;
     let a = A1.pts.slice(), b = B1.pts.slice();
@@ -489,6 +544,14 @@ function refineAt(x, y, touched) {
     });
     nx.forEach((v, i) => { if (v) { P[i].x = r1(v.x); P[i].y = r1(v.y); P[i].w = Math.round(v.w * 1000) / 1000; any = true; touched.add(pi); } });
     if (loop) { const f = P[0], l = P[n - 1]; l.x = f.x; l.y = f.y; l.w = f.w; }
+  });
+  // the edge of a cut, where the brush passes
+  (cr.model.cuts || []).forEach(c => {
+    if (!hasCut(c) || !cutNear(c, x, y, R)) return; settleCut(c);
+    for (const l of c.loops) { const n = l.length; for (let it = 0; it < 3; it++) { const C = l.map(q => q.slice());
+      for (let i = 0; i < n; i++) { const d = Math.hypot(C[i][0] - x, C[i][1] - y); if (d > R) continue; const a = C[(i - 1 + n) % n], b = C[(i + 1) % n], f = 0.45 * (1 - 0.5 * d / R);
+        l[i] = [C[i][0] + f * ((a[0] + b[0]) / 2 - C[i][0]), C[i][1] + f * ((a[1] + b[1]) / 2 - C[i][1])]; any = true; } } }
+    roundLoops(c);
   });
   return any;
 }
@@ -555,6 +618,10 @@ function shapeUp() {
   }
   for (const r of rest) out.push({ pts: r.pts.map(q => ({ x: r1(q.x), y: r1(q.y), w: Math.round(q.w * 1000) / 1000 })) });
   m.pours = out;
+  // cuts: a hole that is nearly an ellipse becomes a true one (a counter); any other is smoothed
+  m.cuts = (m.cuts || []).filter(hasCut).map(c => { settleCut(c);
+    c.loops = c.loops.map(l => { const e = ellipseOf(l); return e.worst < 0.18 ? ellipseRing(e) : taubin(l.map(q => q.slice()), true, 25, 0, l.length - 1, 0); });
+    return roundLoops(c); });
 }
 const A2 = () => window.AquaStudio;
 function toFont(e) {
@@ -854,7 +921,7 @@ function room(root) {
       <p class="small sub" style="margin:-6px 0 12px">How far apart two drops can be and still pull into one, and how full the neck between them is.</p>
       <h6>Light to Black</h6>
       <h6>Clean up</h6>
-      <div class="row calmrow"><label>Calm</label><input type="range" min="0" max="1" step="0.02" value="0" id="cr-calm" ${m.pours.length ? '' : 'disabled'}><div class="v" id="cr-calmv">as poured</div></div>
+      <div class="row calmrow"><label>Calm</label><input type="range" min="0" max="1" step="0.02" value="0" id="cr-calm" ${m.pours.length || (m.cuts || []).length ? '' : 'disabled'}><div class="v" id="cr-calmv">as poured</div></div>
       <p class="small sub" style="margin:-6px 0 8px">Drag to calm the whole glyph: the wobble, the lumps and the extra points melt away as you go. Let go when it looks right.</p>
       ${(() => { const F = m.pours.length ? flaws() : []; return F.length ? `<div class="flawbar"><span><i class="fdot"></i>${F.length} flaw${F.length > 1 ? 's' : ''} marked on the canvas</span><a href="#" id="cr-fixall">Fix all</a><a href="#" id="cr-hideflaws">${cr.hideFlaws ? 'Show' : 'Hide'}</a></div><p class="small sub" style="margin:2px 0 10px">Click a red mark to fix that spot: ${[...new Set(F.map(f => FLAW[f.kind]))].join(', ')}.</p>` : (m.pours.length ? '<p class="small sub" style="margin:0 0 10px">No flaws found. ✓</p>' : ''); })()}
       <div class="btn ${n ? '' : 'off'}" id="cr-shape" title="Read every pour for what it means: rings become true ellipses with an even wall, near-straight strokes become straight lines, other strokes keep their course with fewer points; matching rings are made equal, broken lines joined">Shape up · make it typographic</div>
@@ -906,7 +973,7 @@ function room(root) {
   }
   const fa = root.querySelector('#cr-fixall'); if (fa) fa.onclick = e => { e.preventDefault(); snapshot(); for (let k = 0; k < 4; k++) { const F = flaws(); if (!F.length) break; F.slice().sort((a, b) => b.pi - a.pi || (b.i || 0) - (a.i || 0)).forEach(f => fixFlaw(f)); } done(); };
   const hf = root.querySelector('#cr-hideflaws'); if (hf) hf.onclick = e => { e.preventDefault(); cr.hideFlaws = !cr.hideFlaws; A().renderRoom(); };
-  root.querySelector('#cr-shape').onclick = () => { if (!m.pours.length) return; snapshot(); shapeUp(); done(); };
+  root.querySelector('#cr-shape').onclick = () => { if (!m.pours.length && !(m.cuts || []).length) return; snapshot(); shapeUp(); done(); };
   const add = root.querySelector('#cr-add'); if (add) add.onclick = addToAqua;
   const ed = root.querySelector('#cr-edit'); if (ed) ed.onclick = () => { const g = D.newGlyphs()[cr.key]; if (g) A().setGlyph(g.ch); };
   const sp = root.querySelector('#cr-spine'); if (sp) sp.onchange = () => { cr.spine = sp.checked; A().renderRoom(); };

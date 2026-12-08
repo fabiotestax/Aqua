@@ -2987,10 +2987,41 @@ function shapeBody(sh, s) {
 }
 // cuts made by the eraser across shapes and drops: strokes of a fixed radius, taken away last
 function cutFn(m) {
-  const C = (m.cuts || []).filter(c => c.pts && c.pts.length); if (!C.length) return null;
-  const segs = [];
-  for (const c of C) { const P = c.pts; if (P.length === 1) segs.push([P[0].x, P[0].y, P[0].x, P[0].y, c.r]); for (let i = 1; i < P.length; i++) segs.push([P[i - 1].x, P[i - 1].y, P[i].x, P[i].y, c.r]); }
-  return (x, y) => { let d = Infinity; for (const g of segs) { const e = sdCone(x, y, g[0], g[1], g[2], g[3], g[4], g[4]); if (e < d) d = e; } return d; };
+  const C = (m.cuts || []).filter(c => (c.pts && c.pts.length) || (c.loops && c.loops.length)); if (!C.length) return null;
+  const fs = C.map(cutDist);
+  return (x, y) => { let d = Infinity; for (const f of fs) { const e = f(x, y); if (e < d) d = e; } return d; };
+}
+// One cut as a distance: the eraser's stroke (round capsules of radius r along pts), or, once it
+// has been settled (calmed, shaped up), the area inside its loops (odd nesting is a hole).
+function cutDist(c) {
+  if (c.loops && c.loops.length) {
+    const L = c.loops;
+    return (x, y) => {
+      let d = Infinity, ins = false;
+      for (const ring of L) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const a = ring[i], b = ring[j], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2)), e = Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy); if (e < d) d = e;
+        if ((a[1] > y) !== (b[1] > y) && x < dx * (y - a[1]) / (dy || 1e-9) + a[0]) ins = !ins;
+      }
+      return ins ? -d : d;
+    };
+  }
+  const P = c.pts, segs = [];
+  if (P.length === 1) segs.push([P[0].x, P[0].y, P[0].x, P[0].y]);
+  for (let i = 1; i < P.length; i++) segs.push([P[i - 1].x, P[i - 1].y, P[i].x, P[i].y]);
+  return (x, y) => { let d = Infinity; for (const g of segs) { const e = sdCone(x, y, g[0], g[1], g[2], g[3], c.r, c.r); if (e < d) d = e; } return d; };
+}
+// The outline of what one cut takes away, as loops of points every few units: how a stroke of
+// the eraser becomes a shape that can be calmed, refined or shaped up like the rest.
+function cutContours(c, cell = 3) {
+  const f = cutDist(c);
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  const pts = c.loops ? c.loops.flat().map(q => ({ x: q[0], y: q[1] })) : c.pts, r = c.loops ? 0 : c.r;
+  for (const q of pts) { x0 = Math.min(x0, q.x - r); x1 = Math.max(x1, q.x + r); y0 = Math.min(y0, q.y - r); y1 = Math.max(y1, q.y + r); }
+  x0 -= 3 * cell; y0 -= 3 * cell; x1 += 3 * cell; y1 += 3 * cell;
+  const nx = Math.ceil((x1 - x0) / cell), ny = Math.ceil((y1 - y0) / cell), W = nx + 1, V = new Float64Array(W * (ny + 1));
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) V[j * W + i] = f(x0 + i * cell, y0 + j * cell);
+  return fieldContours(f, V, x0, y0, cell, nx, ny).map(l => l.pts);
 }
 function boxBodies(bodies, k) {
   for (const b of bodies) {
@@ -3096,8 +3127,14 @@ function waterLoops(m, s, cell = 5) {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (const b of bodies) { x0 = Math.min(x0, b.ink[0]); x1 = Math.max(x1, b.ink[1]); y0 = Math.min(y0, b.ink[2]); y1 = Math.max(y1, b.ink[3]); }
   x0 -= 2 * cell + k / 4; y0 -= 2 * cell + k / 4; x1 += 2 * cell + k / 4; y1 += 2 * cell + k / 4;
-  const nx = Math.ceil((x1 - x0) / cell), ny = Math.ceil((y1 - y0) / cell), W = nx + 1;
+  const nx = Math.ceil((x1 - x0) / cell), ny = Math.ceil((y1 - y0) / cell);
   const V = waterGrid(bodies, k, x0, y0, cell, nx, ny, cut);
+  return fieldContours(F, V, x0, y0, cell, nx, ny);
+}
+// The zero line of a field sampled on a grid (V, (nx+1)·(ny+1) values from x0, y0 every cell):
+// marching squares, each point pulled onto the true edge, tiny loops dropped, nesting found.
+function fieldContours(F, V, x0, y0, cell, nx, ny) {
+  const W = nx + 1;
   const P = new Map(), pt = (id) => {
     if (P.has(id)) return P.get(id);
     const h = id % 2 === 0, base = id >> 1, i = base % W, j = (base / W) | 0;
@@ -3424,6 +3461,7 @@ return {
   BUILTIN_GLYPHS, sideOf, setLigatures, ligate, ligatureList, LIGA, tidyPair, tidyGlyph, inTextOf, chooseForms, isArchived, formOf, baseOfForm,
   shapeBody, flattenShapePath, pourSpine, pairFit, loopArea, inPoly, WATER, waterK, waterBodies, waterLoops, waterPath, waterInterpret, waterSpine, waterOutline,
   TILE, strokeDrops, dropsOutline, spinePath, junctions, webs, simplifyPath, simplifyPair, polishPath, POLISH, NONZERO, EXT_DESC, describeGlyph, CAP, newGlyphs, newGlyphFor, allChars, fillRule, spareChars, extraChars,
+  cutDist, cutContours, fieldContours,
   BAKED, setDoc, getDoc, serializePath, masterPair, basePath, applyEdits, editAt, TM, applyOps, outline, nearestOnPath,
   normalizeSVGPath, toFontUnits, translatePath, sameSkeleton, RULES,
   SRC, REF22, REF28, thinRatio, contrastK, CONTRAST, SLANT, SL,
