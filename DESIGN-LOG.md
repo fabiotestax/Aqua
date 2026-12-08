@@ -334,3 +334,17 @@ up into the arm, which crosses the diagonal and ends in a flat cut. Thickened by
 contrast (full stroke upright, 0.72 lying down), drawn as two simple strokes that overlap at the
 loop, fitted to the same points at both weights. The stroke is a stem at Light and 0.85 of one
 at Black, so the loop keeps its counter. Replaces the constructed drafts on the plate.
+
+## 8 December 2026: the ampersand, polished (ampersand.draft4 redrawn)
+
+Fabio: "the vector is dirty. not polished" (ticks at the bowl bottom at Black, at the loop entry
+and the lower crossing at Light). What was dirty: the outline came from a water union fitted
+after the fact, so every place two shapes met left a tick, and the fit found a different plan at
+each weight. Now `tools/amp.mjs` draws it the way a type designer would: one centreline (ten
+nodes, tangents set by hand, the bend node's tangent the bisector of its chords so the stroke
+turns one way only into the loop), its true offset on each side (width by direction through an
+eased n_x², which has no corner where the stroke lies flat), and one cubic fitted per centreline
+curve (end points and end tangents from the true offset, handle lengths by least squares),
+halved only where a fit misses by more than 0.8 at either weight. 34 curves at Light and Black,
+the same structure, worst miss 0.73 unit; curvature combs run continuous round every outer edge.
+Flat cut ends; the stroke overlaps itself at the crossing and fills by winding.
