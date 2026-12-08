@@ -231,3 +231,16 @@ they give way as the weight grows (0.88 of the stem at Light, 0.54 at Black, 0.7
 the vertex), because a Black M has no room and otherwise reads darker than the H. The three
 pockets of white are balanced and every crotch keeps a small open round. Curvature combs in
 the proof.
+
+## 8 December 2026 — S and the figures 3 4 5 6 7 8, drafted in the approved s/3 manner
+
+`tools/figures.mjs`: one small style sheet for the figures (width 380, cap 715, two shared
+bowls: the upper one for the 3 and 8, the lower one for the 3, 5, 6 and 8; a swelling start
++0.16, a thinning tail −0.30, a neck pinch) and every figure as centreline strokes on true
+ellipse arcs and straight lines, with the family contrast (full stem upright, 0.72 lying down)
+and round ends. Strokes keep their overlaps (nonzero, as the engine's figures) and each is
+fitted to one set of points at both weights. Joins are designed: the 3's neck and the 5's stem
+on its bowl are two round ends meeting (a small round tongue), the 4 is one stroke turning
+tightly from the diagonal into the bar, the 6's hook shares the ring's left side so the two
+meet without a bump, the S's spine runs straight from one bowl's tangent into the other's.
+Stored as `S.draft1`, `three.draft1` … `eight.draft1`, archived until picked.
