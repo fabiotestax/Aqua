@@ -188,3 +188,17 @@ kit, never traced, each checked to interpolate, cleaned to a 2-unit grid:
 They live in `aqua/drafts.js`, merged into the built-in variations (`draft: true`, private use
 U+EA00 on). A draft is archived until picked in In text, and stays out of the font build until
 then. To undo: delete `aqua/drafts.js`.
+
+## 8 December 2026 — Aqua as a system: first generation
+
+To judge a parts-based direction before building it into the Studio, `tools/system.mjs` holds
+one style sheet (lines, widths, the 0.72 horizontals, the 0.34 cut, corner sizes, the bowl and
+counter shapes, the arch, the dot) measured from the approved letters, nine parts (stem with
+its ends, bowl, arch, cup, tail, dot, diagonal, bar, and the c's ring for the e) and one join
+rule (round parts unite plainly, so a foot beside a bowl leaves the family's small valley;
+diagonals and bars melt with the 0.22 s fillet). Twenty-one letters come out of it
+(o n h m u b d p q l i j y x v w z k e, a double g from parts and a g as the q with the y's
+tail), each with one point structure at every weight. Measured fact used throughout: a
+letter's silhouette does not move with the weight; the ink grows inward from its outside edge.
+Proofs only; nothing in the engine draws from it yet. The engine change: a water shape may be
+`hard` (united by plain min, no fillet).

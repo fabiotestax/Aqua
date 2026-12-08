@@ -2995,7 +2995,7 @@ function waterBodies(m, s, opts = {}) {
   }
   // shapes drawn with the Pen, Rectangle and Ellipse tools: filled bodies whose edge moves out
   // by half the change of stem (grow 1), the way a stroke's edges do, so they gain weight too
-  for (const sh of m.shapes || []) { const b = shapeBody(sh, s); if (b) { b.z = sh.z || 0; bodies.push(b); } }
+  for (const sh of m.shapes || []) { const b = shapeBody(sh, s); if (b) { b.z = sh.z || 0; if (sh.hard) b.hard = true; bodies.push(b); } }
   // A drop that ends a stem (cap 'top' or 'bottom', set when it snaps onto a stem's end) replaces
   // the letter's own end there: the letter is trimmed at the drop's centre across the drop's width,
   // so the circle finishes the stem instead of sitting on the old cut. A stem-wide drop gives a
