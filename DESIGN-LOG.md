@@ -254,3 +254,13 @@ with ends on 0.30 of it, stems a full stem with the capitals' corners, junctions
 8's waist stepping in with two equal rounds as the B's does. Each figure is one polygon outline
 with a true round at every vertex, plus its counters: no union, the same points at every
 weight (12–36). The 9 is the 6 turned. They replace the stroke drafts as `<name>.draft1`.
+
+## 8 December 2026 — the constructed figures, with the water in them (draft 2)
+
+`FLUID=1 node tools/figures2.mjs`: the same construction as draft 1 with a fluid style sheet.
+Every round is larger (joins 0.75 s, feet 0.45 s, tops 0.40 s, bar ends a full half-round,
+counters at 0.48 of their width) and soft: its reach is 40% longer and its handles drawn out, so
+the curvature eases in and out (close to G2) instead of jumping where a straight meets a round.
+Openings end square to the wall and round right through (a drop's end) instead of on the 0.34
+cut; the 6/9's opening sits lower so its round end clears the counter. Waists step in by 46
+units. Same points at every weight. Stored as `<name>.draft2` beside draft 1.
