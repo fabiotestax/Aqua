@@ -34,10 +34,10 @@ function poly(V, r) {
     const d1 = nrm([b[0] - a[0], b[1] - a[1]]), d2 = nrm([c[0] - b[0], c[1] - b[1]]);
     const l1 = Math.hypot(b[0] - a[0], b[1] - a[1]), l2 = Math.hypot(c[0] - b[0], c[1] - b[1]);
     const dot = -(d1[0] * d2[0] + d1[1] * d2[1]), ang = Math.acos(Math.max(-1, Math.min(1, dot)));
-    let ri = Array.isArray(r) ? r[i] : r, sf = ST.soft;
-    if (Array.isArray(ri)) { sf = ri[1]; ri = ri[0]; }
+    let ri = Array.isArray(r) ? r[i] : r, sf = ST.soft, cap = 0.48;
+    if (Array.isArray(ri)) { sf = ri[1]; cap = ri[2] || 0.48; ri = ri[0]; }   // [radius, softness, how much of a side it may take]
     const k = 1 + sf, tn = Math.tan(ang / 2);
-    ri = Math.max(0.6, Math.min(ri, 0.48 * l1 * tn / k, 0.48 * l2 * tn / k));
+    ri = Math.max(0.6, Math.min(ri, cap * l1 * tn / k, cap * l2 * tn / k));
     const L = ri / tn * k, h = (4 / 3) * Math.tan((Math.PI - ang) / 4) * ri * (1 + 1.6 * sf);
     const A = [b[0] - d1[0] * L, b[1] - d1[1] * L], B = [b[0] + d2[0] * L, b[1] + d2[1] * L];
     P.push({ A, B, h1: [A[0] + d1[0] * h, A[1] + d1[1] * h], h2: [B[0] - d2[0] * h, B[1] - d2[1] * h] });
@@ -86,18 +86,18 @@ const G = {
   // corner anywhere on that side), the diagonal lands on the base with a liquid fillet, the bowl
   // opens at the upper left with a round end. Inside, the counter's lower right turns into the
   // diagonal's upper edge on the same long curve, so the stroke keeps its width through the turn.
-  '2': s => { const r = R(s), t = th(s), { W, top, ov, SL } = F, y1 = top + ov, tb = 1.04 * t;
-    const yP = 0.50 * top;                                       // where the right wall turns into the diagonal
-    const ro = outR(W, (y1 - yP) * 1.6), yTo = y1 - 0.40 * (y1 - yP), yTi = yTo - SL * s;
+  '2': (s, o = {}) => { const r = R(s), t = th(s), { W, top, ov, SL } = F, y1 = top + ov, tb = 1.04 * t;
+    const yP = (o.turn || 0.50) * top;                                       // where the right wall turns into the diagonal
+    const ro = o.round ? W / 2 : outR(W, (y1 - yP) * 1.6), yTo = y1 - (o.open || 0.40) * (y1 - yP), yTi = o.angled ? yTo + o.angled * s : yTo - SL * s;   // angled: the opening cut rises toward the inside, facing down and out
     const xF = 0;                                                // the diagonal's inner edge lands on the base's left end, so the corner is clean
     const dl = nrm([xF - (W - s), tb - yP]);                     // the diagonal, falling to the left
     const w = 0.98 * s;                                           // its width, across horizontally
     const L0 = [W - s, yP], Lb = isect(L0, dl, [0, tb], [1, 0]);
     const R0 = isect([L0[0] + w, L0[1]], dl, [W, 0], [0, 1]), Rb = isect([L0[0] + w, L0[1]], dl, [0, tb], [1, 0]);
-    const ci = inR(W - 2 * s, y1 - t - yP);
+    const ci = o.round ? (W - 2 * s) / 2 : inR(W - 2 * s, y1 - t - yP);
     const sweep = [W * 0.9, 0.55], land = [W * 0.6, 0.6];        // the long soft turns
     return poly([[0, 0], [W, 0], [W, tb], Rb, R0, [W, y1], [0, y1], [0, yTo], [s, yTi], [s, y1 - t], [W - s, y1 - t], L0, Lb],
-                [r.bar, r.bar, r.bar, land, sweep, ro, ro, r.term, r.term, ci, ci, sweep, [0.35 * s, 0.2]]); },
+                [r.bar, r.bar, r.bar, land, sweep, o.round ? [ro, 0] : ro, o.round ? [ro, 0, 0.9] : ro, r.term, r.term, o.round ? [ci, 0, 0.9] : ci, o.round ? [ci, 0] : ci, sweep, [0.35 * s, 0.2]]); },
 
   // 3: the 8's right side (two bowls, the upper narrower, meeting at a waist that pinches in
   // and out again) with the left opened twice: round-ended openings above and below, and the
@@ -161,10 +161,15 @@ const G = {
                  [0, yLo], [0, y0], [W, y0], [W, yM + t / 2], [s, yM + t / 2], [s, y1 - t], [W - s, y1 - t], [W - s, yUo - SL * s]],
                 [r.term, ru, ru, rs, ciL, ciL, ciL, r.term, r.term, rl, rl, rs, ciU, ciU, ciU, r.term]); },
 };
+// 2, second option: the top a true half round (outside and counter), shorter, turning into the
+// diagonal right under it; the opening lower on the left, at the bowl's middle
+G['2b'] = s => G['2'](s, { turn: 0.56, round: true, open: 0.72 });
+// third option: the same round top, the opening a little lower and cut on a gentle slant
+G['2c'] = s => G['2'](s, { turn: 0.52, round: true, open: 0.80, angled: 0.40 });
 // 9: the 6 turned half round
 G['9'] = s => K.flipPath(G['6'](s), F.W, F.top);
 
-const want = process.argv[2] ? [...process.argv[2]] : Object.keys(G);
+const want = process.argv[2] ? process.argv[2].split(',') : Object.keys(G);
 const out = {};
 for (const ch of want) {
   const black = K.windNonzero(G[ch](106)), light = K.windNonzero(G[ch](53));

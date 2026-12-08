@@ -280,3 +280,10 @@ The 2 is one sweep now: the bowl's right wall rolls into the diagonal on a long 
 keeps its width through the turn, the diagonal lands on the left end of the base (a clean
 corner, no bevel) with a liquid fillet on its right, and the base is a touch heavier (1.04 of a
 horizontal) to carry it. Both drafts.
+
+## 8 December 2026 — two more 2s (Fabio: the base works, the top is weird)
+
+The first 2's top was a tall box with a vertical stub on the left. `two.draft3`: the top is a
+true round hook, outside and counter (the rounds may now take up to 0.9 of a side, so they can
+be whole), ending in a round end just below it. `two.draft4`: the same hook ending lower, its
+end cut on a gentle slant. Same sweep and base as before.
