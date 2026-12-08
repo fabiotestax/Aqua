@@ -240,8 +240,14 @@ multi-select, marquee, pan, add / remove point, measure, cheat sheet, one-weight
 variations, save/open, autosave, import, forget, spacing, the built font, the digits, the
 Health counts and categories, the new-letter dialog, drops letters, the tracer, the skeleton
 library, liquid joins, simplify, Aqua's construction through the dialog and the Health
-room, the polish, copy/paste in both editors, the blob tool — 90 checks) and must stay
-green.
+room, the polish, copy/paste in both editors, the blob tool, and the phone layout — 99
+checks) and must stay green.
+
+**On a phone** (below 820px, the `@media` block at the end of `studio.css`) the Studio is one
+column that scrolls: the top bar wraps and the rooms become a strip you swipe (the open room
+is kept in view), the canvas comes first at 58% of the screen, then the letters, the
+inspector and the weights. The keyboard hint and the three small previews are hidden there.
+Editing uses pointer events, so a finger drags points like a mouse.
 
 ### One thing that will look strange
 

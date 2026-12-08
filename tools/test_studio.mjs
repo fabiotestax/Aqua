@@ -181,6 +181,8 @@ await p.click('a[data-drop="zz"]'); await p.waitForTimeout(150);
 ok(await p.evaluate(() => window.AquaEngine.kernOf('zz') === 0), 'pair removed again');
 await p.goto('http://localhost:8000/studio/?room=Test&theme=light&stem=106&real=1', { waitUntil: 'networkidle' }); await p.waitForFunction(() => window.studioReady === true);
 await p.waitForFunction(() => document.querySelector('.realfont'), null, { timeout: 5000 });
+// give the font its moment to load before asking (the check raced the download and failed now and then)
+await p.evaluate(() => document.fonts.load('40px AquaVF')).catch(() => {});
 ok(await p.evaluate(() => document.fonts.check("40px AquaVF")), 'the built font loads in the Test room');
 await p.screenshot({ path: 'studio/shots/test-realfont-light.png' });
 await p.evaluate(() => { window.AquaDoc.clearAll(); localStorage.clear(); });
@@ -322,6 +324,16 @@ await p.locator('#nl-ch').fill('X'); await p.locator('#nl-name').fill('wave2'); 
 await p.keyboard.press('Control+v'); await p.waitForTimeout(150);
 ok(await p.evaluate(() => window.AquaDoc.newGlyphs().wave2.strokes.length === 2), 'strokes copy and paste between drops letters');
 await p.evaluate(() => { window.AquaDoc.clearAll(); localStorage.clear(); });
+// ── on a phone: every room fits the width and the page scrolls ──
+{ const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); const m = await ctx.newPage();
+  m.on('pageerror', e => errors.push(e.message));
+  for (const r of ['Glyphs', 'Weights', 'Spacing', 'Test', 'Import', 'Export', 'Guide', 'Health']) {
+    await m.goto(`http://localhost:8000/studio/?room=${r}&theme=light`, { waitUntil: 'networkidle' }); await m.waitForFunction(() => window.studioReady === true);
+    ok(await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `on a phone, ${r} fits the width`); }
+  await m.goto('http://localhost:8000/studio/?room=Glyphs&theme=light', { waitUntil: 'networkidle' }); await m.waitForFunction(() => window.studioReady === true);
+  await m.mouse.wheel(0, 800); await m.waitForTimeout(200);
+  ok(await m.evaluate(() => scrollY > 0), 'on a phone, the Glyphs room scrolls down to the letters and the inspector');
+  await m.evaluate(() => localStorage.clear()); await ctx.close(); }
 console.log(`console errors: ${errors.length}`); errors.forEach(e => console.log('  ' + e));
 await b.close();
 process.exit(errors.length ? 1 : 0);
