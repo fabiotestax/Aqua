@@ -157,10 +157,13 @@ def union(subs):
 def structure(subs):
     return [len(s_) for s_ in subs]
 
-def draw(glyph, subs, overlapping=False):
+def draw(glyph, subs, overlapping=False, as_drawn=False):
     pen = glyph.getPen()
-    # overlapping strokes: every contour is an outer one (counter-clockwise in the UFO)
-    subs = [s_ if area(flatten(s_)) > 0 else reverse(s_) for s_ in subs] if overlapping else oriented(subs)
+    # overlapping strokes: every contour is an outer one (counter-clockwise in the UFO);
+    # a glyph the engine marks as drawn-in-its-direction (the December 2026 reshape) keeps
+    # each contour's direction, so a counter inside overlapping strokes stays a counter
+    if as_drawn: pass
+    else: subs = [s_ if area(flatten(s_)) > 0 else reverse(s_) for s_ in subs] if overlapping else oriented(subs)
     for sub in subs:
         pen.moveTo(sub[0][1])
         for s in sub[1:]:
@@ -208,11 +211,18 @@ for s in stems:
     pen.moveTo((100, 50)); pen.lineTo((100, 650)); pen.lineTo((400, 650)); pen.lineTo((400, 50)); pen.closePath()
     for name, gd in src["glyphs"].items():
         mm = gd["masters"][str(s)]
-        g = f.newGlyph(name); g.width = round(mm["adv"]); g.unicodes = [gd["unicode"]]
-        draw(g, prepared[name][s], True) if name in prepared else draw(g, parse(mm["d"]))
+        g = f.newGlyph(name); g.width = round(mm["adv"]); g.unicodes = [gd["unicode"]] if gd["unicode"] is not None else []
+        draw(g, prepared[name][s], True, gd.get("asDrawn", False)) if name in prepared else draw(g, parse(mm["d"]))
     for pair, v in src["kern"][str(s)].items():
         a, b = pair.split(","); f.kerning[(a, b)] = v
     f.lib["public.glyphOrder"] = [".notdef"] + order
+    # the two s take turns: an s becomes s.alt when a plain s stands one, two or three
+    # lowercase letters before it (the engine's alternateS runs the same rules)
+    if "s.alt" in src["glyphs"] and "s" in src["glyphs"]:
+        lc = [n for n, gd in src["glyphs"].items() if len(gd["ch"]) == 1 and "a" <= gd["ch"] <= "z" and gd["ch"] != "s"]
+        f.features.text = ("@LC = [" + " ".join(lc) + "];\n"
+            "lookup SALT { sub s by s.alt; } SALT;\n"
+            "feature calt {\n  sub s s' lookup SALT;\n  sub s @LC s' lookup SALT;\n  sub s @LC @LC s' lookup SALT;\n} calt;\n")
     path = BUILD / f"Aqua-{style}.ufo"
     if path.exists(): shutil.rmtree(path)
     f.save(path)

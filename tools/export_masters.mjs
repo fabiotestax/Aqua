@@ -37,16 +37,18 @@ for (const s of STEMS) {
     if (v) kern[s][`${prod(a)},${prod(b)}`] = v;
   }
 }
-for (const ch of E.allChars()) {
+const CHARS = E.allChars().concat(E.RESHAPE.s && !E.allChars().includes(E.S_ALT) ? [E.S_ALT] : []);
+for (const ch of CHARS) {
   const name = prod(ch);
-  glyphs[name] = { ch, unicode: UNI[ch] ?? ch.codePointAt(0), kind: E.kindOf(ch), fill: E.fillRule(ch), masters: {} };
+  // s.alt has no character of its own: it is reached only through the calt feature
+  glyphs[name] = { ch, unicode: ch === E.S_ALT ? null : (UNI[ch] ?? ch.codePointAt(0)), kind: E.kindOf(ch), fill: E.fillRule(ch), asDrawn: E.WIND_AS_DRAWN.has(ch), masters: {} };
   for (const s of STEMS) {
     const g = E.glyph(ch, s);
     glyphs[name].masters[s] = { d: E.translatePath(g.d, g.lsb - g.minX, 0), adv: Math.round(g.adv * 10) / 10 };
   }
 }
 const health = {};
-for (const ch of E.allChars()) { const r = H.assess(ch, hand); health[prod(ch)] = { score: r.score, colour: r.colour, compatible: r.compatible, flags: r.flags.map(f => f.text) }; }
+for (const ch of CHARS) { const r = H.assess(ch, hand); health[prod(ch)] = { score: r.score, colour: r.colour, compatible: r.compatible, flags: r.flags.map(f => f.text) }; }
 let commit = 'unknown'; try { commit = execSync('git rev-parse --short HEAD').toString().trim(); } catch {}
 const data = {
   family: 'Aqua', date: new Date().toISOString(), commit, edits: editsFile || null,
