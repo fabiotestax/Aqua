@@ -9,9 +9,11 @@ const E = require('../aqua/engine.js');
 const B = E.BUILTIN_GLYPHS;
 
 // the drafts standing in for their glyphs on this plate
-const PICKS = { e: 'e.draft3', k: 'k.draft3', S: 'S.draft3', M: 'M.draft1', B: 'B.draft2',
-  '2': 'two.draft3', '0': 'zero.draft2', '1': 'one.draft2', '3': 'three.draft2', '4': 'four.draft2', '5': 'five.draft2',
-  '6': 'six.draft2', '7': 'seven.draft2', '8': 'eight.draft2', '9': 'nine.draft2' };
+const PICKS = { e: 'e.draft3', k: 'k.draft3', M: 'M.draft1',
+  B: 'B.draft3', D: 'D.draft1', G: 'G.draft1', K: 'K.draft1', N: 'N.draft1', P: 'P.draft1', Q: 'Q.draft1', R: 'R.draft1',
+  V: 'V.draft1', W: 'W.draft1', Z: 'Z.draft1', S: 'S.draft4', '?': 'question.draft1', '&': 'ampersand.draft1', '£': 'sterling.draft1', '+': 'plus.draft1',
+  '2': 'two.draft3', '0': 'zero.draft2', '1': 'one.draft2', '3': 'three.draft2', '4': 'four.draft2', '5': 'five.draft3',
+  '6': 'six.draft3', '7': 'seven.draft2', '8': 'eight.draft2', '9': 'nine.draft2' };
 const sub = str => [...str].map(c => PICKS[c] && B[PICKS[c]] ? B[PICKS[c]].ch : c).join('');
 
 const ROWS = [
@@ -26,7 +28,7 @@ const WEIGHTS = [[53, 'Light'], [78, 'Regular'], [106, 'Black']];
 const sc = 0.062, lineH = 1000 * sc, left = 190, W = 2500;
 let svg = '', y = 70;
 svg += `<text x="40" y="44" font-family="Helvetica" font-size="26" font-weight="bold" fill="#111">Aqua · every glyph so far</text>`;
-svg += `<text x="420" y="44" font-family="Helvetica" font-size="15" fill="#888">8 December 2026 · drafts in place: ${Object.keys(PICKS).join(' ')}</text>`;
+svg += `<text x="420" y="44" font-family="Helvetica" font-size="15" fill="#888">8 December 2026 · new drafts in place: ${Object.keys(PICKS).join(' ').replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`;
 for (const [s, name] of WEIGHTS) {
   y += 40;
   svg += `<text x="40" y="${y}" font-family="Helvetica" font-size="20" font-weight="bold" fill="#111">${name}</text><line x1="40" y1="${y + 10}" x2="${W - 40}" y2="${y + 10}" stroke="#ddd"/>`;

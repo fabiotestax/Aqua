@@ -301,3 +301,16 @@ and bottom at the o's width, a flat bar at 0.54 of the x-height, the eye round o
 the bar on small soft rounds, the lower stroke rolling round the bottom and ending in a round
 end just past the curve. The round beside the opening and the eye's top rounds may take more of
 their sides (0.55–0.9), so the curves are whole and the terminal joins without a notch.
+
+## 8 December 2026 — B D G K N P Q R V W Z ? & £ + S 5 6 redrawn
+
+`tools/caps.mjs` with the shared fluid kit `tools/fluid.mjs` (the soft-round polygon of the
+figures): capital stems 1.20 s, walls 1.10 s, horizontals 0.74 s × contrast; bowls with whole
+rounds on the open side and small rounds at the stem; openings ending round; diagonals lighter
+than stems (the N's 0.86 → 0.70 of a stem from Light to Black); crotches open; joins soft;
+B with the 8's pinched waist; G as the hook family's C with an inward bar; Q the O with a
+crossing tail; R's leg rising from the bowl's underside; ? the 2's hook into a short stem and a
+round dot; & a loop, a cup swinging to a round arm, and a crossing leg (strokes keep their own
+directions, so overlaps are ink); £ a hook running down to a base with a bar; + two round-ended
+bars with soft inside corners; S with whole rounds at the spine as well (S.draft4); 5 and 6 in
+the hook language (draft3). `tools/plate.mjs` picks them up.
