@@ -62,6 +62,14 @@ const R = s => ({
 // a bowl's outside round and a counter's round, from their boxes
 const outR = (w, h) => Math.min(0.5 * w, 0.46 * h);
 const inR = (w, h) => Math.min(ST.counter * w, 0.46 * h);
+// the waist of the 3 and the 8, on the right side: the lower bowl's wall bends in to a pinch at
+// the middle and out again to the upper bowl's wall; three vertices, each with a large round
+const WAIST = { d: 22 };
+function waist(s, W, d, yM, y0, y1) {
+  const pd = 0.20 * s + 16;                       // how far the pinch goes in from the upper wall
+  return { lo: [W, yM - 0.30 * (yM - y0)], pinch: [W - d - pd, yM], up: [W - d, yM + 0.30 * (y1 - yM)],
+           r: 260, rp: 420 };   // obtuse turns need big rounds to spread: these are capped by the sides   // rounds set mostly in units, so the waist flows at Light too
+}
 const box = (x0, y0, x1, y1, r) => poly([[x0, y1], [x1, y1], [x1, y0], [x0, y0]], [r, r, r, r]);   // a counter (runs the other way)
 
 const G = {
@@ -85,15 +93,17 @@ const G = {
     return poly([[0, 0], [W, 0], [W, t], Rb, R0, [W, y1], [0, y1], [0, yTo], [s, yTi], [s, y1 - t], [W - s, y1 - t], L0, [Math.max(Lb[0], 0.5), t + 0.5]],
                 [r.bar, r.bar, r.bar, r.join, r.join * 2.2, ro, ro, r.term, r.term, ci, ci, r.join, r.join]); },
 
-  // 3: two bowls opened on the left, the lower one wider, sharing a middle bar that ends in a
-  // short tongue; both openings cut like the c
-  '3': s => { const r = R(s), t = th(s), { W, top, ov, SL } = F, y0 = -ov, y1 = top + ov, yM = 0.53 * top, d = ST.waist, xN = 0.34 * W;
+  // 3: the 8's right side (two bowls, the upper narrower, meeting at a waist that pinches in
+  // and out again) with the left opened twice: round-ended openings above and below, and the
+  // middle bar running left into a short tongue
+  '3': s => { const r = R(s), t = th(s), { W, top, ov, SL } = F, y0 = -ov, y1 = top + ov, yM = 0.53 * top, d = WAIST.d, xN = 0.30 * W;
     const ru = outR(W - d, y1 - yM), rl = outR(W, yM - y0), yUo = yM + 0.40 * (y1 - yM), yLo = y0 + 0.42 * (yM - y0);
     const ciU = inR(W - d - 2 * s, y1 - t - yM - t / 2), ciL = inR(W - 2 * s, yM - t / 2 - y0 - t);
-    return poly([[0, yLo], [0, y0], [W, y0], [W, yM], [W - d, yM], [W - d, y1], [0, y1], [0, yUo],
+    const w = waist(s, W, d, yM, y0, y1);
+    return poly([[0, yLo], [0, y0], [W, y0], w.lo, w.pinch, w.up, [W - d, y1], [0, y1], [0, yUo],
                  [s, yUo - SL * s], [s, y1 - t], [W - d - s, y1 - t], [W - d - s, yM + t / 2], [xN, yM + t / 2], [xN, yM - t / 2],
                  [W - s, yM - t / 2], [W - s, y0 + t], [s, y0 + t], [s, yLo - SL * s]],
-                [r.term, rl, rl, rl * 0.5, rl * 0.5, ru, ru, r.term, r.term, ciU, ciU, ciU, r.bar, r.bar, ciL, ciL, ciL, r.term]); },
+                [r.term, rl, rl, w.r, w.rp, w.r, ru, ru, r.term, r.term, ciU, ciU, ciU, r.bar, r.bar, ciL, ciL, ciL, r.term]); },
 
   // 4: an upright stem, a flat bar through it, and a diagonal from the stem's top down to the
   // bar's left end: one outline with a triangular counter
@@ -126,12 +136,14 @@ const G = {
     return poly([[0, F.top], [W, F.top], [xb + wd, 0], [xb, 0], lTop, [0, F.top - t]],
                 [r.bar, r.cap, r.foot, r.foot, r.join, r.bar]); },
 
-  // 8: two rounded-box bowls, the upper one narrower, stepping in at the waist with two equal
-  // rounds on both sides (the B's waist, on both sides)
-  '8': s => { const t = th(s), { W, top, ov } = F, y0 = -ov, y1 = top + ov, yM = 0.53 * top, d = ST.waist;
-    const rl = outR(W, yM - y0), ru = outR(W - 2 * d, y1 - yM), rw = 0.49 * d;
+  // 8: two rounded-box bowls, the upper one narrower; on each side the outline runs up the
+  // lower bowl, pinches in at the waist and swells out into the upper bowl, one continuous curve
+  '8': s => { const t = th(s), { W, top, ov } = F, y0 = -ov, y1 = top + ov, yM = 0.53 * top, d = WAIST.d;
+    const rl = outR(W, yM - y0), ru = outR(W - 2 * d, y1 - yM);
     const ciU = inR(W - 2 * d - 2 * s, y1 - t - yM - t / 2), ciL = inR(W - 2 * s, yM - t / 2 - y0 - t);
-    return poly([[0, y0], [W, y0], [W, yM], [W - d, yM], [W - d, y1], [d, y1], [d, yM], [0, yM]], [rl, rl, rw, rw, ru, ru, rw, rw])
+    const w = waist(s, W, d, yM, y0, y1), m = p => [W - p[0], p[1]];
+    return poly([[0, y0], [W, y0], w.lo, w.pinch, w.up, [W - d, y1], [d, y1], m(w.up), m(w.pinch), m(w.lo)],
+                [rl, rl, w.r, w.rp, w.r, ru, ru, w.r, w.rp, w.r])
          + box(d + s, yM + t / 2, W - d - s, y1 - t, ciU) + box(s, y0 + t, W - s, yM - t / 2, ciL); },
 
   // S: two rounded-box bowls in one stroke: the upper opened at the lower right, the lower at the

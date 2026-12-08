@@ -264,3 +264,11 @@ the curvature eases in and out (close to G2) instead of jumping where a straight
 Openings end square to the wall and round right through (a drop's end) instead of on the 0.34
 cut; the 6/9's opening sits lower so its round end clears the counter. Waists step in by 46
 units. Same points at every weight. Stored as `<name>.draft2` beside draft 1.
+
+## 8 December 2026 — the 3 and the 8 redrawn (Fabio: "off")
+
+The waist was a horizontal step with two small rounds: a ledge on each side, and the upper bowl
+read as a dome sitting on a box. Now each side of the 8 (and the right side of the 3) is one
+continuous curve: up the lower bowl's wall, in to a pinch at the middle, out into the upper
+bowl's wall, three vertices with large soft rounds (capped by their sides), so the waist flows
+at Light as at Black. The 3 shares the 8's right side exactly. Both drafts updated.
