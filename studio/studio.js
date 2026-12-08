@@ -140,6 +140,18 @@ function renderRoom() {
 // Create — pour a new glyph out of water (studio/create.js).
 function Create(root) { window.AquaCreate.room(root); }
 
+// one step of spacing by eye: d units (as seen at this weight) on the picked pair or letter side
+function nudgeSpacing(d, side) {
+  const sel = S.spSel; if (!sel) return;
+  const L = E.layout(S.spText || 'kiwi vexes lazy zebras', S.stem), base = c => E.baseOfForm(c) === E.S_ALT ? 's' : E.baseOfForm(c);
+  if (sel.type === 'gap') {
+    const pair = base(L.glyphs[sel.i - 1].key) + base(L.glyphs[sel.i].key), kS = 0.40 + 0.32 * S.stem / 106;
+    D.setKern(pair, d === 'reset' ? (E.KERN[pair] || 0) : E.kernOf(pair) + d / kS);
+  } else {
+    const c = base(L.glyphs[sel.i].key);
+    if (d === 'reset') { D.setSide(c, 0, 0, false); D.setSide(c, 1, 0); } else D.setSide(c, side, E.sideOf(c)[side] + d);
+  }
+}
 // Glyphs — the editor (studio/editor.js).
 function Glyphs(root) { if (S.newKey && D.newGlyphs()[S.newKey]) { window.AquaNew.open(S.newKey); window.AquaNew.room(root); } else { S.newKey = null; window.AquaEditor.room(root); } }
 
@@ -212,8 +224,12 @@ function Spacing(root) {
   }).join('');
   root.innerHTML = `<div class="main">
     <h1 class="title">Spacing</h1>
+    <div class="panel eye"><h6>Space by eye</h6>
+      <p class="small sub" style="margin:0 0 10px">Type any words. Click <b>between two letters</b> to pull just that pair closer or push it apart; click <b>a letter</b> to give it more or less room on either side, everywhere it appears. The arrow keys work too (Shift for 5). Every change is live in every room and saved like any other.</p>
+      <input class="search" id="sp-text" value="${esc(S.spText || 'kiwi vexes lazy zebras')}" style="margin-bottom:10px">
+      <div id="sp-eye"></div></div>
     <p class="lead">How much room each letter keeps on its left and right, and which pairs pull closer. Everything here is live to try and lands in every room; nothing is final until the reshape lands.</p>
-    <div class="banner warn"><span>⏸</span><span><b>On hold until the reshape lands.</b> The order is: reshape the letters → redraw B → bring the drawings back in → take each letter's room from its ink → then fix the pairs. You can try things here now; expect to redo the pairs after the reshape.</span></div>
+    <div class="banner info"><span>✓</span><span><b>Space by eye works now.</b> When letters are reshaped later, the pairs around them may need another look; the room you give a letter stays.</span></div>
     <div class="panel"><div class="row" style="margin:0 0 14px"><label>Thickness</label><input type="range" min="53" max="106" step="1" value="${s}" data-act="stem"><div class="v">${s}</div></div>
       <label class="check" style="margin:0 0 14px"><input type="checkbox" id="fromink" ${fromInk ? 'checked' : ''}> <b>Room from ink</b> &nbsp;<span class="sub">each letter's box comes from where its ink actually is, not from the old table (the j and k bugs go away; the g and B change width)</span></label>
       <h6>Rhythm</h6><p class="small sub" style="margin:0 0 10px">The gap between one letter's ink and the next should sit in the 70–85 band. Amber means it is out of band at this weight; pairs that pull closer on purpose show up here too.</p>
@@ -237,6 +253,43 @@ function Spacing(root) {
   root.querySelectorAll('[data-drop]').forEach(a => a.onclick = e => { e.preventDefault(); const k = a.dataset.drop; later(() => D.setKern(k, 0)); });
   $('#addpair').onclick = () => { const k = $('#np').value; if (k.length !== 2 || !E.allChars().includes(k[0]) || !E.allChars().includes(k[1])) { alert('Type two letters from the set, like "ra".'); return; } const v = +$('#nv').value; later(() => D.setKern(k, v)); };
   const rs = $('#resetsp'); if (rs) rs.onclick = e => { e.preventDefault(); if (confirm('Put the room, the edges and the pairs back to the tables?')) D.resetSpacing(); };
+  // ── space by eye ──
+  const eye = () => {
+    const txt = S.spText || 'kiwi vexes lazy zebras', L = E.layout(txt, s), sel = S.spSel;
+    const H = 1015, top = -771, kS2 = 0.40 + 0.32 * s / 106;
+    let parts = '';
+    L.glyphs.forEach((g, i) => {
+      const gg = E.glyph(g.key, s), b = E.bbox(gg.d), inkL = g.ox + b.xmin, inkR = g.ox + b.xmax;
+      g.inkL = inkL; g.inkR = inkR;
+      const onL = sel && sel.type === 'letter' && sel.i === i;
+      if (onL) parts += `<rect class="room" x="${r1(g.x)}" y="-240" width="${r1(g.lsb)}" height="1000"/><rect class="room" x="${r1(g.x + g.adv - g.rsb)}" y="-240" width="${r1(g.rsb)}" height="1000"/><rect class="lbox" x="${r1(g.x)}" y="-240" width="${r1(g.adv)}" height="1000"/>`;
+      parts += `<g class="lt ${onL ? 'on' : ''}" data-li="${i}"><rect class="hit" x="${r1(g.x)}" y="-240" width="${r1(g.adv)}" height="1000"/><g transform="${g.tf}"><path d="${g.d}" fill-rule="${E.fillRule(g.key)}"/></g></g>`;
+    });
+    L.glyphs.forEach((g, i) => {
+      if (!i || g.after == null) return;
+      const p = L.glyphs[i - 1], x0 = Math.min(p.inkR, g.inkL), x1 = Math.max(p.inkR, g.inkL), on = sel && sel.type === 'gap' && sel.i === i;
+      parts += `<g class="gp ${on ? 'on' : ''}" data-gi="${i}"><rect class="hit" x="${r1(x0 - 14)}" y="-260" width="${r1(x1 - x0 + 28)}" height="1060"/>${on ? `<rect class="band" x="${r1(x0)}" y="-240" width="${r1(Math.max(2, x1 - x0))}" height="1000"/>` : ''}<text class="gn" x="${r1((x0 + x1) / 2)}" y="215" transform="scale(1,-1)">${Math.round(g.inkL - p.inkR)}</text></g>`;
+    });
+    let ctl = '<p class="small sub" style="margin:10px 0 0">Nothing picked. The small numbers under the line are the gaps between letters, in font units.</p>';
+    const base = c => E.baseOfForm(c) === E.S_ALT ? 's' : E.baseOfForm(c);
+    if (sel && sel.type === 'gap' && L.glyphs[sel.i]) {
+      const a = base(L.glyphs[sel.i - 1].key), c = base(L.glyphs[sel.i].key), pair = a + c, v = E.kernOf(pair);
+      ctl = `<div class="eyectl"><b class="big">${esc(shown(a))} · ${esc(shown(c))}</b><span class="sub">this pair, wherever it appears</span>
+        <span class="btn inline" data-k="-5">−5</span><span class="btn inline" data-k="-1">−1 closer</span><span class="val">${v ? (v > 0 ? '+' : '') + Math.round(v * kS2) : '0'}</span><span class="btn inline" data-k="1">apart +1</span><span class="btn inline" data-k="5">+5</span>${v ? '<a href="#" data-k="reset">reset</a>' : ''}</div>`;
+    } else if (sel && sel.type === 'letter' && L.glyphs[sel.i]) {
+      const c = base(L.glyphs[sel.i].key), sd = E.sideOf(c);
+      const step = side => `<span class="btn inline" data-side="${side}" data-d="-1">−</span><span class="val">${sd[side] > 0 ? '+' : ''}${sd[side]}</span><span class="btn inline" data-side="${side}" data-d="1">+</span>`;
+      ctl = `<div class="eyectl"><b class="big">${esc(shown(c))}</b><span class="sub">its own room, everywhere</span><span class="lab">Left</span>${step(0)}<span class="lab">Right</span>${step(1)}${sd[0] || sd[1] ? '<a href="#" data-side="reset">reset</a>' : ''}</div>`;
+    }
+    $('#sp-eye').innerHTML = `<div class="eyeline"><svg viewBox="${r1(-20)} ${top} ${Math.max(L.w + 40, 400)} ${H}" preserveAspectRatio="xMinYMid meet"><g transform="scale(1,-1)">${parts}</g></svg></div>${ctl}`;
+    $('#sp-eye').querySelectorAll('[data-li]').forEach(n => n.onclick = () => { S.spSel = { type: 'letter', i: +n.dataset.li }; eye(); });
+    $('#sp-eye').querySelectorAll('[data-gi]').forEach(n => n.onclick = e => { e.stopPropagation(); S.spSel = { type: 'gap', i: +n.dataset.gi }; eye(); });
+    $('#sp-eye').querySelectorAll('[data-k]').forEach(n => n.onclick = e => { e.preventDefault(); nudgeSpacing(n.dataset.k === 'reset' ? 'reset' : +n.dataset.k); });
+    $('#sp-eye').querySelectorAll('[data-side]').forEach(n => n.onclick = e => { e.preventDefault(); nudgeSpacing(n.dataset.side === 'reset' ? 'reset' : +n.dataset.d, +n.dataset.side); });
+  };
+  S.spEye = eye;
+  eye();
+  const st = $('#sp-text'); st.oninput = () => { S.spText = st.value; S.spSel = null; eye(); }; st.onkeydown = e => e.stopPropagation();
 }
 
 // Test — type anything, at any size, in every way of looking at it.
@@ -543,6 +596,7 @@ addEventListener('keydown', e => {
   if (mod && e.key.toLowerCase() === 'n') { e.preventDefault(); if (window.AquaNew) window.AquaNew.startNew(); return; }
   if (!typing && !mod && ['1', '2', '3'].includes(e.key) && S.room !== 'Test') { setStem([53, 78, 106][+e.key - 1]); return; }
   if (!typing && !mod && (e.key === '[' || e.key === ']') && S.room === 'Glyphs' && !S.newKey) { const all = E.allChars(), i = all.indexOf(S.glyph); setGlyph(all[(i + (e.key === ']' ? 1 : all.length - 1)) % all.length]); return; }
+  if (S.room === 'Spacing' && S.spSel && !typing && !mod && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); const st = (e.shiftKey ? 5 : 1) * (e.key === 'ArrowLeft' ? -1 : 1); nudgeSpacing(st, S.spSel.type === 'letter' ? (e.altKey ? 0 : 1) : undefined); return; }
   if (window.AquaCreate && window.AquaCreate.keydown(e)) { e.preventDefault(); return; }
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) D.redo(); else D.undo(); return; }
   if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); D.download(); return; }

@@ -154,6 +154,14 @@ own drawing of it.
 **Weights** scrubs the whole alphabet from Light to Black and shows whether every letter
 blends cleanly between the two drawn weights.
 
+**Spacing by eye** is the quickest way to space: at the top of the Spacing room, type any
+words and they are set large. Click **between two letters** and pull just that pair closer or
+push it apart (−5, −1, +1, +5, or the arrow keys, Shift for 5); the change applies wherever
+that pair appears. Click **a letter** and give it more or less room on its left or right,
+everywhere it appears (the arrows change the right side, Alt + arrows the left). The small
+numbers under the line are the gaps between the letters, in font units. Every step is saved
+and can be undone.
+
 **Spacing** is the room each letter keeps on its left and right and the pairs that pull
 closer. It is on hold until the letters are reshaped, but it is live to try: "Room from ink"
 takes each letter's box from where its ink actually is; the edges and the pairs can be

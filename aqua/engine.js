@@ -2026,7 +2026,7 @@ function layout(str, s, noKern) {
     if (!g) continue;
     const kb = c => c === S_ALT ? 's' : baseOfForm(c), kv = prev && !noKern ? kernOf(kb(prev) + kb(ch)) * kS : 0;
     if (prev) { cur += kv; pairs.push({ p: prev + ch, k: Math.round(kv) }); }
-    glyphs.push({ key: ch, d: g.d, tf: `translate(${(cur + g.lsb - g.minX).toFixed(1)},0)` });
+    glyphs.push({ key: ch, d: g.d, tf: `translate(${(cur + g.lsb - g.minX).toFixed(1)},0)`, x: cur, ox: cur + g.lsb - g.minX, adv: g.lsb + g.w + g.rsb, lsb: g.lsb, rsb: g.rsb, after: prev, kern: Math.round(kv) });
     cur += g.lsb + g.w + g.rsb;
     prev = ch;
   }
@@ -2770,7 +2770,10 @@ function glyph(ch, s) {
     minX = ch === '!' ? 4 - 0.03 * s : 0;
     w = ch === '!' ? 1.06 * s : glyphWidth(ch, s);
   }
-  const sb = bearing(s), cl = ng ? (ng.shape || 'rr') : shapeOf(ch), lsb = sb * SBK[cl[0]], rsb = sb * SBK[cl[1]];
+  const sb = bearing(s), cl = ng ? (ng.shape || 'rr') : shapeOf(ch);
+  // a letter's own room, set by eye in the Spacing room: units added left and right (the same at every weight)
+  const sd = sideOf(ng && ng.alternateOf ? ch : ch);
+  const lsb = sb * SBK[cl[0]] + sd[0], rsb = sb * SBK[cl[1]] + sd[1];
   return { ch, name: ng ? (ng.name || ch) : (GNAME[ch] || ch), kind: kindOf(ch), d, minX, w, lsb, rsb, adv: lsb + w + rsb, stem: s, fill: ng || NONZERO.has(ch) ? 'nonzero' : 'evenodd' };
 }
 // ── Spacing, with the document's say ──────────────────────────────────────────
@@ -2778,6 +2781,7 @@ function glyph(ch, s) {
 // A kern override of 0 removes a pair; a pair not in the override table keeps KERN's value.
 function spacing() { return DOC.spacing || BAKED.spacing || {}; }
 function shapeOf(ch) { const sp = spacing(); return (sp.shape && sp.shape[ch]) || (BAKED.spacing && BAKED.spacing.shape && BAKED.spacing.shape[ch]) || SHAPE[ch] || EXT_SHAPE[ch] || (EXT_BASE[ch] ? shapeOf(EXT_BASE[ch]) : 'ff'); }
+function sideOf(ch) { const sp = spacing(), b = BAKED.spacing; return (sp.side && sp.side[ch]) || (b && b.side && b.side[ch]) || [0, 0]; }
 function kernOf(pair) {
   const sp = spacing();
   if (sp.kern && pair in sp.kern) return sp.kern[pair];
@@ -3340,7 +3344,7 @@ function nodes(d) {
 return {
   METRICS, WEIGHTS, weightName, bearing, kindOf, glyph, parsePath, bbox, nodes, spacing, shapeOf, kernOf, kernPairs,
   RESHAPE, WIND_AS_DRAWN, S_ALT, alternateS, strokeRound,
-  BUILTIN_GLYPHS, setLigatures, ligate, ligatureList, LIGA, tidyPair, tidyGlyph, inTextOf, chooseForms, isArchived, formOf, baseOfForm,
+  BUILTIN_GLYPHS, sideOf, setLigatures, ligate, ligatureList, LIGA, tidyPair, tidyGlyph, inTextOf, chooseForms, isArchived, formOf, baseOfForm,
   pourSpine, pairFit, loopArea, inPoly, WATER, waterK, waterBodies, waterLoops, waterPath, waterInterpret, waterSpine, waterOutline,
   TILE, strokeDrops, dropsOutline, spinePath, junctions, webs, simplifyPath, simplifyPair, polishPath, POLISH, NONZERO, EXT_DESC, describeGlyph, CAP, newGlyphs, newGlyphFor, allChars, fillRule, spareChars, extraChars,
   BAKED, setDoc, getDoc, serializePath, masterPair, basePath, applyEdits, applyOps, outline, nearestOnPath,

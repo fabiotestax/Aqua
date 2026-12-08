@@ -232,7 +232,12 @@ room offers the download. The gate: a red glyph stops the build; `--draft` build
 glyphs, the blend for drawn ones) and is what keeps the variable font faithful between the
 drawn weights.
 
-**Spacing.** Still on hold by decision, but the room is live to try: "Room from ink" (advance
+**Spacing by eye** (top of the Spacing room, `eye()` / `nudgeSpacing` in `studio.js`): a line
+set large from `layout` (which now records `x`, `ox`, `adv`, `lsb`, `rsb`, `after`, `kern` per
+glyph); a click between letters picks the pair and steps it in units seen at this weight
+(stored at Black, ÷ kS, to 0.1, `D.setKern`); a click on a letter steps its own room left or
+right (`doc.spacing.side[ch] = [l, r]`, `D.setSide`, the engine's `sideOf`, added to the
+bearings at every weight). Arrows step the pick. **Spacing.** Otherwise as before; the room is live to try: "Room from ink" (advance
 from the drawing's bounds instead of the hardcoded table), edge classes per letter, the kern
 pairs (edit, remove, add). All of it goes through `doc.spacing` and the engine's `spacing()`
 / `shapeOf()` / `kernOf()` / `kernPairs()`, so it lands in every room, the export sheet and
@@ -296,8 +301,8 @@ multi-select, marquee, pan, add / remove point, measure, cheat sheet, one-weight
 variations, save/open, autosave, import, forget, spacing, the built font, the digits, the
 Health counts and categories, the new-letter dialog, drops letters, the tracer, the skeleton
 library, liquid joins, simplify, Aqua's construction through the dialog and the Health
-room, the polish, copy/paste in both editors, the blob tool, the phone layout, handles and Preview, the Create room (variations, Tidy, ligatures, precise editing, the brush), History, In text —
-126 checks) and must stay green.
+room, the polish, copy/paste in both editors, the blob tool, the phone layout, handles and Preview, the Create room (variations, Tidy, ligatures, precise editing, the brush), History, In text, Spacing by eye —
+128 checks) and must stay green.
 
 **On a phone** (below 820px, the `@media` block at the end of `studio.css`) the Studio is one
 column that scrolls: the top bar wraps and the rooms become a strip you swipe (the open room

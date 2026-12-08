@@ -409,6 +409,17 @@ await p.evaluate(() => window.AquaDoc.setInText('k', { mode: 'turns', picks: ['b
 ok(await p.evaluate(() => { const E = window.AquaEngine, w = E.formOf('k', 'k.water'); return E.layout('kkk kak', 106).glyphs.map(g => g.key === w ? 1 : 0).join('') === '010001'; }), 'Take turns: k, water k, k, and a new word starts again (as the font does)');
 await p.evaluate(() => { window.AquaDoc.clearAll(); });
 
+// ── Spacing by eye ──
+await p.goto('http://localhost:8000/studio/?room=Spacing&theme=light&stem=106', { waitUntil: 'networkidle' }); await p.waitForFunction(() => window.studioReady === true);
+{ const gi = await p.evaluate(() => { const L = window.AquaEngine.layout('kiwi vexes lazy zebras', 106); for (let i = 1; i < L.glyphs.length; i++) if (L.glyphs[i - 1].key === 'r' && L.glyphs[i].key === 'a') return i; });
+  await p.click(`[data-gi="${gi}"] .hit`); await p.waitForTimeout(150); const k0 = await p.evaluate(() => window.AquaEngine.kernOf('ra'));
+  await p.click('[data-k="-5"]'); await p.waitForTimeout(150); await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(150);
+  ok(await p.evaluate(k0 => { const kS = 0.40 + 0.32; return Math.abs((window.AquaEngine.kernOf('ra') - k0) * kS + 6) < 0.6; }, k0), 'Space by eye: clicking between r and a and pressing −5 then ← pulls that pair 6 units closer');
+  const ri = await p.evaluate(() => window.AquaEngine.layout('kiwi vexes lazy zebras', 106).glyphs.findIndex(g => g.key === 'r'));
+  await p.click(`[data-li="${ri}"] .hit`); await p.waitForTimeout(150); await p.click('[data-side="1"][data-d="1"]'); await p.waitForTimeout(150);
+  ok(await p.evaluate(() => window.AquaEngine.sideOf('r')[1] === 1 && window.AquaEngine.glyph('r', 106).rsb > 0), 'clicking a letter gives it more room on the right, everywhere'); }
+await p.evaluate(() => { window.AquaDoc.clearAll(); });
+
 // ── on a phone: every room fits the width and the page scrolls ──
 { const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); const m = await ctx.newPage();
   m.on('pageerror', e => errors.push(e.message));

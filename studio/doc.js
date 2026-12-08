@@ -158,9 +158,11 @@ function hasMaster(ch) { return !!doc.masters[ch]; }
 function spacingDoc() { return doc.spacing || (doc.spacing = { fromInk: false, shape: {}, kern: {} }); }
 function setFromInk(on) { spacingDoc().fromInk = !!on; commit(on ? 'Room from ink: on' : 'Room from ink: off'); }
 function setShape(ch, cls) { const sp = spacingDoc(); if (cls === E.SHAPE[ch] || (!E.SHAPE[ch] && cls === 'ff')) delete sp.shape[ch]; else sp.shape[ch] = cls; commit(`Edges of ${ch}: ${cls}`); }
-function setKern(pair, v) { const sp = spacingDoc(); v = Math.round(v || 0); if (v === (E.KERN[pair] || 0)) delete sp.kern[pair]; else sp.kern[pair] = v; commit(v ? `Pair ${pair}: ${v}` : `Remove pair ${pair}`); }
+function setKern(pair, v) { const sp = spacingDoc(); v = Math.round((v || 0) * 10) / 10; if (v === (E.KERN[pair] || 0)) delete sp.kern[pair]; else sp.kern[pair] = v; commit(v ? `Pair ${pair}: ${v}` : `Remove pair ${pair}`); }
+// a letter's own room: units added to its left and right, kept apart from the edge classes
+function setSide(ch, side, v, settle = true) { const sp = spacingDoc(); if (!sp.side) sp.side = {}; const cur = sp.side[ch] || [0, 0]; cur[side] = Math.round(v); if (!cur[0] && !cur[1]) delete sp.side[ch]; else sp.side[ch] = cur; if (settle) commit(`${ch}: room on the ${side ? 'right' : 'left'} ${cur[side] > 0 ? '+' : ''}${cur[side]}`); else live(); }
 function resetSpacing() { delete doc.spacing; commit('Spacing back to the tables'); }
-function spacingChanges() { const sp = doc.spacing; if (!sp) return 0; return (sp.fromInk ? 1 : 0) + Object.keys(sp.shape || {}).length + Object.keys(sp.kern || {}).length; }
+function spacingChanges() { const sp = doc.spacing; if (!sp) return 0; return (sp.fromInk ? 1 : 0) + Object.keys(sp.shape || {}).length + Object.keys(sp.kern || {}).length + Object.keys(sp.side || {}).length; }
 
 // ── new letters from drops ──
 function newGlyphs() { return doc.newGlyphs || {}; }
@@ -224,7 +226,7 @@ return { init, get, commit, live, undo, redo, canUndo, canRedo, lastLabel, dirty
          variants, variant, used, hasEdits, nudge, setNode, resetNode, nodeState, applyToAll, weightsDiffer, resetGlyph,
          addVariant, useVariant, renameVariant, removeVariant,
          importMaster, forgetMaster, hasMaster, simplify, tidy, inText, setInText, changeCount, toJSON, download, openText, clearAll, onChange,
-         setFromInk, setShape, setKern, resetSpacing, spacingChanges, spacing: spacingDoc,
+         setFromInk, setShape, setKern, setSide, resetSpacing, spacingChanges, spacing: spacingDoc,
          newGlyphs, addNewGlyph, updateNewGlyph, setStrokes, removeNewGlyph,
          insertNode, deleteNodes, hasOps, nudgeMany, categories, setCategories, categoryOf, setCategory,
          extras, addExtra, addExtras, removeExtra, moveHandles, resetHandles, addContours, clip, DEFAULT_CATEGORIES };
