@@ -30,6 +30,17 @@ https://github.com/fabiotestax/Aqua/commits/claude/aqua-kit-setup-stage-1-26lpix
 
 ---
 
+## 8 December 2026, evening — the Create room
+
+A new room for pouring glyphs out of water, in place of the "Add drop" tool that never
+worked. Drops are round bodies, pours are flowing strokes; each is a distance field and they
+melt together with a smooth minimum (the method of Blinn's blobby objects and Wyvill's soft
+objects, with Quilez's polynomial smooth minimum), so two drops pull into one the way water
+does. Pours carry the family's contrast. Interpret finds the outline at Light and at Black,
+pairs the points round each outline so extremes meet extremes, and fits both to the same
+curves. Nothing in the existing glyphs changed. To undo: remove the Create entry from
+`ROOMS` in `studio/studio.js`; the engine's "Water" section is only used by poured glyphs.
+
 ## 8 December 2026, morning — the figures, and everything visible
 
 Fabio: "I think you haven't implemented the latest version nor the new glyphs." Right on both

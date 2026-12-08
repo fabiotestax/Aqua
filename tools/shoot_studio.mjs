@@ -4,7 +4,7 @@ import { chromium } from '/opt/node22/lib/node_modules/playwright/index.mjs';
 import fs from 'fs';
 const out = process.argv[2] || 'studio/shots';
 fs.mkdirSync(out, { recursive: true });
-const ROOMS = ['Glyphs', 'Weights', 'Spacing', 'Test', 'Import', 'Export', 'Guide', 'Health'];
+const ROOMS = ['Glyphs', 'Create', 'Weights', 'Spacing', 'Test', 'Import', 'Export', 'Guide', 'Health'];
 const b = await chromium.launch({ args: ['--no-sandbox'] });
 const p = await b.newPage({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 1 });
 const errors = [];

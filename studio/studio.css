@@ -314,6 +314,23 @@ kbd { font: 11px/1 -apple-system, Inter, Helvetica, sans-serif; background: var(
    become a strip you can swipe), the letter you edit comes first at a fixed height, then
    the letters, the inspector and the weights underneath. Nothing is hidden that you need;
    the keyboard hints and the three small previews step aside to leave the canvas free. */
+/* ── Create: pouring a glyph out of water ── */
+.create .canvas { background: var(--bg); cursor: crosshair; }
+.create .canvas .water { fill: var(--ink-fill); }
+.create .canvas .ref { fill: var(--sub); }
+.create .canvas .sp-line { fill: none; stroke: var(--blue); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
+.create .canvas .sp-line.thread { stroke-dasharray: 6 7; opacity: .7; }
+.create .canvas .sp-dot { fill: var(--blue); }
+.create .canvas .sp-pt { fill: var(--panel); stroke: var(--blue); stroke-width: 3; }
+.create .cr-empty { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); text-align: center; color: var(--sub); font-size: 14px; line-height: 1.6; pointer-events: none; }
+.create .cr-status { margin: 8px 0 12px; line-height: 1.45; }
+.create .cr-status.exists, .create .cr-status.editing { color: var(--blue); }
+.create .cr-res { margin: 12px 0 6px; }
+.banner.bad { background: var(--bad2); }
+.create .cr-tog { display: flex; gap: 8px; align-items: center; margin: 6px 0 2px; color: var(--ink); cursor: pointer; }
+.create .btnrow { display: flex; flex-wrap: wrap; }
+.create .bottom .wt svg path { fill: var(--ink-fill); }
+
 @media (max-width: 820px) {
   html, body { height: auto; min-height: 100%; overflow-x: hidden; overflow-y: auto; }
   .app { height: auto; min-height: 100dvh; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr); }

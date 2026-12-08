@@ -93,6 +93,33 @@ line or with another point's x or y, and a dashed ray with its angle when it sit
 its neighbours or to where the drag started; the point follows the angle. Hold Shift to move
 it freely.
 
+**Create** is an empty canvas for pouring a new glyph out of water. Type what you are making
+on the left (a character, or U+ and its code). If Aqua already has it, the canvas says so and
+asks whether this is **a variation** (kept beside the original, as at.alt1 for the @, and
+offered in the font as a stylistic alternate) or a **replacement**. Either way a dim copy of it
+sits behind as a guide to size; for a glyph Aqua does not have yet, the guide is the system's
+own drawing of it.
+
+- **Drop** (D): tap to let a drop fall. Drops that come close melt into one, like water. Drag
+  a drop to move it and watch it pull away or merge. Pick the size under Drop size, or press
+  [ and ]. Scroll over any drop or pour to grow or shrink it.
+- **Pour** (F): drag to pour a stream. Start it on a drop and the drop stretches out. A pour
+  is as wide as the drop it leaves and thins to a tail, and it follows the family's
+  contrast: full where it stands up, thinner where it lies down. End it back where it began
+  and it closes into a ring.
+- **Bend** (B): drag a pour to pull it softly, like a finger through a stream.
+- **Move** (V) carries a whole drop or pour. **Erase** (E) lifts one off.
+- **Surface tension** sets how far apart two drops can be and still pull into one.
+- Sizes follow the weight, so the canvas shows the water at whatever weight you pick. Two
+  drops that melt at Black stay tied by a thin neck at Light, so the glyph never falls apart.
+- **Interpret** (I) reads the water as a spine with flesh on it and draws it at Light and at
+  Black with the same points: on every outermost edge, at every corner, and wherever one
+  curve could not follow the water. If the water changes shape between the weights (a
+  counter that closes up at Black, say) it tells you what to move. Tick "Show the spine and
+  the points" to see the spine and the points it found.
+- **Add to Aqua** puts it in the set: every room, the Test room, the font build. Your
+  creations are listed on the left to open again. Cmd/Ctrl+Z undoes on this canvas.
+
 **Weights** scrubs the whole alphabet from Light to Black and shows whether every letter
 blends cleanly between the two drawn weights.
 

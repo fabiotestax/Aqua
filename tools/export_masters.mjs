@@ -24,7 +24,7 @@ const hand = fs.existsSync('tools/hand.json') ? JSON.parse(fs.readFileSync('tool
 const STEMS = E.WEIGHTS.map(w => w.stem);
 const UNI = { '!': 0x21, '.': 0x2e, ',': 0x2c, B: 0x42 };
 // production glyph names: the Studio's 'B.cap' is a font glyph called 'B'
-const prod = ch => { const n = E.GNAME[ch] || ch; return n === 'B.cap' ? 'B' : n; };
+const prod = ch => { const ng = E.newGlyphFor(ch); if (ng && ng.alternateOf) return ng.name; const n = E.GNAME[ch] || ch; return n === 'B.cap' ? 'B' : n; };
 const glyphs = {}, kern = {}, space = {};
 for (const s of STEMS) {
   const kS = 0.40 + 0.32 * s / 106;
@@ -41,7 +41,7 @@ const CHARS = E.allChars().concat(E.RESHAPE.s && !E.allChars().includes(E.S_ALT)
 for (const ch of CHARS) {
   const name = prod(ch);
   // s.alt has no character of its own: it is reached only through the calt feature
-  glyphs[name] = { ch, unicode: ch === E.S_ALT ? null : (UNI[ch] ?? ch.codePointAt(0)), kind: E.kindOf(ch), fill: E.fillRule(ch), asDrawn: E.WIND_AS_DRAWN.has(ch), masters: {} };
+  glyphs[name] = { ch, unicode: ch === E.S_ALT || (E.newGlyphFor(ch) && E.newGlyphFor(ch).alternateOf) ? null : (UNI[ch] ?? ch.codePointAt(0)), alternateOf: E.newGlyphFor(ch) && E.newGlyphFor(ch).alternateOf ? prod(E.newGlyphFor(ch).alternateOf) : null, kind: E.kindOf(ch), fill: E.fillRule(ch), asDrawn: E.WIND_AS_DRAWN.has(ch), masters: {} };
   for (const s of STEMS) {
     const g = E.glyph(ch, s);
     glyphs[name].masters[s] = { d: E.translatePath(g.d, g.lsb - g.minX, 0), adv: Math.round(g.adv * 10) / 10 };

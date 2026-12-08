@@ -2135,7 +2135,7 @@ function masterPair(ch) {
 }
 const masterFns = {};
 function basePath(ch, s) {
-  const ng = newGlyphFor(ch); if (ng) return dropsOutline(ng, s);
+  const ng = newGlyphFor(ch); if (ng) return ng.kind === 'water' ? waterOutline(ng, s) : dropsOutline(ng, s);
   const m = DOC.masters[ch] || BAKED.masters[ch];
   if (m) {
     const key = m.black + '\u0000' + m.regular;
@@ -2677,7 +2677,7 @@ function weightName(s) {
 }
 function bearing(s) { const d = Math.max(0, (107.4 - s) / 2.09); return 47 + 0.28 * d; }
 function kindOf(ch) {
-  if (newGlyphFor(ch)) return 'drops';
+  { const ng = newGlyphFor(ch); if (ng) return ng.kind === 'water' ? 'water' : 'drops'; }
   if (DOC.masters[ch]) return 'drawn';
   if (ch === 'g') return 'offset';
   for (const n in MASTERS) if (MASTERS[n].ch === ch) return 'drawn';
@@ -2744,6 +2744,398 @@ function parsePath(d) {
   if (seg.length) subs.push(seg);
   return subs;
 }
+// ── Water: letters poured in the Create room ─────────────────────────────────
+// A creation is drops (round bodies) and pours (flowing strokes), each sized in stems, so
+// the same creation can be drawn at any weight. Every body is a distance field; bodies
+// melt into one another with a smooth minimum, the way surface tension pulls two drops
+// into one (Blinn's blobby objects, Wyvill's soft objects; the polynomial smooth minimum is
+// Quilez's). A pour is a chain of round cones, as thick as the stem where it stands up and
+// thinner where it lies down, the family's contrast. The outline is the field's zero line,
+// found on a grid (marching squares) and pulled onto the true edge.
+// Two bodies that melt together at Black are tied by a thread on their spine, so they stay
+// one at every weight; the thread hides inside the melt at Black and shows as a neck at
+// Light. Interpreting a creation finds the outline at Light and at Black, pairs the points
+// (each Light point is where the Black one's edge goes when the water thins) and fits both
+// to the same cubics, so the letter interpolates like any other.
+// model: { drops: [{x, y, w}], pours: [{pts: [{x, y, w}]}], tension }  (w in stems)
+const WATER = { reach: 0.3, span: 1.2, thread: 0.42 };
+function waterK(m, s) { const t = m.tension == null ? 0.5 : m.tension; return s * (WATER.reach + WATER.span * t); }
+const smin3 = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * h * k / 6; };
+// Quilez's uneven capsule: the round cone from a (radius ra) to b (radius rb)
+function sdCone(px, py, ax, ay, bx, by, ra, rb) {
+  const dx = bx - ax, dy = by - ay, h = Math.hypot(dx, dy);
+  if (h < 1e-6) return Math.hypot(px - ax, py - ay) - Math.max(ra, rb);
+  const ux = dx / h, uy = dy / h, qx = px - ax, qy = py - ay;
+  const x = Math.abs(qx * uy - qy * ux), y = qx * ux + qy * uy, b = (ra - rb) / h;
+  if (Math.abs(b) >= 1) return Math.min(Math.hypot(x, y) - ra, Math.hypot(x, y - h) - rb);
+  const a = Math.sqrt(1 - b * b), k = -b * x + a * y;
+  if (k < 0) return Math.hypot(x, y) - ra;
+  if (k > a * h) return Math.hypot(x, y - h) - rb;
+  return x * a + y * b - ra;
+}
+// a pour's spine: the drawn points, evened out to a step and smoothed, ends kept
+function pourSpine(p) {
+  const raw = (p.pts || []).map(q => [q.x, q.y, q.w == null ? 1 : q.w]);
+  if (raw.length < 2) return raw;
+  const step = 14, out = [raw[0]];
+  let carry = 0;
+  for (let i = 1; i < raw.length; i++) {
+    const a = raw[i - 1], b = raw[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    let t = step - carry;
+    while (t <= L) { const u = t / L; out.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]); t += step; }
+    carry = L - (t - step);
+  }
+  const last = raw[raw.length - 1], e = out[out.length - 1];
+  if (Math.hypot(last[0] - e[0], last[1] - e[1]) > 2) out.push(last); else out[out.length - 1] = last;
+  let pts = out;
+  // a pour whose end lands back on its start is a ring: closed, smoothed all the way round
+  const closed = p.closed || (pts.length > 6 && Math.hypot(pts[0][0] - last[0], pts[0][1] - last[1]) < 30);
+  if (closed) pts.pop();
+  const n = pts.length;
+  for (let it = 0; it < 3; it++) pts = pts.map((q, i) => {
+    if (!closed && (i === 0 || i === n - 1)) return q;
+    const a = pts[(i - 1 + n) % n], b = pts[(i + 1) % n];
+    return [(a[0] + 2 * q[0] + b[0]) / 4, (a[1] + 2 * q[1] + b[1]) / 4, closed ? (a[2] + 2 * q[2] + b[2]) / 4 : q[2]];
+  });
+  if (closed) pts.closed = true;
+  return pts;
+}
+// the radius at every spine point at stem s: full where the stroke stands, the contrast lying down
+function pourRadii(spine, s) {
+  const c = 0.72 * contrastK(s), n = spine.length;
+  return spine.map((q, i) => {
+    const a = spine.closed ? spine[(i - 2 + n) % n] : spine[Math.max(0, i - 2)], b = spine.closed ? spine[(i + 2) % n] : spine[Math.min(n - 1, i + 2)];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ty = Math.abs((b[1] - a[1]) / L);
+    return 0.5 * s * q[2] * (c + (1 - c) * ty);
+  });
+}
+// the bodies at stem s, threads included. Each: { f(x, y), x0, x1, y0, y1, pts: [[x, y, r]] }
+function waterBodies(m, s, opts = {}) {
+  const bodies = [];
+  for (const d of m.drops || []) {
+    const r = 0.5 * s * (d.w == null ? 1 : d.w);
+    bodies.push({ kind: 'drop', pts: [[d.x, d.y, r]], f: (x, y) => Math.hypot(x - d.x, y - d.y) - r });
+  }
+  for (const p of m.pours || []) {
+    const sp = pourSpine(p); if (!sp.length) continue;
+    const rr = pourRadii(sp, s), pts = sp.map((q, i) => [q[0], q[1], rr[i]]);
+    if (sp.closed) { pts.push(pts[0]); pts.closed = true; }
+    if (pts.length === 1) { const q = pts[0]; bodies.push({ kind: 'drop', pts, f: (x, y) => Math.hypot(x - q[0], y - q[1]) - q[2] }); continue; }
+    bodies.push({ kind: 'pour', pts, f: (x, y) => {
+      let v = Infinity;
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i], R = Math.max(a[2], b[2]);
+        // a cheap reject: this cone cannot beat the best so far
+        const mx = Math.max(Math.abs(x - a[0]), Math.abs(y - a[1])) - Math.hypot(b[0] - a[0], b[1] - a[1]) - R;
+        if (mx > v) continue;
+        const d = sdCone(x, y, a[0], a[1], b[0], b[1], a[2], b[2]); if (d < v) v = d;
+      }
+      return v;
+    } });
+  }
+  const k = waterK(m, s);
+  boxBodies(bodies, k);
+  if (opts.threads !== false) {
+    const th = waterThreads(m, bodies, s).map(([a, b, r]) => ({ kind: 'thread', pts: [[a[0], a[1], r], [b[0], b[1], r]], f: (x, y) => sdCone(x, y, a[0], a[1], b[0], b[1], r, r) }));
+    boxBodies(th, k); bodies.push(...th);
+  }
+  return bodies;
+}
+// Threads: wherever two bodies melt together at Black, a thin cone between the nearest
+// points of their spines, its radius a share of the thinner of the two there. A pour whose
+// end comes back onto itself is tied the same way.
+function boxBodies(bodies, k) {
+  for (const b of bodies) {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const [x, y, r] of b.pts) { x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); y0 = Math.min(y0, y - r); y1 = Math.max(y1, y + r); }
+    Object.assign(b, { x0: x0 - k, x1: x1 + k, y0: y0 - k, y1: y1 + k, ink: [x0, x1, y0, y1] });
+  }
+}
+function waterThreads(m, bodiesAt, s) {
+  const black = s === 106 ? bodiesAt : waterBodies(m, 106, { threads: false });
+  const own = s === 106 ? bodiesAt : bodiesAt.filter(b => b.kind !== 'thread');
+  const kB = waterK(m, 106), out = [];
+  const tie = (A, B, i, j, ownA, ownB) => {
+    const ra = ownA.pts[i][2], rb = ownB.pts[j][2], a = A.pts[i], b = B.pts[j];
+    out.push([[a[0], a[1]], [b[0], b[1]], WATER.thread * Math.min(ra, rb)]);
+  };
+  const near = (A, B, skip) => {
+    let best = Infinity, bi = -1, bj = -1;
+    for (let i = 0; i < A.pts.length; i++) for (let j = 0; j < B.pts.length; j++) {
+      if (skip && skip(i, j)) continue;
+      const g = Math.hypot(A.pts[i][0] - B.pts[j][0], A.pts[i][1] - B.pts[j][1]) - A.pts[i][2] - B.pts[j][2];
+      if (g < best) { best = g; bi = i; bj = j; }
+    }
+    return { gap: best, i: bi, j: bj };
+  };
+  for (let a = 0; a < black.length; a++) for (let b = a + 1; b < black.length; b++) {
+    const A = black[a], B = black[b];
+    if (A.ink[1] + kB < B.ink[0] || B.ink[1] + kB < A.ink[0] || A.ink[3] + kB < B.ink[2] || B.ink[3] + kB < A.ink[2]) continue;
+    const n = near(A, B);
+    if (n.i < 0 || n.gap > kB / 3) continue;
+    // already overlapping at every weight: no thread needed
+    const L = Math.hypot(A.pts[n.i][0] - B.pts[n.j][0], A.pts[n.i][1] - B.pts[n.j][1]);
+    if (L < 0.5 * (A.pts[n.i][2] + B.pts[n.j][2]) * 0.5) continue;
+    tie(A, B, n.i, n.j, own[a], own[b]);
+  }
+  // a pour coming back onto itself
+  black.forEach((A, a) => {
+    if (A.kind !== 'pour' || A.pts.length < 6 || own[a].pts.closed) return;
+    const cum = [0]; for (let i = 1; i < A.pts.length; i++) cum.push(cum[i - 1] + Math.hypot(A.pts[i][0] - A.pts[i - 1][0], A.pts[i][1] - A.pts[i - 1][1]));
+    for (const e of [0, A.pts.length - 1]) {
+      const E1 = { pts: [A.pts[e]] }, n = near(E1, A, (i, j) => Math.abs(cum[j] - cum[e]) < 3 * (A.pts[e][2] + A.pts[j][2]));
+      if (n.j < 0 || n.gap > kB / 3) continue;
+      const L = Math.hypot(A.pts[e][0] - A.pts[n.j][0], A.pts[e][1] - A.pts[n.j][1]);
+      if (L < 0.25 * (A.pts[e][2] + A.pts[n.j][2])) continue;
+      tie(A, A, e, n.j, own[a], own[a]);
+    }
+  });
+  return out;
+}
+// every body as cones, each with the box beyond which it cannot touch the melt
+function bodySegs(b, k) {
+  const P = b.pts, out = [];
+  const add = (a, c) => { const R = Math.max(a[2], c[2]) + k; out.push([a[0], a[1], c[0], c[1], a[2], c[2], Math.min(a[0], c[0]) - R, Math.max(a[0], c[0]) + R, Math.min(a[1], c[1]) - R, Math.max(a[1], c[1]) + R]); };
+  if (P.length === 1) add(P[0], P[0]); else for (let i = 1; i < P.length; i++) add(P[i - 1], P[i]);
+  return out;
+}
+function waterFieldFn(bodies, k) {
+  const segs = bodies.map(b => bodySegs(b, k));
+  return (x, y) => {
+    let v = 1e9, any = false;
+    for (const S of segs) {
+      let d = Infinity;
+      for (const g of S) if (x >= g[6] && x <= g[7] && y >= g[8] && y <= g[9]) { const e = sdCone(x, y, g[0], g[1], g[2], g[3], g[4], g[5]); if (e < d) d = e; }
+      if (d === Infinity) continue;
+      v = any ? smin3(v, d, k) : d; any = true;
+    }
+    return v;
+  };
+}
+// the same field on a grid, cone by cone (fast): V[j * (nx + 1) + i] at (x0 + i·cell, y0 + j·cell)
+function waterGrid(bodies, k, x0, y0, cell, nx, ny) {
+  const W = nx + 1, n = W * (ny + 1), V = new Float64Array(n).fill(1e9), has = new Uint8Array(n), stamp = new Int32Array(n), T = new Float64Array(n);
+  bodies.forEach((b, bi) => {
+    const S = bodySegs(b, k), touched = [], me = bi + 1;
+    for (const g of S) {
+      const i0 = Math.max(0, Math.ceil((g[6] - x0) / cell)), i1 = Math.min(nx, Math.floor((g[7] - x0) / cell));
+      const j0 = Math.max(0, Math.ceil((g[8] - y0) / cell)), j1 = Math.min(ny, Math.floor((g[9] - y0) / cell));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const idx = j * W + i, e = sdCone(x0 + i * cell, y0 + j * cell, g[0], g[1], g[2], g[3], g[4], g[5]);
+        if (stamp[idx] !== me) { stamp[idx] = me; T[idx] = e; touched.push(idx); } else if (e < T[idx]) T[idx] = e;
+      }
+    }
+    for (const idx of touched) { V[idx] = has[idx] ? smin3(V[idx], T[idx], k) : T[idx]; has[idx] = 1; }
+  });
+  return V;
+}
+// The outline at stem s: closed loops of points, outers counter-clockwise, counters clockwise.
+function waterLoops(m, s, cell = 5) {
+  const bodies = waterBodies(m, s); if (!bodies.length) return [];
+  const k = waterK(m, s), F = waterFieldFn(bodies, k);
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const b of bodies) { x0 = Math.min(x0, b.ink[0]); x1 = Math.max(x1, b.ink[1]); y0 = Math.min(y0, b.ink[2]); y1 = Math.max(y1, b.ink[3]); }
+  x0 -= 2 * cell + k / 4; y0 -= 2 * cell + k / 4; x1 += 2 * cell + k / 4; y1 += 2 * cell + k / 4;
+  const nx = Math.ceil((x1 - x0) / cell), ny = Math.ceil((y1 - y0) / cell), W = nx + 1;
+  const V = waterGrid(bodies, k, x0, y0, cell, nx, ny);
+  const P = new Map(), pt = (id) => {
+    if (P.has(id)) return P.get(id);
+    const h = id % 2 === 0, base = id >> 1, i = base % W, j = (base / W) | 0;
+    const a = V[j * W + i], b = h ? V[j * W + i + 1] : V[(j + 1) * W + i], t = a / (a - b);
+    const p = h ? [x0 + (i + t) * cell, y0 + j * cell] : [x0 + i * cell, y0 + (j + t) * cell];
+    P.set(id, p); return p;
+  };
+  const adj = new Map(), link = (e1, e2) => { (adj.get(e1) || adj.set(e1, []).get(e1)).push(e2); (adj.get(e2) || adj.set(e2, []).get(e2)).push(e1); };
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const bl = V[j * W + i] < 0, br = V[j * W + i + 1] < 0, tr = V[(j + 1) * W + i + 1] < 0, tl = V[(j + 1) * W + i] < 0;
+    const B = (j * W + i) * 2, R = (j * W + i + 1) * 2 + 1, T = ((j + 1) * W + i) * 2, L = (j * W + i) * 2 + 1;
+    const c = (bl ? 1 : 0) | (br ? 2 : 0) | (tr ? 4 : 0) | (tl ? 8 : 0);
+    if (c === 0 || c === 15) continue;
+    if (c === 5 || c === 10) {
+      const mid = F(x0 + (i + 0.5) * cell, y0 + (j + 0.5) * cell) < 0;
+      if ((c === 5) === mid) { link(B, R); link(T, L); } else { link(L, B); link(R, T); }
+      continue;
+    }
+    const e = [];
+    if (bl !== br) e.push(B); if (br !== tr) e.push(R); if (tr !== tl) e.push(T); if (tl !== bl) e.push(L);
+    link(e[0], e[1]);
+  }
+  const seen = new Set(), loops = [];
+  for (const start of adj.keys()) {
+    if (seen.has(start)) continue;
+    const loop = []; let prev = -1, cur = start;
+    while (cur != null && !seen.has(cur)) {
+      seen.add(cur); loop.push(pt(cur));
+      const nb = adj.get(cur); const next = nb[0] !== prev ? nb[0] : nb[1];
+      prev = cur; cur = next;
+    }
+    if (loop.length > 3) loops.push(loop);
+  }
+  // pull every point onto the true edge
+  const g = (x, y, v) => { const e = 0.5; return [(F(x + e, y) - v) / e, (F(x, y + e) - v) / e]; };
+  const out = [];
+  for (let loop of loops) {
+    loop = loop.map(([x, y]) => {
+      for (let it = 0; it < 2; it++) { const v = F(x, y), [gx, gy] = g(x, y, v), l2 = gx * gx + gy * gy; if (l2 < 1e-9) break; const st = Math.max(-cell, Math.min(cell, v / l2)); x -= st * gx; y -= st * gy; }
+      return [x, y];
+    });
+    const a = loopArea(loop); if (Math.abs(a) < 30) continue;
+    out.push(loop);
+  }
+  // nesting: a loop inside an odd number of others is a counter
+  return out.map((loop, i) => {
+    const p = loop[0]; let depth = 0;
+    out.forEach((o, j) => { if (j !== i && inPoly(p, o)) depth++; });
+    const ccw = loopArea(loop) > 0, want = depth % 2 === 0;
+    return { pts: ccw === want ? loop : loop.slice().reverse(), depth, area: Math.abs(loopArea(loop)), c: centroid(loop) };
+  });
+}
+function loopArea(p) { let a = 0; for (let i = 0; i < p.length; i++) { const q = p[i], r = p[(i + 1) % p.length]; a += q[0] * r[1] - r[0] * q[1]; } return a / 2; }
+function centroid(p) { let x = 0, y = 0; for (const q of p) { x += q[0]; y += q[1]; } return [x / p.length, y / p.length]; }
+function inPoly(pt, poly) {
+  let ins = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a[1] > pt[1]) !== (b[1] > pt[1]) && pt[0] < (b[0] - a[0]) * (pt[1] - a[1]) / (b[1] - a[1]) + a[0]) ins = !ins;
+  }
+  return ins;
+}
+function resampleLoop(p, n, startIdx = 0) {
+  const q = p.slice(startIdx).concat(p.slice(0, startIdx)); q.push(q[0]);
+  const cum = [0]; for (let i = 1; i < q.length; i++) cum.push(cum[i - 1] + Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]));
+  const L = cum[cum.length - 1], out = []; let j = 1;
+  for (let k = 0; k < n; k++) {
+    const t = L * k / n; while (cum[j] < t && j < q.length - 1) j++;
+    const u = (t - cum[j - 1]) / ((cum[j] - cum[j - 1]) || 1);
+    out.push([q[j - 1][0] + (q[j][0] - q[j - 1][0]) * u, q[j - 1][1] + (q[j][1] - q[j - 1][1]) * u]);
+  }
+  return { pts: out, len: L };
+}
+// The outline at stem s as a path, straight from the field (the live view in the Create room).
+function waterPath(m, s, cell) {
+  const f = v => Math.round(v * 10) / 10;
+  return waterLoops(m, s, cell).map(l => 'M' + l.pts.map(p => `${f(p[0])} ${f(p[1])}`).join('L') + 'Z').join('');
+}
+// Pair each point of a Black loop with a point of the Light loop: the cheapest walk round
+// both (dynamic time warping), so the pairs never cross and every feature finds its partner.
+function pairLoops(B, Lp) {
+  const N = B.length, M = Lp.length, INF = 1e18;
+  const D = new Float64Array(N * M).fill(INF), from = new Int8Array(N * M);
+  const dist = (i, j) => Math.hypot(B[i][0] - Lp[j][0], B[i][1] - Lp[j][1]);
+  D[0] = dist(0, 0);
+  for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) {
+    if (!i && !j) continue;
+    let best = INF, w = 0;
+    if (i && D[(i - 1) * M + j] < best) { best = D[(i - 1) * M + j]; w = 1; }
+    if (j && D[i * M + j - 1] < best) { best = D[i * M + j - 1]; w = 2; }
+    if (i && j && D[(i - 1) * M + j - 1] <= best) { best = D[(i - 1) * M + j - 1]; w = 3; }
+    D[i * M + j] = best + dist(i, j); from[i * M + j] = w;
+  }
+  const sum = new Float64Array(N), cnt = new Float64Array(N);
+  let i = N - 1, j = M - 1;
+  while (true) { sum[i] += j; cnt[i]++; if (!i && !j) break; const w = from[i * M + j]; if (w === 1) i--; else if (w === 2) j--; else { i--; j--; } }
+  return Array.from(sum, (v, k) => v / cnt[k]);
+}
+// Interpret a creation: both masters, same points. Returns { ok, black, light, points, loops, why }.
+function waterInterpret(m, opts = {}) {
+  const cell = opts.cell || 3;
+  const at = { 106: waterLoops(m, 106, cell), 53: waterLoops(m, 53, cell), 78: waterLoops(m, 78, cell) };
+  const sig = ls => ls.map(l => l.depth).sort().join(',');
+  if (!at[106].length) return { ok: false, why: 'There is no water yet.' };
+  if (at[106].length !== at[53].length || sig(at[106]) !== sig(at[53]) || sig(at[78]) !== sig(at[106])) {
+    const holes = w => at[w].filter(l => l.depth % 2).length, parts = w => at[w].filter(l => !(l.depth % 2)).length;
+    let why = 'The water changes shape between Light and Black.';
+    if (holes(53) > holes(106)) why = `A counter closes up at Black (${holes(53)} at Light, ${holes(106)} at Black). Move the drops around it a little apart, or lower the surface tension.`;
+    else if (parts(53) !== parts(106)) why = `The water breaks into ${parts(53)} pieces at Light and ${parts(106)} at Black. Bring the pieces closer, or join them with a pour.`;
+    return { ok: false, why, at: { light: at[53].length, black: at[106].length } };
+  }
+  // pair the loops: same depth, nearest centre
+  const used = new Set(), pairs = [];
+  for (const b of at[106].slice().sort((p, q) => q.area - p.area)) {
+    let best = null, bd = Infinity;
+    at[53].forEach((l, i) => { if (used.has(i) || l.depth !== b.depth) return; const d = Math.hypot(l.c[0] - b.c[0], l.c[1] - b.c[1]); if (d < bd) { bd = d; best = i; } });
+    used.add(best); pairs.push([b, at[53][best]]);
+  }
+  const f = v => Math.round(v * 10) / 10, toD = ls => ls.map(p => 'M' + p.map(q => `${f(q[0])} ${f(q[1])}`).join('L') + 'Z').join('');
+  const bl = [], ll = [];
+  for (const [b, l] of pairs) {
+    // start both at the Black loop's top point, and the Light point nearest it
+    let top = 0; b.pts.forEach((p, i) => { if (p[1] > b.pts[top][1] + 1e-9 || (Math.abs(p[1] - b.pts[top][1]) < 1e-9 && p[0] < b.pts[top][0])) top = i; });
+    const rb = resampleLoop(b.pts, 1, 0).len, N = Math.max(48, Math.min(360, Math.round(rb / 5)));
+    const B = resampleLoop(b.pts, N, top).pts;
+    let ls = 0, ld = Infinity; l.pts.forEach((p, i) => { const d = Math.hypot(p[0] - B[0][0], p[1] - B[0][1]); if (d < ld) { ld = d; ls = i; } });
+    const M3 = N * 3, Ld = resampleLoop(l.pts, M3, ls).pts;
+    let idx = pairLoops(B, Ld);
+    // smooth the walk itself (never the points: they stay on the Light edge)
+    for (let it = 0; it < 4; it++) idx = idx.map((t, i) => i === 0 || i === N - 1 ? t : (idx[i - 1] + 2 * t + idx[i + 1]) / 4);
+    // an extreme at Black pairs with the same extreme at Light, so both weights carry their
+    // points on the outermost edges
+    const anchors = [[0, 0]];
+    for (const ax of [0, 1]) for (let i = 2; i < N - 2; i++) {
+      const v = B[i][ax], hi = B[i - 1][ax] < v && B[i + 1][ax] <= v && B[i - 2][ax] < v && B[i + 2][ax] < v, lo = B[i - 1][ax] > v && B[i + 1][ax] >= v && B[i - 2][ax] > v && B[i + 2][ax] > v;
+      if (!hi && !lo) continue;
+      const c = Math.round(idx[i]), win = 12; let bj = -1, bv = hi ? -Infinity : Infinity;
+      for (let j = c - win; j <= c + win; j++) { if (j < 1 || j >= M3 - 1) continue; const w = Ld[j][ax]; if (hi ? w > bv : w < bv) { bv = w; bj = j; } }
+      if (bj > 0 && bj !== c - win && bj !== c + win) anchors.push([i, bj]);
+    }
+    anchors.push([N, M3]); anchors.sort((a, b) => a[0] - b[0]);
+    const dl = anchors.map(([i, j]) => j - (i < N ? idx[i] : M3));
+    for (let a = 0; a < anchors.length - 1; a++) {
+      const [i0] = anchors[a], [i1] = anchors[a + 1];
+      for (let i = i0; i < Math.min(i1, N); i++) { const u = (i - i0) / ((i1 - i0) || 1); idx[i] += dl[a] + (dl[a + 1] - dl[a]) * u; }
+    }
+    for (let i = 1; i < N; i++) if (idx[i] < idx[i - 1] + 0.05) idx[i] = idx[i - 1] + 0.05;
+    const Ls = idx.map(t => { const a = Math.floor(t), u = t - a, p = Ld[a % M3], q = Ld[(a + 1) % M3]; return [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u]; });
+    bl.push(B); ll.push(Ls);
+  }
+  const sopt = { tol: opts.tol || 1.5, corner: 70, span: 10 };
+  const plan = bl.map((B, k) => waterPlan(B, ll[k], sopt));
+  const sb = simplifyPath(toD(bl), sopt, plan), sl = simplifyPath(toD(ll), sopt, plan);
+  const chk = sameSkeleton(sb.d, sl.d);
+  if (!chk.ok) return { ok: false, why: 'The two weights did not come out with the same points: ' + chk.why };
+  return { ok: true, black: sb.d, light: sl.d, points: parsePath(sb.d).reduce((k, s) => k + s.length, 0), loops: pairs.length, counters: pairs.filter(p => p[0].depth % 2).length };
+}
+// Where the points go on a loop: on every extreme (the outermost edges, left, right, top,
+// bottom, found on Black and paired with Light's), at every corner, and wherever one cubic
+// cannot follow the water closely enough at either weight.
+function waterPlan(B, L, o) {
+  const n = B.length, splits = new Set();
+  const sm = B.map((p, i) => { let x = 0, y = 0; for (let d = -2; d <= 2; d++) { const q = B[(i + d + n) % n]; x += q[0]; y += q[1]; } return [x / 5, y / 5]; });
+  for (const ax of [0, 1]) for (let i = 0; i < n; i++) {
+    const v = sm[i][ax]; let hi = true, lo = true;
+    for (let d = 1; d <= 6; d++) { const a = sm[(i - d + n) % n][ax], b = sm[(i + d) % n][ax]; if (!(a < v && b <= v) && !(d > 1 && a <= v && b <= v)) hi = false; if (!(a > v && b >= v) && !(d > 1 && a >= v && b >= v)) lo = false; }
+    if (hi || lo) splits.add(i);
+  }
+  for (let i = 0; i < n; i++) if (isCorner(B, i, o.corner, o.span)) splits.add(i);
+  let sp = [...splits].sort((a, b) => a - b).filter((v, k, arr) => k === 0 || v - arr[k - 1] > 3);
+  if (sp.length > 1 && sp[0] + n - sp[sp.length - 1] <= 3) sp.pop();
+  if (!sp.length) sp = [0];
+  if (sp.length === 1) sp.push((sp[0] + (n >> 1)) % n);
+  const tanAt = (P, i, side) => isCorner(B, i, o.corner, o.span) ? dirAt(P, i, 8, side) : dirAt(P, i, 8, 0);
+  const runOf = (P, a, b) => { const len = ((b - a) + n) % n || n, r = []; for (let i = 0; i <= len; i++) r.push(P[(a + i) % n]); return r; };
+  const errOf = (P, a, b) => { const t1 = tanAt(P, a, 1), t2 = tanAt(P, b, -1); return fitBest(runOf(P, a, b), t1, [-t2[0], -t2[1]], 4); };
+  const runs = [];
+  const fit = (a, b, depth) => {
+    const len = ((b - a) + n) % n || n, fb = errOf(B, a, b), fl = errOf(L, a, b);
+    if ((fb.err <= o.tol && fl.err <= o.tol * 1.6) || len < 8 || depth > 8) { runs.push([a, b]); return; }
+    const worst = fb.err / o.tol >= fl.err / (o.tol * 1.6) ? fb.at : fl.at, m = (a + Math.max(3, Math.min(len - 3, worst))) % n;
+    fit(a, m, depth + 1); fit(m, b, depth + 1);
+  };
+  for (let k = 0; k < sp.length; k++) fit(sp[k], sp[(k + 1) % sp.length], 0);
+  return runs;
+}
+// The spine of a creation, for drawing: every pour's centreline, every drop's centre, the threads.
+function waterSpine(m, s = 106) {
+  const bodies = waterBodies(m, s);
+  return bodies.map(b => ({ kind: b.kind, pts: b.pts.map(p => [p[0], p[1], p[2]]) }));
+}
+const waterFns = {};
+function waterOutline(g, s) {
+  if (!g.masters || !g.masters.black) return waterPath(g.water || {}, s, 6);
+  const key = g.masters.black + '\u0000' + g.masters.light;
+  if (!waterFns[key]) waterFns[key] = makeMaster(g.masters.black, g.masters.light);
+  return waterFns[key](s);
+}
 // Ink bounds of a path, sampled along every curve so an extreme without a node still counts.
 function bbox(d) {
   let xmin = Infinity, xmax = -Infinity, ymin = Infinity, ymax = -Infinity;
@@ -2765,6 +3157,7 @@ function nodes(d) {
 return {
   METRICS, WEIGHTS, weightName, bearing, kindOf, glyph, parsePath, bbox, nodes, spacing, shapeOf, kernOf, kernPairs,
   RESHAPE, WIND_AS_DRAWN, S_ALT, alternateS, strokeRound,
+  WATER, waterK, waterBodies, waterLoops, waterPath, waterInterpret, waterSpine, waterOutline,
   TILE, strokeDrops, dropsOutline, spinePath, junctions, webs, simplifyPath, simplifyPair, polishPath, POLISH, NONZERO, EXT_DESC, describeGlyph, CAP, newGlyphs, newGlyphFor, allChars, fillRule, spareChars, extraChars,
   BAKED, setDoc, getDoc, serializePath, masterPair, basePath, applyEdits, applyOps, outline, nearestOnPath,
   normalizeSVGPath, toFontUnits, translatePath, sameSkeleton, RULES,

@@ -40,7 +40,7 @@ function room(root) {
       <input class="search" placeholder="Search letters…" id="search">
       <h6>Letters</h6>
       <div class="matrix" id="matrix">${E.allChars().filter(c => !E.newGlyphFor(c)).map(c => `<div class="c h-${S.health[c] ? S.health[c].colour : ''}" data-ch="${esc(c)}">${glyphSVG(c, s, { box: 'metrics', pad: 4 })}</div>`).join('')}
-        ${Object.keys(all).map(k => `<div class="c gen ${k === ng.key ? 'on' : ''}" data-new="${esc(k)}" title="${esc(all[k].name)} · ${all[k].use === false ? 'draft' : 'in Aqua'}">${all[k].strokes.length ? glyphSVG(all[k].ch, s, { box: 'metrics', pad: 4, d: E.dropsOutline(all[k], s), fill: 'nonzero' }) : `<b>${esc(all[k].ch || '?')}</b>`}</div>`).join('')}
+        ${Object.keys(all).filter(k => all[k].kind !== 'water').map(k => `<div class="c gen ${k === ng.key ? 'on' : ''}" data-new="${esc(k)}" title="${esc(all[k].name)} · ${all[k].use === false ? 'draft' : 'in Aqua'}">${all[k].strokes.length ? glyphSVG(all[k].ch, s, { box: 'metrics', pad: 4, d: E.dropsOutline(all[k], s), fill: 'nonzero' }) : `<b>${esc(all[k].ch || '?')}</b>`}</div>`).join('')}
         <div class="c gen plus" data-act="newletter" title="Start a new letter">+</div></div>
       <div class="key"><i style="background:var(--panel);border:1px solid var(--line)"></i>drawn &nbsp; <i style="border:1.5px dashed var(--blue)"></i>from drops &nbsp; <i style="background:var(--tile)"></i>later</div>
       <h6>Reference</h6>

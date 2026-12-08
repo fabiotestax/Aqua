@@ -339,10 +339,40 @@ await p.keyboard.press('p'); await p.waitForTimeout(150);
 ok(await p.evaluate(() => document.getElementById('canvas').classList.contains('clean') && getComputedStyle(document.getElementById('nodes')).display === 'none'), 'P shows the letter clean, without points or guides');
 await p.keyboard.press('p'); await p.evaluate(() => { window.AquaDoc.clearAll(); localStorage.clear(); });
 
+// ── Create: pour a glyph out of water ──
+await p.evaluate(() => { localStorage.removeItem('aqua.create'); window.AquaDoc.clearAll(); });
+await p.goto('http://localhost:8000/studio/?room=Create&theme=light&stem=78', { waitUntil: 'networkidle' }); await p.waitForFunction(() => window.studioReady === true);
+ok(await p.locator('#csvg').count() === 1 && await p.locator('.cr-empty').count() === 1, 'the Create room opens on an empty canvas');
+await p.fill('#cr-ch', '@'); await p.waitForTimeout(900);
+ok(await p.evaluate(() => /variation/.test(document.getElementById('cr-status').textContent) && !!document.querySelector('#ref path')), 'typing @ says it will be a variation and shows Aqua\'s @ dim behind');
+{ const at = (x, y) => p.evaluate(([x, y]) => { const g = document.getElementById('cg'), svg = document.getElementById('csvg'), pt = svg.createSVGPoint(); pt.x = x; pt.y = y; const q = pt.matrixTransform(g.getScreenCTM()); return [q.x, q.y]; }, [x, y]);
+  const tap = async (x, y) => { const [a, c] = await at(x, y); await p.mouse.click(a, c); await p.waitForTimeout(80); };
+  const drag = async pts => { let [a, c] = await at(...pts[0]); await p.mouse.move(a, c); await p.mouse.down(); for (const q of pts.slice(1)) { [a, c] = await at(...q); await p.mouse.move(a, c, { steps: 2 }); } await p.mouse.up(); await p.waitForTimeout(120); };
+  await tap(150, 300); await tap(260, 300);
+  ok(await p.evaluate(() => window.AquaCreate.state.model.drops.length === 2 && window.AquaEngine.waterLoops(window.AquaCreate.state.model, 78).length === 1), 'two drops tapped close together melt into one');
+  await drag([[260, 300], [400, 300]]);
+  ok(await p.evaluate(() => window.AquaEngine.waterLoops(window.AquaCreate.state.model, 78).length === 2), 'dragging one away pulls them apart');
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(120);
+  ok(await p.evaluate(() => window.AquaCreate.state.model.drops[1].x === 260), 'undo puts the drop back');
+  await p.click('[data-act="fresh"]'); await p.fill('#cr-ch', '@'); await p.waitForTimeout(900);
+  await p.click('[data-tool="pour"]');
+  const ring = (cx, cy, rx, ry, a0, a1, n) => Array.from({ length: n + 1 }, (_, i) => { const a = (a0 + (a1 - a0) * i / n) * Math.PI / 180; return [cx + rx * Math.cos(a), cy + ry * Math.sin(a)]; });
+  await drag(ring(330, 250, 100, 110, 90, 450, 30));
+  await drag([[440, 360], [440, 250], [445, 170], [490, 140], [560, 170], [610, 280], ...ring(330, 270, 285, 300, 0, 320, 36).slice(1)]);
+  ok(await p.evaluate(() => { const m = window.AquaCreate.state.model; return m.pours.length === 2 && m.pours[1].pts[0].w > m.pours[1].pts[m.pours[1].pts.length - 1].w; }), 'a pour swells where it starts and thins to a tail');
+  await p.click('[data-tool="bend"]'); await drag([[330, -30], [330, -70]]);
+  ok(await p.evaluate(() => Math.min(...window.AquaCreate.state.model.pours[1].pts.map(q => q.y)) < -40), 'bend pulls a pour softly');
+}
+await p.click('#cr-interpret'); await p.waitForTimeout(300);
+ok(await p.evaluate(() => { const r = window.AquaCreate.state.result; return r && r.ok && window.AquaEngine.sameSkeleton(r.black, r.light).ok; }), 'interpret finds the same points at Light and Black');
+await p.click('#cr-add'); await p.waitForTimeout(300);
+ok(await p.evaluate(() => { const E = window.AquaEngine, c = E.allChars().find(c => E.kindOf(c) === 'water'); const g = c && E.newGlyphFor(c); return g && g.alternateOf === '@' && g.name === 'at.alt1' && E.glyph(c, 53).d !== E.glyph(c, 106).d; }), 'Add to Aqua keeps it beside the @ as at.alt1, drawn at every weight');
+await p.evaluate(() => { window.AquaDoc.clearAll(); localStorage.removeItem('aqua.create'); });
+
 // ── on a phone: every room fits the width and the page scrolls ──
 { const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); const m = await ctx.newPage();
   m.on('pageerror', e => errors.push(e.message));
-  for (const r of ['Glyphs', 'Weights', 'Spacing', 'Test', 'Import', 'Export', 'Guide', 'Health']) {
+  for (const r of ['Glyphs', 'Create', 'Weights', 'Spacing', 'Test', 'Import', 'Export', 'Guide', 'Health']) {
     await m.goto(`http://localhost:8000/studio/?room=${r}&theme=light`, { waitUntil: 'networkidle' }); await m.waitForFunction(() => window.studioReady === true);
     ok(await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `on a phone, ${r} fits the width`); }
   await m.goto('http://localhost:8000/studio/?room=Glyphs&theme=light', { waitUntil: 'networkidle' }); await m.waitForFunction(() => window.studioReady === true);

@@ -137,6 +137,21 @@ build go through `allChars()`; a draft build with all 146 on gives 178 glyphs an
 `DEFAULT_CATEGORIES`) and `doc.category[ch]`; `categoryOf` guesses from the character; a new
 letter carries its own `category`. The Health room's "The set" panel shows the counts.
 
+**Create** (`studio/create.js`, engine section "Water"). An empty canvas to pour a glyph out
+of water. The model is `{ drops: [{x, y, w}], pours: [{pts: [{x, y, w}]}], tension }`, sizes in
+stems, so it draws at any weight. Every drop is a disc and every pour a chain of round cones
+(Quilez's uneven capsule, radius with the family contrast by tangent); bodies melt with a cubic
+smooth minimum, k = s·(0.3 + 1.2·tension). `waterGrid` rasterises the field cone by cone,
+`waterLoops` runs marching squares and pulls points onto the zero line. `waterThreads` ties
+every pair of bodies that melt at Black with a thin cone, so the topology holds at Light.
+`waterInterpret` checks the loops match at 53 / 78 / 106, pairs each Black loop with its Light
+loop by dynamic time warping anchored on extremes, plans the points (`waterPlan`: extremes,
+corners, more where a cubic misses at either weight) and fits both with `simplifyPath`'s plan
+replay → `{ ok, black, light }`. A saved glyph is a new glyph with `kind: 'water'`, `water`,
+`masters`; `basePath` draws it with `waterOutline` (`makeMaster`). One that already exists in
+Aqua is kept as a variation: a private-use character, name `<base>.alt<n>`, `alternateOf`; the
+font build offers it through `salt` and `ss01`.
+
 **Copy and paste.** `D.clip()` is the clipboard in `localStorage`. In the outline editor
 Cmd/Ctrl+C copies the contours holding the selected points (all with nothing selected) at
 both weights, from `E.outline(ch, 53 / 106)`; Cmd/Ctrl+V adds them to the current letter as
@@ -247,8 +262,8 @@ multi-select, marquee, pan, add / remove point, measure, cheat sheet, one-weight
 variations, save/open, autosave, import, forget, spacing, the built font, the digits, the
 Health counts and categories, the new-letter dialog, drops letters, the tracer, the skeleton
 library, liquid joins, simplify, Aqua's construction through the dialog and the Health
-room, the polish, copy/paste in both editors, the blob tool, the phone layout, handles and Preview —
-103 checks) and must stay green.
+room, the polish, copy/paste in both editors, the blob tool, the phone layout, handles and Preview, the Create room —
+112 checks) and must stay green.
 
 **On a phone** (below 820px, the `@media` block at the end of `studio.css`) the Studio is one
 column that scrolls: the top bar wraps and the rooms become a strip you swipe (the open room

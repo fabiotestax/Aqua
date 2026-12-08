@@ -8,16 +8,18 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const r1 = v => Math.round(v * 10) / 10, r0 = v => Math.round(v);
 
-const ROOMS = ['Glyphs', 'Weights', 'Spacing', 'Test', 'Import', 'Export', 'Guide', 'Health'];
+const ROOMS = ['Glyphs', 'Create', 'Weights', 'Spacing', 'Test', 'Import', 'Export', 'Guide', 'Health'];
 const LABEL = { '!': '!', '.': '.', ',': ',', B: 'B' };
-const shown = ch => LABEL[ch] || ch;
+const shown = ch => { if (LABEL[ch]) return LABEL[ch]; const ng = E.newGlyphFor(ch); return ng && ng.alternateOf ? ng.name : ch; };
 // re-render one tick later, never inside a field's own change/blur handling
 const later = f => setTimeout(f, 0);
-const KIND = { parametric: 'By rules', drawn: 'By you, in two weights', offset: 'From the original g' };
+const KIND = { parametric: 'By rules', drawn: 'By you, in two weights', offset: 'From the original g', drops: 'From drops', water: 'Poured in Create' };
 const KIND_LONG = {
   parametric: 'This letter is built from rules. Change the thickness and every part of it is redrawn to match.',
   drawn: 'You drew this letter in Light and Black. Every other weight is a blend of those two drawings.',
-  offset: 'This is the original g. Lighter weights are made by thinning its outline, with the neck kept open on purpose.'
+  offset: 'This is the original g. Lighter weights are made by thinning its outline, with the neck kept open on purpose.',
+  drops: 'This letter is built from drops on the grid, thickened with the family\'s contrast at every weight.',
+  water: 'This glyph was poured in the Create room: two matched drawings, Light and Black, found from the water, and every weight between is a blend.'
 };
 
 // ── state ─────────────────────────────────────────────────────────────────────
@@ -129,9 +131,12 @@ function healthLines(rep) {
 function renderRoom() {
   const root = $('#room');
   root.className = 'room';
-  ({ Glyphs, Weights, Spacing, Test, Import, Export, Guide, Health })[S.room](root);
+  ({ Glyphs, Create, Weights, Spacing, Test, Import, Export, Guide, Health })[S.room](root);
   window.studioReady = true;
 }
+
+// Create — pour a new glyph out of water (studio/create.js).
+function Create(root) { window.AquaCreate.room(root); }
 
 // Glyphs — the editor (studio/editor.js).
 function Glyphs(root) { if (S.newKey && D.newGlyphs()[S.newKey]) { window.AquaNew.open(S.newKey); window.AquaNew.room(root); } else { S.newKey = null; window.AquaEditor.room(root); } }
@@ -533,6 +538,7 @@ addEventListener('keydown', e => {
   if (mod && e.key.toLowerCase() === 'n') { e.preventDefault(); if (window.AquaNew) window.AquaNew.startNew(); return; }
   if (!typing && !mod && ['1', '2', '3'].includes(e.key) && S.room !== 'Test') { setStem([53, 78, 106][+e.key - 1]); return; }
   if (!typing && !mod && (e.key === '[' || e.key === ']') && S.room === 'Glyphs' && !S.newKey) { const all = E.allChars(), i = all.indexOf(S.glyph); setGlyph(all[(i + (e.key === ']' ? 1 : all.length - 1)) % all.length]); return; }
+  if (window.AquaCreate && window.AquaCreate.keydown(e)) { e.preventDefault(); return; }
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) D.redo(); else D.undo(); return; }
   if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); D.download(); return; }
   if (window.AquaNew && window.AquaNew.keydown(e)) { e.preventDefault(); return; }

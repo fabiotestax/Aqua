@@ -137,7 +137,7 @@ function assess(ch, hand) {
     const g = E.glyph(ch, s); if (!g) return null;
     const subs = E.parsePath(g.d);
     const m = analyse(subs, s);
-    m.drops = g.kind === 'drops';   // a letter from drops is sampled, not traced: its point count is by design
+    m.drops = g.kind === 'drops' || g.kind === 'water';   // a letter from drops is sampled, not traced: its point count is by design
     // the export places the ink at (ox − minX); the box runs from ox − lsb to ox + w + rsb
     m.lsb = Math.round((m.xmin - g.minX + g.lsb) * 10) / 10;
     m.rsb = Math.round((g.w + g.rsb + g.minX - m.xmax) * 10) / 10;

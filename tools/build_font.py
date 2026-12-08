@@ -223,6 +223,15 @@ for s in stems:
         f.features.text = ("@LC = [" + " ".join(lc) + "];\n"
             "lookup SALT { sub s by s.alt; } SALT;\n"
             "feature calt {\n  sub s s' lookup SALT;\n  sub s @LC s' lookup SALT;\n  sub s @LC @LC s' lookup SALT;\n} calt;\n")
+    # glyphs poured in the Create room as variations of one already in Aqua: offered as
+    # stylistic alternates (salt, and set 1) — one is a swap, several are a choice
+    alts = {}
+    for n, gd in src["glyphs"].items():
+        if gd.get("alternateOf") and gd["alternateOf"] in src["glyphs"]: alts.setdefault(gd["alternateOf"], []).append(n)
+    if alts:
+        rules = "".join(f"  sub {b} from [{' '.join(v)}];\n" if len(v) > 1 else f"  sub {b} by {v[0]};\n" for b, v in sorted(alts.items()))
+        ss01 = "".join(f"  sub {b} by {v[0]};\n" for b, v in sorted(alts.items()))
+        f.features.text = (f.features.text or "") + f"feature salt {{\n{rules}}} salt;\nfeature ss01 {{\n{ss01}}} ss01;\n"
     path = BUILD / f"Aqua-{style}.ufo"
     if path.exists(): shutil.rmtree(path)
     f.save(path)
