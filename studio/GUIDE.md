@@ -109,6 +109,15 @@ Regular and Black, so the letter goes on interpolating. Back in Points it is a d
 History keeps every step. Go back and forth as often as you like: each trip starts from the
 letter as it is now.
 
+**Smooth** (S, in Points) works like Illustrator's Simplify. A bar opens over the canvas: drag the
+slider from "closer to the drawing" (more points) to "smoother" (fewer), or press the lightning
+button for the smoothest outline that stays within about 4 units of the drawing. The canvas
+shows the result live, the old outline in red behind it, and the bar counts the points. Every
+point lands on the grid you pick (2 units by default; 1, 5, 10 or off), every corner and every
+extreme keeps its point, an extreme's handles lie level or upright, and straight sides stay
+exactly straight. Keep (Enter) makes it the letter's drawing at every weight; Cancel (Esc) lets it
+go; Undo or "Forget the smoothing" brings the old drawing back.
+
 The **Grow / shrink** brush (B, in Points) is the quick way to fatten or thin one place, such
 as an oversized tip of the s: click or drag over the outline to push it out, hold Alt to pull it
 in, double-click for a stronger push. Size and push are in the inspector; with "Every weight"

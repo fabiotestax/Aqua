@@ -10,7 +10,7 @@ const A = () => window.AquaStudio;
 const GUIDES = [['Tall letters', 751], ['Capitals', 715], ['Small letters', 521], ['Middle', 268], ['Baseline', 0], ['Tails', -230]];
 const guidesFor = ch => GUIDES.map(([n, y]) => n === 'Middle' ? [n, Math.round(0.515 * (ch === 'B' ? 715 : 521))] : [n, y]);
 const SNAP_Y = [751, 715, 528, 521, 7, 0, -7, -230];
-const ed = { tool: 'select', sel: new Set(), linked: false, brush: 40, swell: 3, swellAll: true, compare: false, variant: 0, zoom: 1, pan: [0, 0], glyph: null, view: null,
+const ed = { tool: 'select', sel: new Set(), linked: false, brush: 40, swell: 3, swellAll: true, sm: { v: 0.35, grid: 2, auto: false }, compare: false, variant: 0, zoom: 1, pan: [0, 0], glyph: null, view: null,
              space: false, marquee: null, measure: null, ghosts: true, context: 'no', marks: true, preview: false };
 const r1 = v => Math.round(v * 10) / 10, r0 = v => Math.round(v);
 const ICON = {
@@ -19,6 +19,7 @@ const ICON = {
   move: '<svg viewBox="0 0 20 20"><path d="M10 3v14M3 10h14M7 6l3-3 3 3M7 14l3 3 3-3"/></svg>',
   nudge: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3"/><path d="M10 2v3M10 15v3M2 10h3M15 10h3"/></svg>',
   measure: '<svg viewBox="0 0 20 20"><path d="M3 15L15 3M5 13l1 1M8 10l1 1M11 7l1 1"/></svg>',
+  smooth: '<svg viewBox="0 0 20 20"><path d="M3 12c2-5 4-5 7 0s5 5 7 0"/></svg>',
   swell: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7" stroke-dasharray="2.2 2"/><path d="M10 7v6M7 10h6"/></svg>',
   compare: '<svg viewBox="0 0 20 20"><rect x="3" y="4" width="6" height="12"/><rect x="11" y="4" width="6" height="12"/></svg>'
 };
@@ -27,6 +28,7 @@ const TOOLS = [['select', 'Select', 'V · click, Shift-click, or drag a rectangl
                ['move', 'Move', 'M · drag to move the whole letter'],
                ['nudge', 'Nudge', 'N · arrow keys move the selection one unit, Shift for ten'],
                ['measure', 'Measure', 'R · drag between two places to measure'],
+               ['smooth', 'Smooth', 'S · as Illustrator\'s Simplify: slide from closer to the drawing to smoother with fewer points; every point lands on the grid; Enter keeps it, Esc lets it go'],
                ['swell', 'Grow / shrink', 'B · a round brush: click or drag to grow the letter where it passes, Alt to shrink, double-click for a stronger push'],
                ['compare', 'Compare', 'C · show the letter before your changes, in red']];
 
@@ -37,7 +39,8 @@ const which = s => ed.linked || !masterAt(s) ? 'all' : masterAt(s);
 const NAMES = { light: 'Light', regular: 'Regular', black: 'Black' };
 const whichName = s => which(s) === 'all' ? 'every weight' : NAMES[which(s)] + ' only';
 function flatNodes(d) { const out = []; E.parsePath(d).forEach((sub, si) => sub.forEach((seg, j) => out.push({ p: seg[0], sub: si, first: j === 0 }))); return out; }
-function outlineNow(ch, s) { return E.outline(ch, s, ed.variant); }
+function outlineNow(ch, s) { const r = smoothing(ch); return r ? E.makeMaster(r.black, r.light)(s) : E.outline(ch, s, ed.variant); }
+const smoothing = ch => ed.tool === 'smooth' && ed.sm.r && ed.sm.ch === ch ? ed.sm.r : null;
 // Each point's two handles as the outline has them now: 'out' leaves the point along the next
 // segment, 'in' arrives along the previous one. A straight segment has no handle on that side.
 function handlesOf(d) { const out = []; E.parsePath(d).forEach(sub => { const n = sub.length; sub.forEach((seg, j) => { const prev = sub[(j + n - 1) % n];
@@ -90,7 +93,7 @@ function room(root) {
   const vars = D.variants(ch); if (ed.variant >= vars.length) ed.variant = 0;
   const g = E.glyph(ch, s), d = outlineNow(ch, s), nodes = flatNodes(d), b = E.bbox(d);
   for (const i of [...ed.sel]) if (i >= nodes.length) ed.sel.delete(i);
-  const tool = (key, name, title) => `<div class="t ${ed.tool === key || (key === 'compare' && ed.compare) ? 'on' : ''}" data-tool="${key}" title="${title}">${ICON[key]}${name}</div>`;
+  const tool = (key, name, title) => `<div class="t ${ed.tool === key || (key === 'compare' && ed.compare) ? 'on' : ''}" data-tool="${key}" title="${name} · ${title}">${ICON[key]}<span>${name}</span></div>`;
   const cats = D.categories();
   root.innerHTML = `
     <aside class="side">
@@ -119,10 +122,10 @@ function room(root) {
     </aside>
     <div class="canvas ${ed.space ? 'grab' : ''} ${ed.preview ? 'clean' : ''} tool-${ed.tool}" id="canvas">${canvasSVG(ch, s, d, nodes, g)}
       <button class="previewbtn ${ed.preview ? 'on' : ''}" id="previewbtn" title="See the letter big and clean, without points or guides (P)">${ed.preview ? 'Back to editing' : 'Preview'}</button>
-      <div class="crumb"><b>${shown(ch)}</b>${ed.variant ? ' · ' + esc(vars[ed.variant].name) : ''} &nbsp;·&nbsp; ${E.weightName(s)} &nbsp;·&nbsp; ${nodes.length} points &nbsp;·&nbsp; ${A().KIND[g.kind].toLowerCase()}${D.hasMaster(ch) ? ({ simplified: ' · redrawn with fewer points', tidied: ' · tidied', water: ' · reshaped in water' }[E.masterPair(ch).source] || ' · drawing brought in') : ''}</div>
+      <div class="crumb"><b>${shown(ch)}</b>${ed.variant ? ' · ' + esc(vars[ed.variant].name) : ''} &nbsp;·&nbsp; ${E.weightName(s)} &nbsp;·&nbsp; ${nodes.length} points &nbsp;·&nbsp; ${A().KIND[g.kind].toLowerCase()}${D.hasMaster(ch) ? ({ simplified: ' · redrawn with fewer points', tidied: ' · tidied', water: ' · reshaped in water', smoothed: ' · smoothed' }[E.masterPair(ch).source] || ' · drawing brought in') : ''}</div>
       ${guidesFor(ch).map(([n, y]) => `<div class="pill ${n === 'Middle' ? 'faint' : ''}" data-y="${y}">${n}</div>`).join('')}
       <div class="hint" id="hint">${hintFor()}</div>
-      <div class="tools" id="tools"><div class="seg s modeseg" title="W · the same letter, edited point by point or in water"><b class="on">Points</b><b data-mode="water">Water</b></div><i class="tsep"></i>${TOOLS.map(([k, n, t]) => tool(k, n, t)).join('')}</div>
+      <div class="tools compact" id="tools"><div class="seg s modeseg" title="W · the same letter, edited point by point or in water"><b class="on">Points</b><b data-mode="water">Water</b></div><i class="tsep"></i>${TOOLS.map(([k, n, t]) => tool(k, n, t)).join('')}</div>
       <div class="preview">
         <div class="pv"><div class="box">${glyphSVG(ch, s, { box: 'metrics', d })}</div>Final</div>
         <div class="pv blur"><div class="box">${glyphSVG(ch, s, { box: 'metrics', d })}</div>Squint</div>
@@ -174,6 +177,7 @@ function toWater() { const { S, go } = A(); if (window.AquaCreate && window.Aqua
 function setTool(t) {
   if (t === 'compare') ed.compare = !ed.compare; else ed.tool = t;
   ed.measure = null;
+  if (t === 'smooth') smoothRun(); smoothBar();
   redrawCanvas(); document.querySelectorAll('#tools .t').forEach(x => x.classList.toggle('on', x.dataset.tool === ed.tool || (x.dataset.tool === 'compare' && ed.compare)));
   const cv = document.getElementById('canvas'); if (cv) cv.className = `canvas ${ed.space ? 'grab' : ''} tool-${ed.tool}`;
   const h = document.getElementById('hint'); if (h) h.textContent = hintFor();
@@ -201,7 +205,7 @@ function ghosts(ch, s) {
 function canvasSVG(ch, s, d, nodes, g) {
   const b = E.bbox(d), v = viewBox(ch, s, g, b); ed.view = v;
   const R = 7.5 / v.k, SW = 2.2 / v.k, far = 4000;
-  const before = ed.compare ? outlineBefore(ch, s) : null;
+  const before = ed.compare ? outlineBefore(ch, s) : smoothing(ch) ? E.outline(ch, s, ed.variant) : null;
   const marks = ed.marks ? H.marks(ch, s) : [];
   let dark = []; try { const f = AU.audit(ch, s).findings.find(x => x.law === 'crowding' && !x.ok); dark = f && f.nodes ? f.nodes : []; } catch {}
   const mq = ed.marquee;
@@ -406,6 +410,49 @@ function bindCanvas() {
 }
 
 
+
+// ── Smooth: Illustrator's Simplify for a whole letter ──
+// A bar floats over the canvas while the tool is on: the slider runs from "closer to the drawing"
+// (more points) to "smoother" (fewer); the lightning button finds the smoothest outline that
+// stays close; the grid is where every point lands. The canvas shows the result live, the old
+// outline in red behind it; Enter (or Keep) makes it the letter's drawing at every weight, Esc
+// (or the tool's own key again) lets it go. Undo brings the old drawing back.
+function smoothRun() {
+  const { S } = A(), ch = S.glyph; ed.sm.ch = ch;
+  const o = { grid: ed.sm.grid, black: E.outline(ch, 106, ed.variant), light: E.outline(ch, 53, ed.variant) };
+  ed.sm.r = ed.sm.auto ? E.smoothAuto(ch, o) : E.smoothPair(ch, Object.assign({ smooth: ed.sm.v }, o));
+  if (ed.sm.auto && ed.sm.r) ed.sm.v = ed.sm.r.smooth;
+  ed.sm.before = flatNodes(E.outline(ch, 106, ed.variant)).length;
+}
+function smoothBar() {
+  const cv = document.getElementById('canvas'); if (!cv) return;
+  let bar = document.getElementById('smoothbar');
+  if (ed.tool !== 'smooth') { if (bar) bar.remove(); return; }
+  if (!bar) { bar = document.createElement('div'); bar.id = 'smoothbar'; cv.appendChild(bar); }
+  const r = ed.sm.r;
+  bar.innerHTML = `<span class="sm-ico" title="Closer to the drawing">${'<svg viewBox="0 0 20 20"><path d="M3 13l4-6 3 5 3-6 4 7"/></svg>'}</span>
+    <input type="range" min="0" max="1" step="0.01" value="${ed.sm.v}" id="smv" title="Smoother, fewer points →">
+    <span class="sm-ico" title="Smoother">${'<svg viewBox="0 0 20 20"><path d="M3 12c2-5 4-5 7 0s5 5 7 0"/></svg>'}</span>
+    <b class="sm-auto ${ed.sm.auto ? 'on' : ''}" id="smauto" title="Auto: the smoothest outline that stays close to the drawing">${'<svg viewBox="0 0 20 20"><path d="M2 13c2-5 4-5 6 0"/><circle cx="14" cy="13" r="4"/><path d="M14.8 10.6l-2 2.6h2.2l-2 2.6"/></svg>'}</b>
+    <span class="sm-pct">${Math.round(ed.sm.v * 100)} %</span>
+    <label class="sm-grid" title="Every point lands on this grid">grid <select id="smgrid">${[[0, 'off'], [1, '1'], [2, '2'], [5, '5'], [10, '10']].map(([g, n]) => `<option value="${g}" ${ed.sm.grid === g ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <span class="sm-info">${r ? `${ed.sm.before} → <b>${r.points}</b> points · within ${r.dev} units` : 'Light and Black must have the same points first'}</span>
+    <b class="sm-btn" id="smcancel">Cancel</b><b class="sm-btn keep" id="smkeep">Keep</b>`;
+  let raf = 0;
+  bar.querySelector('#smv').oninput = e => { ed.sm.v = +e.target.value; ed.sm.auto = false; bar.querySelector('.sm-pct').textContent = Math.round(ed.sm.v * 100) + ' %'; bar.querySelector('#smauto').classList.remove('on');
+    cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { smoothRun(); redrawCanvas(); const i = bar.querySelector('.sm-info'); if (i) i.innerHTML = ed.sm.r ? `${ed.sm.before} → <b>${ed.sm.r.points}</b> points · within ${ed.sm.r.dev} units` : ''; }); };
+  bar.querySelector('#smauto').onclick = () => { ed.sm.auto = true; smoothRun(); redrawCanvas(); smoothBar(); };
+  bar.querySelector('#smgrid').onchange = e => { ed.sm.grid = +e.target.value; smoothRun(); redrawCanvas(); smoothBar(); };
+  bar.querySelector('#smkeep').onclick = () => smoothApply();
+  bar.querySelector('#smcancel').onclick = () => smoothCancel();
+}
+function smoothApply() {
+  const { S } = A(), r = ed.sm.r; if (!r || ed.sm.ch !== S.glyph) return;
+  const res = D.smoothApply(S.glyph, r);
+  ed.sm.r = null; setTool('select');
+  if (res && res.ok) { ed.flashFor = S.glyph; ed.flash = `Smoothed: ${res.before} → ${res.points} points, every point on the grid. Undo (Cmd/Ctrl+Z) brings the old drawing back.`; renderInspector(); }
+}
+function smoothCancel() { ed.sm.r = null; setTool('select'); }
 // ── Grow / shrink: a round brush that pushes the outline out (or in, with Alt) where it passes ──
 // Every point inside the circle moves along the outline's outward normal, most at the centre
 // and nothing at the rim. The push is given at the thickness on screen; with "every weight" on,
@@ -522,7 +569,7 @@ function renderInspector() {
     <div class="btn ${edited ? '' : 'off'}" data-act="reset">Start this letter over</div>
     <div class="btn pri" data-act="tidy" title="A point on every outer edge with level or upright handles, corners kept sharp, lines kept straight, crowded points merged, the same in both weights">Tidy up · polish the points (${nodes.length} now)</div>
     ${ed.flash && ed.flashFor === ch ? `<p class="small sub" style="margin:6px 0 0">${esc(ed.flash)}</p>` : ''}
-    ${D.hasMaster(ch) ? `<div class="btn" data-act="forget" title="Go back to the drawing the Studio had before${E.masterPair(ch).source === 'imported' ? ' you brought this one in' : ' the redraw'}">${{ simplified: 'Forget the redraw', tidied: 'Forget the tidy', water: 'Forget the water reshape' }[E.masterPair(ch).source] || 'Forget the imported drawing'}</div>` : ''}
+    ${D.hasMaster(ch) ? `<div class="btn" data-act="forget" title="Go back to the drawing the Studio had before${E.masterPair(ch).source === 'imported' ? ' you brought this one in' : ' the redraw'}">${{ simplified: 'Forget the redraw', tidied: 'Forget the tidy', water: 'Forget the water reshape', smoothed: 'Forget the smoothing' }[E.masterPair(ch).source] || 'Forget the imported drawing'}</div>` : ''}
     ${E.extraChars().includes(ch) ? `<div class="btn" data-act="dropx" title="Aqua's rules keep drawing it; it just leaves the set">Take ${shown(ch)} out of the set</div>` : ''}
     ${healthLines(S.health[ch])}
     ${(() => { const r = AU.audit(ch, s); if (!r) return ''; return `<h6 style="margin-top:14px">Optical · at thickness ${s}</h6><div class="health">${r.findings.map(f => `<b class="${f.ok ? '' : 'w'}">${f.ok ? '✓' : '!'}</b>${esc(f.text)}<br>`).join('')}</div>`; })()}
@@ -613,9 +660,12 @@ function deleteSelection() {
 // keys
 function keydown(e) {
   const { S } = A(); if (S.room !== 'Glyphs' || S.newKey) return false;
-  if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement && document.activeElement.tagName)) return false;
+  if (/TEXTAREA|SELECT/.test(document.activeElement && document.activeElement.tagName) || (document.activeElement && document.activeElement.tagName === 'INPUT' && document.activeElement.type !== 'range')) return false;
+  if (document.activeElement && document.activeElement.type === 'range' && !(ed.tool === 'smooth' && (e.key === 'Enter' || e.key === 'Escape'))) return false;
   const ch = S.glyph, s = S.stem, n = flatNodes(outlineNow(ch, s)).length, mod = e.metaKey || e.ctrlKey;
   const arrows = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+  if (ed.tool === 'smooth' && e.key === 'Enter') { smoothApply(); return true; }
+  if (ed.tool === 'smooth' && e.key === 'Escape') { smoothCancel(); return true; }
   if (e.key === ' ' && !e.repeat) { ed.space = true; const cv = document.getElementById('canvas'); if (cv) cv.classList.add('grab'); return true; }
   if (arrows[e.key] && ed.sel.size) { const m = e.shiftKey ? 10 : 1; nudgeSel(arrows[e.key][0] * m, arrows[e.key][1] * m); return true; }
   if (e.key === 'Tab' && n) { const cur = ed.sel.size ? Math.max(...ed.sel) : -1; ed.sel = new Set([((cur + (e.shiftKey ? -1 : 1)) + n) % n]); redrawCanvas(); renderInspector(); return true; }
@@ -628,7 +678,7 @@ function keydown(e) {
   if (mod) return false;
   const k = e.key.toLowerCase();
   if (k === 'w') { toWater(); return true; }
-  const tools = { v: 'select', a: 'addpoint', m: 'move', n: 'nudge', r: 'measure', c: 'compare', b: 'swell' };
+  const tools = { v: 'select', a: 'addpoint', m: 'move', n: 'nudge', r: 'measure', c: 'compare', b: 'swell', s: 'smooth' };
   if (tools[k]) { setTool(tools[k]); return true; }
   if (e.key === '+' || e.key === '=') { zoomBy(1.25); return true; }
   if (e.key === '-') { zoomBy(0.8); return true; }

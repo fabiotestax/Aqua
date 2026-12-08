@@ -159,6 +159,17 @@ function tidy(ch) {
   commit(`Tidy ${ch}: ${before} → ${r.points} points`);
   return { ok: true, before, points: r.points, dev: r.dev };
 }
+// Smooth (the Glyphs room's Smooth bar): the result becomes the letter's drawn masters, like a tidy
+function smoothApply(ch, r) {
+  if (!r || !E.sameSkeleton(r.black, r.light).ok) return { ok: false };
+  const before = E.parsePath(E.outline(ch, 106)).reduce((k, x) => k + x.length, 0);
+  const ng = E.newGlyphFor(ch), all = E.newGlyphs(), key = ng && Object.keys(all).find(k => all[k] === ng);
+  if (ng && ng.kind === 'water' && key) { if (!doc.newGlyphs) doc.newGlyphs = {}; doc.newGlyphs[key] = Object.assign({}, ng, { masters: { black: r.black, light: r.light } }); delete doc.newGlyphs[key].builtin; }
+  else { const cur = E.masterPair(ch); doc.masters[ch] = { black: r.black, regular: r.light, source: 'smoothed', when: new Date().toISOString().slice(0, 10), from: cur ? cur.source : 'rules' }; }
+  const g = doc.glyphs[ch]; if (g) for (const v of g.variants) { v.light = {}; v.black = {}; delete v.regular; delete v.ops; }
+  commit(`Smooth ${ch}: ${before} → ${r.points} points`);
+  return { ok: true, before, points: r.points };
+}
 // A letter of the set brought back from the water (Glyphs room, Water): its new outlines become
 // its drawn masters, like a tidy, and its point edits are cleared (they are in the drawing now),
 // so it can go on being edited point by point. forgetMaster brings the old drawing back.
@@ -252,5 +263,5 @@ return { init, get, commit, live, undo, redo, canUndo, canRedo, lastLabel, dirty
          setFromInk, setShape, setKern, setSide, resetSpacing, spacingChanges, spacing: spacingDoc,
          newGlyphs, addNewGlyph, updateNewGlyph, setStrokes, removeNewGlyph,
          insertNode, deleteNodes, hasOps, nudgeMany, categories, setCategories, categoryOf, setCategory,
-         extras, addExtra, addExtras, removeExtra, setWaterMaster, moveHandles, resetHandles, addContours, clip, DEFAULT_CATEGORIES };
+         extras, addExtra, addExtras, removeExtra, setWaterMaster, smoothApply, moveHandles, resetHandles, addContours, clip, DEFAULT_CATEGORIES };
 });

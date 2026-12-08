@@ -514,6 +514,24 @@ await p.evaluate(() => { window.AquaDoc.clearAll(); });
   ok(await p.evaluate(() => window.AquaStudio.S.room === 'Glyphs' && window.AquaEngine.masterPair('q').source === 'water' && !!document.querySelector('#nodes .node')), '"Put it back" returns the q to its points, ready to edit');
   await p.evaluate(() => { window.AquaDoc.clearAll(); }); }
 
+// ── Smooth (Fabio, 8 Dec: Illustrator's Simplify, every point on the grid) ──
+{ await p.evaluate(() => { window.AquaStudio.setGlyph('b'); window.AquaStudio.setStem(106); window.AquaStudio.go('Glyphs'); }); await p.waitForTimeout(150);
+  await p.keyboard.press('s'); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => !!document.getElementById('smoothbar') && !!window.AquaEditor.state.sm.r), 'S opens the Smooth bar with a live result');
+  await p.click('#smauto'); await p.waitForTimeout(300);
+  const r = await p.evaluate(() => { const r = window.AquaEditor.state.sm.r, E = window.AquaEngine; const P = E.parsePath(r.black).flat().map(g => g[0]).concat(E.parsePath(r.light).flat().map(g => g[0]));
+    return { ok: E.sameSkeleton(r.black, r.light).ok, grid: P.every(q => Math.abs(q[0] / 2 - Math.round(q[0] / 2)) < 1e-6 && Math.abs(q[1] / 2 - Math.round(q[1] / 2)) < 1e-6), dev: r.dev,
+      straight: E.parsePath(r.black).flat().some(g => Math.abs(g[0][0] - 380) < 1e-6 && Math.abs(g[3][0] - 380) < 1e-6) }; });
+  ok(r.ok && r.grid && r.dev <= 4, `Auto smooths the b within ${r.dev} units, every point on the 2-unit grid, both weights matching`);
+  ok(r.straight, 'the b\'s straight right side stays a true vertical');
+  await p.click('#smkeep'); await p.waitForTimeout(200);
+  ok(await p.evaluate(() => window.AquaEngine.masterPair('b').source === 'smoothed' && !document.getElementById('smoothbar') && window.AquaEditor.state.tool === 'select'), 'Keep makes it the b\'s drawing and closes the bar');
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(150);
+  ok(await p.evaluate(() => window.AquaEngine.masterPair('b').source !== 'smoothed'), 'undo brings the old b back');
+  await p.keyboard.press('s'); await p.waitForTimeout(200); await p.keyboard.press('Escape'); await p.waitForTimeout(100);
+  ok(await p.evaluate(() => !document.getElementById('smoothbar') && window.AquaEngine.masterPair('b').source !== 'smoothed'), 'Esc lets it go');
+  await p.evaluate(() => window.AquaDoc.clearAll()); }
+
 // ── Built water: a drop dropped near the tip of the b's ascender snaps onto the stem's axis, becomes
 // its end, and the end comes out symmetric at Black and at Light (Fabio, 8 Dec: no Comic Sans) ──
 { await p.evaluate(() => { window.AquaStudio.setGlyph('b'); window.AquaStudio.go('Glyphs'); }); await p.waitForTimeout(150);

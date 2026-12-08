@@ -213,6 +213,15 @@ end it gets `cap: 'top' | 'bottom'`, and `waterBodies` trims the letter's body b
 centre over the drop's width + 0.8 s. Threads are skipped between bodies that already overlap.
 `waterSplice` plans the changed runs on both weights together (pieces split until both miss by
 < 1 unit), pairing the weights by a half-length, half-turning measure.
+**Smooth** (8 December, S in the Glyphs room, `smoothBar` / `smoothRun` / `smoothApply` in
+editor.js, `D.smoothApply`, engine `smoothPair(ch, { smooth, grid })` / `smoothAuto`): both weights
+sampled by Black's length; straight segments of the drawing (handles on the chord, ≥ 20 units)
+kept as exact lines with their own end points; Taubin smoothing (60·smooth passes) with corners
+and lines held; a point at every corner (> 45° over 4 samples), line end and extreme (judged ±4
+samples, ≥ 0.4 unit each way); pieces split until both weights stay within 0.5 + 6·smooth;
+then every point snapped to the grid and the curves refitted to it. Saved as masters with
+source 'smoothed'. (Also fixed: masterPair's polish plan is cached as 'rules:<ch>', so the
+rules' s no longer replays the reshaped s's plan.)
 **Tidy anywhere:** `tidyPair(ch, neat)` / `tidyGlyph(ch)` in the engine redraw any glyph with
 `waterFit` (both weights sampled by Black's arc length, straight stretches kept straight);
 `D.tidy(ch)` makes a 'tidied' master pair (or a poured glyph's masters) and clears its point

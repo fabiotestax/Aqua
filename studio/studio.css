@@ -438,3 +438,14 @@ kbd { font: 11px/1 -apple-system, Inter, Helvetica, sans-serif; background: var(
 /* Built water: the construction grid and the stems' axes */
 .cgrid { stroke: var(--blue); stroke-opacity: 0.09; stroke-width: 0.6; vector-effect: non-scaling-stroke; }
 .caxis { stroke: var(--blue); stroke-opacity: 0.45; stroke-dasharray: 6 5; stroke-width: 1; vector-effect: non-scaling-stroke; }
+
+/* the Smooth bar, floating over the canvas as Illustrator's Simplify */
+#smoothbar { position: absolute; top: 14px; left: 14px; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--panel, var(--bg)); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.12); font-size: 12px; flex-wrap: wrap; max-width: calc(100% - 28px); }
+#smoothbar svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; display: block; }
+#smoothbar input[type=range] { width: 160px; }
+#smoothbar .sm-auto { cursor: pointer; padding: 3px; border-radius: 6px; }
+#smoothbar .sm-auto.on { background: var(--blue); color: #fff; }
+#smoothbar .sm-pct { min-width: 38px; font-variant-numeric: tabular-nums; }
+#smoothbar .sm-info { color: var(--sub, #888); }
+#smoothbar .sm-btn { cursor: pointer; padding: 5px 10px; border-radius: 7px; border: 1px solid var(--line); font-weight: 500; }
+#smoothbar .sm-btn.keep { background: var(--blue); color: #fff; border-color: var(--blue); }

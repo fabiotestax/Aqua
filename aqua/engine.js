@@ -2176,7 +2176,7 @@ function masterPair(ch) {
   const m = DOC.masters[ch] || BAKED.masters[ch];
   if (m) return { black: m.black, regular: m.regular, source: m.source || 'imported' };
   for (const n in MASTERS) if (MASTERS[n].ch === ch) return { black: MASTERS[n].black, regular: MASTERS[n].regular, source: 'drawn' };
-  const at = s => ch === 'g' ? offsetPath(REF22, Math.max(0, (107.4 - s) / 2.09), true) : RULES[ch] ? (POLISH.has(ch) ? polishPath(ch, RULES[ch](s), () => RULES[ch](106)) : RULES[ch](s)) : null;
+  const at = s => ch === 'g' ? offsetPath(REF22, Math.max(0, (107.4 - s) / 2.09), true) : RULES[ch] ? (POLISH.has(ch) ? polishPath('rules:' + ch, RULES[ch](s), () => RULES[ch](106)) : RULES[ch](s)) : null;
   const b = at(106), r = at(53);
   return b && r ? { black: serializePath(parsePath(b)), regular: serializePath(parsePath(r)), source: ch === 'g' ? 'offset' : 'rules' } : null;
 }
@@ -3618,6 +3618,97 @@ function tidyPair(ch, neat, s0) {
   if (!sameSkeleton(black, regular).ok) return null;
   return { black, regular, neat, dev: Math.round(dev * 10) / 10, points: parsePath(black).reduce((k, x) => k + x.length, 0) };
 }
+// Smooth (the Glyphs room's Smooth bar, as Illustrator's Simplify): the letter is sampled at
+// both weights by Black's length, smoothed (Taubin: no shrinking) except at its corners, and
+// redrawn with a point at every corner and every extreme, and more only where a curve would miss
+// the smoothed line by more than the tolerance at either weight. `smooth` 0..1 sets both the
+// smoothing and the tolerance. Every point lands on the grid (`grid` units, 0 for none), an
+// extreme's handles lie level or upright, a near-straight piece is a straight line. Same plan at
+// Black and Light, so the letter keeps blending.
+function smoothPair(ch, opts = {}) {
+  const sm = Math.max(0, Math.min(1, opts.smooth == null ? 0.5 : opts.smooth)), grid = opts.grid == null ? 10 : opts.grid;
+  const b = opts.black || outline(ch, 106), l = opts.light || outline(ch, 53); if (!b || !l || !sameSkeleton(b, l).ok) return null;
+  const B = parsePath(b), L = parsePath(l), fb = [], fl = []; let dev = 0;
+  const tol = 0.5 + 6 * sm, iters = Math.round(sm * 60), snap = v => grid > 0 ? Math.round(v / grid) * grid : Math.round(v * 10) / 10;
+  for (let ci = 0; ci < B.length; ci++) {
+    const pb = flattenSub(B[ci], 8), pl = flattenSub(L[ci], 8), n0 = pb.length;
+    if (n0 < 8) { fb.push(B[ci]); fl.push(L[ci]); continue; }
+    const cum = [0]; for (let k = 1; k <= n0; k++) cum.push(cum[k - 1] + Math.hypot(pb[k % n0][0] - pb[k - 1][0], pb[k % n0][1] - pb[k - 1][1]));
+    const len = cum[n0], N = Math.max(48, Math.min(600, Math.round(len / 3))), Bu = [], Lu = []; let j = 0;
+    for (let k = 0; k < N; k++) { const t = len * k / N; while (cum[j + 1] < t) j++; const u = (t - cum[j]) / ((cum[j + 1] - cum[j]) || 1), a = j % n0, c = (j + 1) % n0;
+      Bu.push([pb[a][0] + (pb[c][0] - pb[a][0]) * u, pb[a][1] + (pb[c][1] - pb[a][1]) * u]); Lu.push([pl[a][0] + (pl[c][0] - pl[a][0]) * u, pl[a][1] + (pl[c][1] - pl[a][1]) * u]); }
+    const at = (P, i) => P[(i % N + N) % N];
+    // straight stretches of the drawing (a segment whose handles lie on its chord, 20 units or
+    // longer): kept as exact lines, their ends become points, the curves either side meet them
+    // in line, and nothing in them is smoothed
+    const lines = []; { let acc = 0; for (let k = 0; k < B[ci].length; k++) { const sg = B[ci][k], segLen = cum[Math.min(n0, (k + 1) * 8)] - cum[k * 8];
+      const [p0, c1, c2, p3] = sg, dx = p3[0] - p0[0], dy = p3[1] - p0[1], Lc = Math.hypot(dx, dy) || 1, offc = c => Math.abs((c[0] - p0[0]) * dy - (c[1] - p0[1]) * dx) / Lc;
+      if (Lc >= 20 && offc(c1) < 0.5 && offc(c2) < 0.5) { const i0 = Math.round(cum[k * 8] / len * N) % N, i1 = Math.round(cum[Math.min(n0, (k + 1) * 8)] / len * N) % N; lines.push({ i0, i1, dir: [dx / Lc, dy / Lc] });
+        // the line's ends are the drawing's own points, exactly, at both weights
+        const lp = L[ci][k]; Bu[i0] = p0.slice(); Bu[i1] = p3.slice(); Lu[i0] = lp[0].slice(); Lu[i1] = lp[3].slice(); }
+      acc += segLen; } }
+    const inLine = i => lines.find(r => r.i0 <= r.i1 ? i > r.i0 && i < r.i1 : i > r.i0 || i < r.i1);
+    // corners: a turn of more than 45° within four samples either side, at Black
+    const ang = (P, i, w) => { const a = at(P, i - w), o = at(P, i), c = at(P, i + w); const u = Math.atan2(c[1] - o[1], c[0] - o[0]) - Math.atan2(o[1] - a[1], o[0] - a[0]); return Math.abs(Math.atan2(Math.sin(u), Math.cos(u))); };
+    let corners = []; for (let i = 0; i < N; i++) { const t = ang(Bu, i, 4); if (t > 0.8 && t >= ang(Bu, i - 1, 4) && t >= ang(Bu, i + 1, 4)) corners.push(i); }
+    corners = corners.filter((c, k) => k === 0 || c - corners[k - 1] > 4);
+    const pinned = new Set(); corners.forEach(c => { for (let d = -1; d <= 1; d++) pinned.add((c + d + N) % N); });
+    for (let i = 0; i < N; i++) if (inLine(i) || lines.some(r => r.i0 === i || r.i1 === i)) pinned.add(i);
+    // Taubin smoothing, corners held
+    const SB = Bu.map(q => q.slice()), SL = Lu.map(q => q.slice());
+    for (const P of [SB, SL]) for (let it = 0; it < iters; it++) for (const f of [0.5, -0.53]) { const C = P.map(q => q.slice());
+      for (let i = 0; i < N; i++) { if (pinned.has(i)) continue; const a = C[(i - 1 + N) % N], c = C[(i + 1) % N]; P[i][0] = C[i][0] + f * ((a[0] + c[0]) / 2 - C[i][0]); P[i][1] = C[i][1] + f * ((a[1] + c[1]) / 2 - C[i][1]); } }
+    // extremes at Black (x or y direction turning), kept clear of corners
+    // an extreme is where the line really turns back in x or y: judged 4 samples either side, and
+    // at least a unit each way, so a straight side's tiny ripples are not taken for one
+    const ext = new Map(); for (let i = 0; i < N; i++) { const a = at(SB, i - 4), o = at(SB, i), c = at(SB, i + 4), a1 = at(SB, i - 1), c1 = at(SB, i + 1);
+      const ey = (o[1] - a[1]) * (c[1] - o[1]) < 0 && Math.abs(o[1] - a[1]) > 0.4 && Math.abs(c[1] - o[1]) > 0.4 && Math.abs(o[1] - c1[1]) <= Math.abs(o[1] - a1[1]) + 1e-9 ? 1 : 0;
+      const ex = (o[0] - a[0]) * (c[0] - o[0]) < 0 && Math.abs(o[0] - a[0]) > 0.4 && Math.abs(c[0] - o[0]) > 0.4 ? 1 : 0;
+      if (ey) { const yv = P => P[1]; const up = c[1] > o[1]; let m = i; for (let d = -3; d <= 3; d++) { const q = at(SB, i + d); if (up ? q[1] < at(SB, m)[1] : q[1] > at(SB, m)[1]) m = (i + d + N) % N; } ext.set(m, 'h'); }
+      else if (ex) { const right = c[0] > o[0]; let m = i; for (let d = -3; d <= 3; d++) { const q = at(SB, i + d); if (right ? q[0] < at(SB, m)[0] : q[0] > at(SB, m)[0]) m = (i + d + N) % N; } ext.set(m, 'v'); } }
+    const lineEnd = new Map(); lines.forEach(r => { lineEnd.set(r.i0, r.dir); lineEnd.set(r.i1, r.dir); });
+    for (const i of [...ext.keys()]) if (inLine(i)) ext.delete(i);
+    const near = (i, set) => set.some(c => Math.min(Math.abs(c - i), N - Math.abs(c - i)) < 4);
+    let br = [...new Set([...corners, ...lineEnd.keys(), ...[...ext.keys()].filter(i => !near(i, corners) && !near(i, [...lineEnd.keys()]))])].sort((x, y) => x - y);
+    br = br.filter((c, k) => k === 0 || c - br[k - 1] > 5); if (br.length > 1 && br[0] + N - br[br.length - 1] <= 5) br.pop(); if (!br.length) br = [0];
+    const kind = i => corners.includes(i) ? 'corner' : lineEnd.has(i) ? 'line' : ext.get(i) || 'smooth';
+    // split runs until both weights follow within the tolerance
+    const sub = (P, i0, i1) => { const out = []; for (let k = i0; k <= (i1 > i0 ? i1 : i1 + N); k++) out.push(at(P, k)); return out; };
+    const lineTan = (P, i, sgn) => { const d = lineEnd.get(i), o = at(P, i), q = at(P, i + 3 * sgn); const t = [d[0], d[1]]; return (q[0] - o[0]) * t[0] + (q[1] - o[1]) * t[1] >= 0 ? t : [-t[0], -t[1]]; };
+    const tanOut = (P, i, k) => { if (k === 'line') return lineTan(P, i, 1); const o = at(P, i), q = at(P, i + 3); if (k === 'h') return [Math.sign(q[0] - o[0]) || 1, 0]; if (k === 'v') return [0, Math.sign(q[1] - o[1]) || 1]; if (k === 'corner') return unitV([q[0] - o[0], q[1] - o[1]]); const a = at(P, i - 1), c = at(P, i + 1); return unitV([c[0] - a[0], c[1] - a[1]]); };
+    const tanIn = (P, i, k) => { if (k === 'line') return lineTan(P, i, -1); const o = at(P, i), q = at(P, i - 3); if (k === 'h') return [Math.sign(q[0] - o[0]) || -1, 0]; if (k === 'v') return [0, Math.sign(q[1] - o[1]) || -1]; if (k === 'corner') return unitV([q[0] - o[0], q[1] - o[1]]); const a = at(P, i - 1), c = at(P, i + 1); return unitV([a[0] - c[0], a[1] - c[1]]); };
+    const fitPiece = (P, i0, i1, sp0, sp1) => { const pts = sub(P, i0, i1); pts[0] = sp0; pts[pts.length - 1] = sp1;
+      const dx = sp1[0] - sp0[0], dy = sp1[1] - sp0[1], L2 = Math.hypot(dx, dy) || 1; let off = 0; for (const q of pts) off = Math.max(off, Math.abs((q[0] - sp0[0]) * dy - (q[1] - sp0[1]) * dx) / L2);
+      if (off < 0.6 + sm) return { b: [sp0, [sp0[0] + dx / 3, sp0[1] + dy / 3], [sp0[0] + 2 * dx / 3, sp0[1] + 2 * dy / 3], sp1], err: off, at: (pts.length / 2) | 0 };
+      return fitBest(pts, tanOut(P, i0, kind(i0)), tanIn(P, i1, kind(i1)), 4); };
+    const snapP = q => [snap(q[0]), snap(q[1])];
+    let plan = br.slice(), segs;
+    for (let guard = 0; guard < 80; guard++) {
+      segs = plan.map((i0, k) => { const i1 = plan[(k + 1) % plan.length], e1 = plan.length === 1 ? i0 + N : i1;
+        const fbz = fitPiece(SB, i0, e1, at(SB, i0), at(SB, e1)), flz = fitPiece(SL, i0, e1, at(SL, i0), at(SL, e1)); return { i0, e1, fbz, flz }; });
+      let worst = null; segs.forEach(g => { const e = Math.max(g.fbz.err, g.flz.err), span = (g.e1 - g.i0 + N) % N || N; if (e > tol && span > 6 && (!worst || e > worst.e)) worst = { e, g }; });
+      if (!worst) break;
+      const g = worst.g, a = (g.fbz.err >= g.flz.err ? g.fbz.at : g.flz.at) || 1, span = (g.e1 - g.i0 + N) % N || N, mid = (g.i0 + Math.max(2, Math.min(span - 2, a))) % N;
+      if (plan.includes(mid)) break; plan.push(mid); plan.sort((x, y) => x - y);
+    }
+    // the plan settled, every point goes onto the grid and the curves are fitted again to it
+    segs = segs.map(g => ({ i0: g.i0, e1: g.e1, fbz: fitPiece(SB, g.i0, g.e1, snapP(at(SB, g.i0)), snapP(at(SB, g.e1))), flz: fitPiece(SL, g.i0, g.e1, snapP(at(SL, g.i0)), snapP(at(SL, g.e1))) }));
+    fb.push(segs.map(g => [...g.fbz.b, 'C'])); fl.push(segs.map(g => [...g.flz.b, 'C']));
+    // how far the new outline strays from the drawing as it was
+    for (const [sgs, P] of [[segs.map(g => g.fbz.b), Bu], [segs.map(g => g.flz.b), Lu]]) for (const sg of sgs) for (let q = 1; q < 6; q++) {
+      const pnt = bezAt(sg, q / 6); let best = Infinity; for (let k = 0; k < N; k++) { const a = P[k], c = P[(k + 1) % N], dx = c[0] - a[0], dy = c[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((pnt[0] - a[0]) * dx + (pnt[1] - a[1]) * dy) / L2)); best = Math.min(best, Math.hypot(pnt[0] - a[0] - t * dx, pnt[1] - a[1] - t * dy)); }
+      dev = Math.max(dev, best); }
+  }
+  const black = serializePath(fb), light = serializePath(fl);
+  if (!sameSkeleton(black, light).ok) return null;
+  return { black, light, smooth: sm, grid, dev: Math.round(dev * 10) / 10, points: parsePath(black).reduce((k, x) => k + x.length, 0) };
+}
+// Auto: the smoothest setting whose outline stays within about 4 units of the drawing
+function smoothAuto(ch, opts = {}) {
+  let best = null, bs = Infinity;
+  for (const smooth of [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9]) { const r = smoothPair(ch, Object.assign({}, opts, { smooth })); if (!r) continue; const score = r.points + 8 * Math.max(0, r.dev - 4) - 2 * smooth; if (score < bs) { bs = score; best = r; } }
+  return best;
+}
 // the calmest tidy that stays within about 3 units of the drawing
 function tidyGlyph(ch) {
   let best = null, bs = Infinity;
@@ -3663,7 +3754,7 @@ return {
   BUILTIN_GLYPHS, sideOf, setLigatures, ligate, ligatureList, LIGA, tidyPair, tidyGlyph, inTextOf, chooseForms, isArchived, formOf, baseOfForm,
   shapeBody, flattenShapePath, pourSpine, pairFit, loopArea, inPoly, WATER, waterK, waterBodies, waterLoops, waterPath, waterInterpret, waterSpine, waterOutline,
   TILE, strokeDrops, dropsOutline, spinePath, junctions, webs, simplifyPath, simplifyPair, polishPath, POLISH, NONZERO, EXT_DESC, describeGlyph, CAP, newGlyphs, newGlyphFor, allChars, fillRule, spareChars, extraChars,
-  cutDist, cutContours, fieldContours, waterSplice, glyphStems,
+  cutDist, cutContours, fieldContours, waterSplice, glyphStems, smoothPair, smoothAuto,
   BAKED, setDoc, getDoc, serializePath, masterPair, basePath, applyEdits, editAt, TM, applyOps, outline, nearestOnPath,
   normalizeSVGPath, toFontUnits, translatePath, sameSkeleton, RULES,
   SRC, REF22, REF28, thinRatio, contrastK, CONTRAST, SLANT, SL,
