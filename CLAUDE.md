@@ -213,6 +213,13 @@ end it gets `cap: 'top' | 'bottom'`, and `waterBodies` trims the letter's body b
 centre over the drop's width + 0.8 s. Threads are skipped between bodies that already overlap.
 `waterSplice` plans the changed runs on both weights together (pieces split until both miss by
 < 1 unit), pairing the weights by a half-length, half-turning measure.
+**The eraser works in time** (8 December): every drop, pour, shape and cut gets a `z` when it
+first appears (`stampZ` in create.js, `m.seq`); the engine sorts bodies by z and lays each cut
+only over the bodies older than it (`cutFn(m).list`, `cutsBefore`, in both `waterFieldFn` and
+`waterGrid`). Elements without z (saved water glyphs from before) keep the old rule: every cut
+last. A canvas without `seq` takes its cuts as the oldest; the brought-in letter (z 0) is older
+than all. Clean-ups that rebuild a pour carry its z. While reshaping a letter the dim copy behind
+(`refSVG`) is off, and cut edges are no longer flaw-marked (`flaws({ cuts: true })` to ask).
 **Smooth** (8 December, S in the Glyphs room, `smoothBar` / `smoothRun` / `smoothApply` in
 editor.js, `D.smoothApply`, engine `smoothPair(ch, { smooth, grid })` / `smoothAuto`): both weights
 sampled by Black's length; straight segments of the drawing (handles on the chord, ≥ 20 units)

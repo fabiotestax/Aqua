@@ -141,6 +141,10 @@ Switch to **Free** for the exceptions: drops go where you put them and melt in t
 soft way. The choice is kept with the letter, and nothing already in Aqua is ever snapped: the
 grid only shapes what you add.
 
+**The eraser** works as in a drawing program: it takes away what is there now, and anything you
+draw afterwards (a drop, a pour, a rectangle) goes on top, whole. To cut into something new,
+erase after drawing it.
+
 **Water on an empty canvas** pours a new glyph from nothing. Type what you are making
 on the left (a character, or U+ and its code). If Aqua already has it, the canvas says so and
 asks whether this is **a variation** (kept beside the original, as at.alt1 for the @, and

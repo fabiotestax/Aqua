@@ -455,13 +455,13 @@ ok(await p.evaluate(() => {
   const cut = { r: 16, pts: [] }; for (let a = 0; a <= 2 * Math.PI + 0.3; a += 0.08) cut.pts.push({ x: 250 + 30 * Math.cos(a) + (a > 4.5 && a < 6 ? 9 * Math.sin(14 * a) : 0), y: 400 + 45 * Math.sin(a) });
   const rough = l => { let t = 0; const n = l.length; for (let i = 0; i < n; i++) { const a = l[(i - 1 + n) % n], b = l[i], c = l[(i + 1) % n]; const u = Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.atan2(b[1] - a[1], b[0] - a[0]); t += Math.abs(Math.atan2(Math.sin(u), Math.cos(u))); } return t; };
   cr.model = { drops: [], pours: [{ pts }], shapes: [], cuts: [cut], tension: 0.5 };
-  const found = C.flaws().some(f => f.ci != null), before = rough(E.cutContours(cut)[0]);
+  const found = C.flaws({ cuts: true }).some(f => f.ci != null), before = rough(E.cutContours(cut)[0]);
   const m2 = C.calmed(cr.model, 0.68), after = rough(m2.cuts[0].loops[0]);
   cr.model = m2; const fits = E.waterInterpret(cr.model).ok;
   cr.model = { drops: [], pours: [{ pts }], shapes: [], cuts: [JSON.parse(JSON.stringify(cut))], tension: 0.5 }; C.shapeUp();
   const ell = cr.model.cuts[0].loops.some(l => l.length === 64);
   cr.model = keep; return found && after < before * 0.8 && fits && ell;
-}), 'a wobbly cut shows a flaw mark, calms, and Shape up turns its outer edge into an ellipse');
+}), 'a wobbly cut can be found, calms, and Shape up turns its outer edge into an ellipse');
 await p.evaluate(() => { window.AquaCreate.state.tool = 'drop'; window.AquaCreate.state.obj = null; });
 // a ligature: f + i typed together become one glyph
 await p.click('[data-act="fresh"]'); await p.fill('#cr-ch', 'fi'); await p.waitForTimeout(900);
@@ -513,6 +513,14 @@ await p.evaluate(() => { window.AquaDoc.clearAll(); });
   await p.click('#cr-add'); await p.waitForTimeout(500);
   ok(await p.evaluate(() => window.AquaStudio.S.room === 'Glyphs' && window.AquaEngine.masterPair('q').source === 'water' && !!document.querySelector('#nodes .node')), '"Put it back" returns the q to its points, ready to edit');
   await p.evaluate(() => { window.AquaDoc.clearAll(); }); }
+
+// ── the eraser works in time (Fabio, 8 Dec: a rectangle drawn over an erased spot sat behind it) ──
+ok(await p.evaluate(() => { const E = window.AquaEngine, ch = 'k', sh = { type: 'glyph', ch, light: E.outline(ch, 53), regular: E.outline(ch, 78), black: E.outline(ch, 106), grow: 0 };
+  const cut = { r: 40, pts: [{ x: 50, y: 150 }, { x: 50, y: 350 }], z: 1 }, rect = { type: 'rect', x: 50, y: 250, w: 120, h: 500, angle: 0, r: 10, grow: 0, z: 2 };
+  const inside = m => { const L = E.waterLoops(m, 106, 3); let c = 0; for (const l of L) if (E.inPoly([50, 250], l.pts)) c++; return c % 2 === 1; };
+  const m = sh2 => ({ drops: [], pours: [], shapes: sh2, cuts: [cut], tension: 0.5, construct: true });
+  return !inside(m([sh])) && inside(m([sh, rect])) && !inside({ drops: [], pours: [], shapes: [sh, rect], cuts: [Object.assign({}, cut, { z: 3 })], tension: 0.5, construct: true }); }),
+  'an erasure takes away what was there before it, and a rectangle drawn after it stays whole');
 
 // ── Smooth (Fabio, 8 Dec: Illustrator's Simplify, every point on the grid) ──
 { await p.evaluate(() => { window.AquaStudio.setGlyph('b'); window.AquaStudio.setStem(106); window.AquaStudio.go('Glyphs'); }); await p.waitForTimeout(150);

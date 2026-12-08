@@ -59,7 +59,7 @@ const load = () => { try { return JSON.parse(localStorage.getItem('aqua.create')
 const blank = () => ({ ch: '', mode: 'variation', liga: 'always', neat: 0.5, key: null, model: { drops: [], pours: [], shapes: [], cuts: [], tension: 0.5, construct: true }, size: 2, tool: 'select', ref: 0.14, brush: 24 });
 const cr = Object.assign(blank(), load() || {}, { undo: [], redo: [], result: null, spine: false, drag: null, scrub: null, sel: [], view: null, space: false, obj: null, pen: null, meas: null });
 if (cr.tool === 'move') cr.tool = 'select';
-const persist = () => { try { localStorage.setItem('aqua.create', JSON.stringify({ ch: cr.ch, mode: cr.mode, liga: cr.liga, neat: cr.neat, key: cr.key, model: cr.model, size: cr.size, tool: cr.tool, ref: cr.ref, brush: cr.brush })); } catch {} dispatchEvent(new CustomEvent('aqua-create-change', { detail: `Create${cr.ch ? ' · ' + cr.ch : ''}` })); };
+const persist = () => { stampZ(cr.model); try { localStorage.setItem('aqua.create', JSON.stringify({ ch: cr.ch, mode: cr.mode, liga: cr.liga, neat: cr.neat, key: cr.key, model: cr.model, size: cr.size, tool: cr.tool, ref: cr.ref, brush: cr.brush })); } catch {} dispatchEvent(new CustomEvent('aqua-create-change', { detail: `Create${cr.ch ? ' · ' + cr.ch : ''}` })); };
 const clone = o => JSON.parse(JSON.stringify(o));
 function snapshot() { cr.undo.push(clone(cr.model)); if (cr.undo.length > 120) cr.undo.shift(); cr.redo = []; cr.result = null; }
 function undo() { if (!cr.undo.length) return; cr.redo.push(clone(cr.model)); cr.model = cr.undo.pop(); cr.result = null; persist(); A().renderRoom(); }
@@ -96,6 +96,9 @@ const view = () => cr.view || VB;
 function liveD(s, cell) { const m = cr.model; return (m.drops.length || m.pours.length || (m.shapes || []).length) ? E.waterPath(m, s, cell) : ''; }
 function refSVG(s) {
   const ch = cr.ch; if (!ch || cr.ref <= 0) return '';
+  // a letter brought in is in the water itself: a dim copy behind it would only show through
+  // wherever it is erased, and read as a grey object
+  if (reshaping()) return '';
   if (isLiga(ch)) {
     const L = E.layout(ch, s, true);
     if (L.glyphs.length) return `<g style="opacity:${cr.ref}">${L.glyphs.map(g => `<g transform="${g.tf}"><path class="ref" d="${g.d}" fill-rule="${E.fillRule(g.key)}"/></g>`).join('')}</g>`;
@@ -259,7 +262,18 @@ function canvasSVG(s, cell = 4) {
       <g id="spine">${spineSVG(s)}${pointsSVG(s)}</g><g id="nodes">${nodesSVG()}</g>
       <g id="flaws">${flawsSVG()}</g><g id="over">${overSVG()}</g><g id="snapg"></g><circle id="brush" r="${cr.brush}" cx="-9999" cy="-9999"/></g></svg>`;
 }
+// Every drop, pour, shape and cut gets its place in time (z) when it first appears, so an
+// erasure takes away only what was drawn before it. A canvas from before this had no times: its
+// erasures are taken as the oldest (they still cut the letter brought in, which is older than
+// everything), so shapes drawn over them stay whole, which is what was meant (Fabio, 8 Dec).
+function stampZ(m) {
+  if (!m) return;
+  const all = [...(m.drops || []), ...(m.pours || []), ...(m.shapes || []).filter(sh => sh.type !== 'glyph')], cuts = m.cuts || [];
+  if (m.seq == null) { let z = 0; for (const c of cuts) if (c.z == null) c.z = ++z; for (const e of all) if (e.z == null) e.z = ++z; m.seq = z; return; }
+  for (const e of all) if (e.z == null) e.z = ++m.seq; for (const c of cuts) if (c.z == null) c.z = ++m.seq;
+}
 function redraw(fast) {
+  stampZ(cr.model);
   const s = A().S.stem, w = document.getElementById('water'); if (!w) return;
   w.setAttribute('d', liveD(s, fast ? 9 : 4));
   const sp = document.getElementById('spine'); if (sp) sp.innerHTML = fast ? '' : spineSVG(s) + pointsSVG(s);
@@ -347,7 +361,7 @@ function eraseAt(x, y) {
     let order = dense.map((q, k) => k);
     if (sp.closed) { const first = inB.indexOf(true); order = order.slice(first).concat(order.slice(0, first)); }
     let run = [];
-    const flush = () => { if (run.length > 2) { const len = run.reduce((t, q, k) => k ? t + Math.hypot(q[0] - run[k - 1][0], q[1] - run[k - 1][1]) : 0, 0); if (len > 6) out.push({ pts: rdp(run, 1.5).map(q => ({ x: r1(q[0]), y: r1(q[1]), w: Math.round(q[2] * 1000) / 1000 })) }); } run = []; };
+    const flush = () => { if (run.length > 2) { const len = run.reduce((t, q, k) => k ? t + Math.hypot(q[0] - run[k - 1][0], q[1] - run[k - 1][1]) : 0, 0); if (len > 6) out.push({ z: p.z, pts: rdp(run, 1.5).map(q => ({ x: r1(q[0]), y: r1(q[1]), w: Math.round(q[2] * 1000) / 1000 })) }); } run = []; };
     for (const k of order) { if (inB[k]) flush(); else run.push(dense[k]); }
     flush();
   }
@@ -456,7 +470,7 @@ function calmed(base, a) {
     // the width settles toward the stroke's own median, except where a pour starts or ends
     const med = D.map(q => q[2]).sort((x, y) => x - y)[D.length >> 1];
     D.forEach((q, i) => { const endish = !closed && (i < 2 || i > D.length - 3); if (!endish) q[2] += a * 0.7 * (med - q[2]); });
-    return { pts: fromDense(D, closed, 1.5 + a * 7) };
+    return { pts: fromDense(D, closed, 1.5 + a * 7), z: p.z };
   });
   // the eraser's cuts calm too: their outline is smoothed, so a wobbly counter comes out even
   m.cuts = (m.cuts || []).filter(hasCut).map(c => { settleCut(c); c.loops = c.loops.map(l => taubin(l.map(q => q.slice()), true, Math.round(2 + a * 40), 0, l.length - 1, 0)); return roundLoops(c); });
@@ -464,7 +478,7 @@ function calmed(base, a) {
 }
 // Flaws: where the thickness swells or pinches against its surroundings, where the path
 // wobbles, and where one pour restarts on top of another
-function flaws() {
+function flaws(opts) {
   const out = [], m = cr.model, s = A().S.stem;
   m.pours.forEach((p, pi) => {
     if (p.pts.length < 2) return;
@@ -479,8 +493,9 @@ function flaws() {
       if (tw > 0.2 && tw >= Math.abs(turn(i - 1) - ta) && tw >= Math.abs(turn(i + 1) - ta)) out.push({ x: D[i][0], y: D[i][1], kind: 'wobble', pi, i });
     }
   });
-  // wobbles along the edge of a cut (the eraser's hand shows there as a bumpy counter)
-  (m.cuts || []).forEach((c, ci) => {
+  // wobbles along the edge of a cut: not marked unless asked (opts.cuts), since an eraser's edge
+  // is always a hand's; Calm, Refine and Shape up smooth it
+  if (opts && opts.cuts) (m.cuts || []).forEach((c, ci) => {
     if (!hasCut(c)) return;
     const loops = c.loops || E.cutContours(c);
     loops.forEach((l0, li) => {
@@ -533,7 +548,7 @@ function fixFlaw(f) {
     const joined = a.concat(b.slice(1)), pour = { pts: joined };
     const { D, closed } = denseOf(pour); const mid = a.length > 1 ? Math.round(D.length * a.length / joined.length) : 0;
     taubin(D, closed, 10, Math.max(0, mid - 8), Math.min(D.length - 1, mid + 8));
-    m.pours[f.pi] = { pts: fromDense(D, closed, 3) }; m.pours.splice(f.oi, 1);
+    m.pours[f.pi] = { pts: fromDense(D, closed, 3), z: Math.min(m.pours[f.pi].z || 0, (m.pours[f.oi] || {}).z || 0) }; m.pours.splice(f.oi, 1);
     return;
   }
   const p = m.pours[f.pi]; if (!p) return;
@@ -544,7 +559,7 @@ function fixFlaw(f) {
   const L = closed && (lo < 0 || hi >= n) ? 0 : lo, H = closed && (lo < 0 || hi >= n) ? 12 : hi;
   if (f.kind === 'wobble') taubin(R, closed, 12, L, H, 0.5);
   else { const ws = R.filter((q, i) => i < L || i > H).map(q => q[2]); const target = ws.length ? ws.reduce((a, b) => a + b, 0) / ws.length : R[f.i][2]; for (let i = L; i <= H; i++) { const k = 1 - Math.abs(i - (L + H) / 2) / ((H - L) / 2 + 1); R[i][2] += k * (target - R[i][2]); } taubin(R, closed, 3, L, H, 1); }
-  m.pours[f.pi] = { pts: fromDense(R, closed, 2.5) };
+  m.pours[f.pi] = { pts: fromDense(R, closed, 2.5), z: m.pours[f.pi].z };
 }
 // one stroke, told what it is
 function strokeAs(pi, what) {
@@ -554,7 +569,7 @@ function strokeAs(pi, what) {
   else if (what === 'straight') { const sp = E.pourSpine(p); const a = sp[0], b = sp[sp.length - 1]; m.pours = [{ pts: [{ x: r1(a[0]), y: r1(a[1]), w: p.pts[0].w }, { x: r1((a[0] + b[0]) / 2), y: r1((a[1] + b[1]) / 2), w: p.pts[p.pts.length >> 1].w }, { x: r1(b[0]), y: r1(b[1]), w: p.pts[p.pts.length - 1].w }] }]; }
   else if (what === 'smooth') { const { D, closed } = denseOf(p); taubin(D, closed, 20, 0, D.length - 1, 0); m.pours = [{ pts: fromDense(D, closed, 4) }]; }
   else if (what === 'even') { const med = p.pts.map(q => q.w).sort((x, y) => x - y)[p.pts.length >> 1]; m.pours = [{ pts: p.pts.map(q => Object.assign({}, q, { w: med })) }]; }
-  const done1 = m.pours[0]; m.pours = keep; m.pours[pi] = done1;
+  const done1 = m.pours[0]; if (done1 && p.z != null) done1.z = p.z; m.pours = keep; m.pours[pi] = done1;
 }
 function flawsSVG() {
   if (cr.drag || cr.hideFlaws) return '';

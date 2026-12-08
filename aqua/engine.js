@@ -2960,14 +2960,14 @@ function waterBodies(m, s, opts = {}) {
   const bodies = [];
   for (const d of m.drops || []) {
     const r = 0.5 * s * (d.w == null ? 1 : d.w);
-    bodies.push({ kind: 'drop', pts: [[d.x, d.y, r]], f: (x, y) => Math.hypot(x - d.x, y - d.y) - r });
+    bodies.push({ kind: 'drop', z: d.z || 0, pts: [[d.x, d.y, r]], f: (x, y) => Math.hypot(x - d.x, y - d.y) - r });
   }
   for (const p of m.pours || []) {
     const sp = pourSpine(p); if (!sp.length) continue;
     const rr = pourRadii(sp, s), pts = sp.map((q, i) => [q[0], q[1], rr[i]]);
     if (sp.closed) { pts.push(pts[0]); pts.closed = true; }
-    if (pts.length === 1) { const q = pts[0]; bodies.push({ kind: 'drop', pts, f: (x, y) => Math.hypot(x - q[0], y - q[1]) - q[2] }); continue; }
-    bodies.push({ kind: 'pour', pts, f: (x, y) => {
+    if (pts.length === 1) { const q = pts[0]; bodies.push({ kind: 'drop', z: p.z || 0, pts, f: (x, y) => Math.hypot(x - q[0], y - q[1]) - q[2] }); continue; }
+    bodies.push({ kind: 'pour', z: p.z || 0, pts, f: (x, y) => {
       let v = Infinity;
       for (let i = 1; i < pts.length; i++) {
         const a = pts[i - 1], b = pts[i], R = Math.max(a[2], b[2]);
@@ -2981,7 +2981,7 @@ function waterBodies(m, s, opts = {}) {
   }
   // shapes drawn with the Pen, Rectangle and Ellipse tools: filled bodies whose edge moves out
   // by half the change of stem (grow 1), the way a stroke's edges do, so they gain weight too
-  for (const sh of m.shapes || []) { const b = shapeBody(sh, s); if (b) bodies.push(b); }
+  for (const sh of m.shapes || []) { const b = shapeBody(sh, s); if (b) { b.z = sh.z || 0; bodies.push(b); } }
   // A drop that ends a stem (cap 'top' or 'bottom', set when it snaps onto a stem's end) replaces
   // the letter's own end there: the letter is trimmed at the drop's centre across the drop's width,
   // so the circle finishes the stem instead of sitting on the old cut. A stem-wide drop gives a
@@ -2990,7 +2990,7 @@ function waterBodies(m, s, opts = {}) {
   // a cap as wide as the stem (or narrower) simply closes it: joined without a neck
   (m.drops || []).forEach((d, i) => { if (d.cap && d.w <= 1.1 && bodies[i]) bodies[i].hard = true; });
   // joined last, so the hard join is between the cap and everything before it
-  bodies.sort((p, q) => (p.hard ? 1 : 0) - (q.hard ? 1 : 0));
+  bodies.sort((p, q) => (p.z || 0) - (q.z || 0) || (p.hard ? 1 : 0) - (q.hard ? 1 : 0));
   const gb = bodies.find(b => b.glyph);
   if (gb && caps.length) { const f0 = gb.f, C = caps.map(d => { const h = 0.5 * s * Math.max(1, d.w) + 0.8 * s; return { x0: d.x - h, x1: d.x + h, y: d.y, up: d.cap === "top" }; });
     gb.f = (x, y) => { let v = f0(x, y); for (const c of C) if (x >= c.x0 && x <= c.x1) v = Math.max(v, c.up ? y - c.y : c.y - y); return v; };
@@ -3086,11 +3086,19 @@ function shapeBody(sh, s) {
   return { kind: 'shape', custom: true, f, pts };
 }
 // cuts made by the eraser across shapes and drops: strokes of a fixed radius, taken away last
+// Erasing works in time, as in a drawing program: a cut takes away only what was there before it
+// (bodies with a smaller z), never what is drawn after it. Elements without a z (models from
+// before 8 December) are all older than any cut, as they always were.
+const zOf = e => e && e.z != null ? e.z : null;
 function cutFn(m) {
   const C = (m.cuts || []).filter(c => (c.pts && c.pts.length) || (c.loops && c.loops.length)); if (!C.length) return null;
   const fs = C.map(cutDist);
-  return (x, y) => { let d = Infinity; for (const f of fs) { const e = f(x, y); if (e < d) d = e; } return d; };
+  const fn = (x, y) => { let d = Infinity; for (const f of fs) { const e = f(x, y); if (e < d) d = e; } return d; };
+  fn.list = C.map((c, i) => ({ z: zOf(c) == null ? Infinity : c.z, f: fs[i] })).sort((a, b) => a.z - b.z);
+  return fn;
 }
+// the cuts to lay on before a body of z (those older than it), in order
+function cutsBefore(cut, z, from) { const out = []; let i = from; while (cut && cut.list && i < cut.list.length && cut.list[i].z < z) out.push(cut.list[i++]); return { out, next: i }; }
 // One cut as a distance: the eraser's stroke (round capsules of radius r along pts), or, once it
 // has been settled (calmed, shaped up), the area inside its loops (odd nesting is a hole).
 function cutDist(c) {
@@ -3186,21 +3194,27 @@ function bodySegs(b, k) {
 function waterFieldFn(bodies, k, cut, round) {
   const segs = bodies.map(b => b.custom ? null : bodySegs(b, k));
   return (x, y) => {
-    let v = 1e9, any = false;
+    let v = 1e9, any = false, ci = 0;
     bodies.forEach((b, bi) => {
+      if (cut && cut.list) { const c = cutsBefore(cut, b.z || 0, ci); ci = c.next; if (any) for (const q of c.out) v = Math.max(v, -q.f(x, y)); }
       let d = Infinity;
       if (b.custom) { if (x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1) d = b.f(x, y); }
       else for (const g of segs[bi]) if (x >= g[6] && x <= g[7] && y >= g[8] && y <= g[9]) { const e = sdCone(x, y, g[0], g[1], g[2], g[3], g[4], g[5]); if (e < d) d = e; }
       if (d === Infinity) return;
       v = any ? (b.hard ? Math.min(v, d) : unite(v, d, k, round)) : d; any = true;
     });
-    return cut ? Math.max(v, -cut(x, y)) : v;
+    if (cut && cut.list && any) for (let i = ci; i < cut.list.length; i++) v = Math.max(v, -cut.list[i].f(x, y));
+    else if (cut && !cut.list && any) v = Math.max(v, -cut(x, y));
+    return v;
   };
 }
 // the same field on a grid, cone by cone (fast): V[j * (nx + 1) + i] at (x0 + i·cell, y0 + j·cell)
 function waterGrid(bodies, k, x0, y0, cell, nx, ny, cut, round) {
   const W = nx + 1, n = W * (ny + 1), V = new Float64Array(n).fill(1e9), has = new Uint8Array(n), stamp = new Int32Array(n), T = new Float64Array(n);
+  const lay = q => { for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const idx = j * W + i; if (has[idx]) V[idx] = Math.max(V[idx], -q.f(x0 + i * cell, y0 + j * cell)); } };
+  let ci = 0;
   bodies.forEach((b, bi) => {
+    if (cut && cut.list) { const c = cutsBefore(cut, b.z || 0, ci); ci = c.next; c.out.forEach(lay); }
     const touched = [], me = bi + 1;
     if (b.custom) {
       const i0 = Math.max(0, Math.ceil((b.x0 - x0) / cell)), i1 = Math.min(nx, Math.floor((b.x1 - x0) / cell));
@@ -3220,7 +3234,7 @@ function waterGrid(bodies, k, x0, y0, cell, nx, ny, cut, round) {
     }
     for (const idx of touched) { V[idx] = has[idx] ? (b.hard ? Math.min(V[idx], T[idx]) : unite(V[idx], T[idx], k, round)) : T[idx]; has[idx] = 1; }
   });
-  if (cut) for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const idx = j * W + i; if (V[idx] < 1e8) V[idx] = Math.max(V[idx], -cut(x0 + i * cell, y0 + j * cell)); }
+  if (cut && cut.list) for (let i = ci; i < cut.list.length; i++) lay(cut.list[i]);
   return V;
 }
 // The outline at stem s: closed loops of points, outers counter-clockwise, counters clockwise.
