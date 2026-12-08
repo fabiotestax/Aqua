@@ -70,6 +70,7 @@ function cubics(nodes) {
 }
 // the width: the family's contrast by direction, eased (n_x² rather than |n_x|, so it has no
 // corner where the stroke lies flat: that corner was a kink in the outline)
+const TERM = 0.50;   // the fluid style's terminal softness (ST.term)
 const easeN = nx => { const e = 0.08, q = Math.sqrt(nx * nx + e * e) - e; return q / (Math.sqrt(1 + e * e) - e); };
 const bez = (c, u) => { const m = 1 - u; return [0, 1].map(i => m * m * m * c[0][i] + 3 * m * m * u * c[1][i] + 3 * m * u * u * c[2][i] + u * u * u * c[3][i]); };
 const dbez = (c, u) => { const m = 1 - u; return [0, 1].map(i => 3 * m * m * (c[1][i] - c[0][i]) + 6 * m * u * (c[2][i] - c[1][i]) + 3 * u * u * (c[3][i] - c[2][i])); };
@@ -115,11 +116,34 @@ function amp(s, v) {
   const Lc = C.map(c => offsetFit(c, hw, 1)), Rc = C.map(c => offsetFit(c, hw, -1));
   const seg = c => `C${f2(c[1][0])} ${f2(c[1][1])} ${f2(c[2][0])} ${f2(c[2][1])} ${f2(c[3][0])} ${f2(c[3][1])}`;
   const line = (a, b) => `C${f2(a[0] + (b[0] - a[0]) / 3)} ${f2(a[1] + (b[1] - a[1]) / 3)} ${f2(a[0] + 2 * (b[0] - a[0]) / 3)} ${f2(a[1] + 2 * (b[1] - a[1]) / 3)} ${f2(b[0])} ${f2(b[1])}`;
-  let d = `M${f2(Lc[0][0][0])} ${f2(Lc[0][0][1])}` + Lc.map(seg).join('');
-  const Le = Lc[Lc.length - 1][3], Re = Rc[Rc.length - 1][3];
-  d += line(Le, Re);
-  d += Rc.slice().reverse().map(c => seg([c[3], c[2], c[1], c[0]])).join('');
-  d += line(Rc[0][0], Lc[0][0]) + 'Z';
+  // the ends: cut across, each corner rounded (radius TERM of the stroke's width there), the way
+  // the family's fluid ends are; the same commands at every weight
+  const trimEnd = (c, r) => {   // keep [0, u] of c, u where the arc length from the end is r
+    let L = 0, prev = bez(c, 1), u = 1;
+    for (let i = 199; i >= 0; i--) { const uu = i / 200, q = bez(c, uu); L += Math.hypot(q[0] - prev[0], q[1] - prev[1]); prev = q; if (L >= r) { u = uu; break; } }
+    const A = lerp(c[0], c[1], u), B = lerp(c[1], c[2], u), Cc = lerp(c[2], c[3], u), D = lerp(A, B, u), Ee = lerp(B, Cc, u), M = lerp(D, Ee, u);
+    return [c[0], A, D, M]; };
+  const rev = c => [c[3], c[2], c[1], c[0]];
+  const tan = c => nrm([c[3][0] - c[2][0], c[3][1] - c[2][1]]);
+  const corner = (p, tIn, q, tOut) => { const k = 0.55 * Math.hypot(q[0] - p[0], q[1] - p[1]) / Math.SQRT2 * 1.2;
+    return `C${f2(p[0] + tIn[0] * k)} ${f2(p[1] + tIn[1] * k)} ${f2(q[0] - tOut[0] * k)} ${f2(q[1] - tOut[1] * k)} ${f2(q[0])} ${f2(q[1])}`; };
+  const L = Lc.slice(), R = Rc.slice(), n = L.length;
+  const wA = Math.hypot(L[n - 1][3][0] - R[n - 1][3][0], L[n - 1][3][1] - R[n - 1][3][1]), rA = TERM * wA * 0.96;
+  const wF = Math.hypot(L[0][0][0] - R[0][0][0], L[0][0][1] - R[0][0][1]), rF = TERM * wF * 0.96;
+  L[n - 1] = trimEnd(L[n - 1], rA); R[n - 1] = trimEnd(R[n - 1], rA);
+  L[0] = rev(trimEnd(rev(L[0]), rF)); R[0] = rev(trimEnd(rev(R[0]), rF));
+  // the cut lines, shortened by the radius at both corners
+  const cutA = nrm([Rc[n - 1][3][0] - Lc[n - 1][3][0], Rc[n - 1][3][1] - Lc[n - 1][3][1]]);
+  const cutF = nrm([Lc[0][0][0] - Rc[0][0][0], Lc[0][0][1] - Rc[0][0][1]]);
+  const a1 = [Lc[n - 1][3][0] + cutA[0] * rA, Lc[n - 1][3][1] + cutA[1] * rA], a2 = [Rc[n - 1][3][0] - cutA[0] * rA, Rc[n - 1][3][1] - cutA[1] * rA];
+  const f1 = [Rc[0][0][0] + cutF[0] * rF, Rc[0][0][1] + cutF[1] * rF], f0 = [Lc[0][0][0] - cutF[0] * rF, Lc[0][0][1] - cutF[1] * rF];
+  let d = `M${f2(f0[0])} ${f2(f0[1])}`;
+  d += corner(f0, cutF, L[0][0], nrm([L[0][1][0] - L[0][0][0], L[0][1][1] - L[0][0][1]]));
+  d += L.map(seg).join('');
+  d += corner(L[n - 1][3], tan(L[n - 1]), a1, cutA) + line(a1, a2) + corner(a2, cutA, R[n - 1][3], [-tan(R[n - 1])[0], -tan(R[n - 1])[1]]);
+  d += R.slice().reverse().map(c => seg(rev(c))).join('');
+  const r0 = rev(R[0]), tR = nrm([r0[3][0] - r0[2][0], r0[3][1] - r0[2][1]]);
+  d += corner(R[0][0], tR, f1, cutF) + line(f1, f0) + 'Z';
   return d;
 }
 let SPLIT = new Set();

@@ -348,3 +348,7 @@ curve (end points and end tangents from the true offset, handle lengths by least
 halved only where a fit misses by more than 0.8 at either weight. 34 curves at Light and Black,
 the same structure, worst miss 0.73 unit; curvature combs run continuous round every outer edge.
 Flat cut ends; the stroke overlaps itself at the crossing and fills by winding.
+Same day, Fabio: "why did you keep these squared corners on both ends?" The flat cuts were the
+old cut-end rule and do not belong to the water face. Both ends are now cut across with each
+corner rounded at 0.48 of the stroke's width there (the fluid style's terminal, ST.term), so the
+ends read nearly round; same commands at both weights (38 curves).
