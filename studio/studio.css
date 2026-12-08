@@ -339,6 +339,13 @@ kbd { font: 11px/1 -apple-system, Inter, Helvetica, sans-serif; background: var(
 .create .canvas .flaw circle { fill: none; stroke: var(--bad); cursor: pointer; pointer-events: all; } .create .canvas .flaw .dot { fill: var(--bad); stroke: none; } .create .canvas .flaw:hover circle { stroke-width: 4; fill: var(--bad); fill-opacity: .15; }
 .flawbar { display: flex; gap: 12px; align-items: center; font-size: 12px; margin: 4px 0 0; } .flawbar span { flex: 1; color: var(--ink); } .flawbar a { color: var(--blue); text-decoration: none; } .fdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); margin-right: 6px; }
 .intent { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; } .intent b { font-weight: 500; font-size: 12px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; background: var(--panel); } .intent b:hover { border-color: var(--blue); color: var(--blue); }
+.tools.compact { gap: 2px; padding: 4px; } .tools.compact .t { min-width: 0; padding: 7px 8px; } .tools.compact .t span { display: none; } .tools.compact .t svg { width: 19px; height: 19px; }
+.tools .tsep { width: 1px; align-self: stretch; margin: 4px 3px; background: var(--line); }
+.create .canvas .selbox { fill: none; stroke: var(--blue); stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; pointer-events: none; }
+.create .canvas .hdl { fill: var(--panel); stroke: var(--blue); cursor: pointer; } .create .canvas .hdl.rot { cursor: grab; }
+.create .canvas .penline { fill: none; stroke: var(--blue); pointer-events: none; } .create .canvas .hline { stroke: var(--blue); opacity: .6; } .create .canvas .hpt { fill: var(--blue); }
+.create .canvas .nd.first { fill: var(--blue); }
+.create .canvas .meas { stroke: var(--bad); } .create .canvas .meas-end { fill: var(--bad); } .create .canvas .meas-t { fill: var(--bad); font-family: system-ui, sans-serif; font-weight: 600; }
 .create .canvas #brush.refine { fill: var(--blue); stroke: var(--blue); }
 .create .canvas #brush { fill: var(--bad); fill-opacity: .12; stroke: var(--bad); vector-effect: non-scaling-stroke; pointer-events: none; }
 .cr-zoom { position: absolute; left: 18px; bottom: 16px; display: flex; align-items: center; gap: 2px; background: var(--glass); backdrop-filter: blur(10px); border: 1px solid var(--line); border-radius: 10px; padding: 3px; font-size: 12px; }

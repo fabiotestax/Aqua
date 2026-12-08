@@ -2916,6 +2916,9 @@ function waterBodies(m, s, opts = {}) {
       return v;
     } });
   }
+  // shapes drawn with the Pen, Rectangle and Ellipse tools: filled bodies whose edge moves out
+  // by half the change of stem (grow 1), the way a stroke's edges do, so they gain weight too
+  for (const sh of m.shapes || []) { const b = shapeBody(sh, s); if (b) bodies.push(b); }
   const k = waterK(m, s);
   boxBodies(bodies, k);
   if (opts.threads !== false) {
@@ -2927,6 +2930,58 @@ function waterBodies(m, s, opts = {}) {
 // Threads: wherever two bodies melt together at Black, a thin cone between the nearest
 // points of their spines, its radius a share of the thinner of the two there. A pour whose
 // end comes back onto itself is tied the same way.
+// ── Shapes (Create's Pen, Rectangle, Ellipse) ──
+// { type: 'rect' | 'ellipse' | 'path', x, y, w, h, angle (deg), r (rect corner, 0–1 of the short
+// half side), grow (how much the edge follows the weight, 1 = like a stroke), nodes (path:
+// [{x, y, ix, iy, ox, oy}] with absolute handles, closed) }
+function flattenShapePath(sh, K = 12) {
+  const N = sh.nodes || [], P = [], n = N.length;
+  for (let i = 0; i < n; i++) {
+    const a = N[i], b = N[(i + 1) % n];
+    for (let k = 0; k < K; k++) { const t = k / K, u = 1 - t; P.push([u*u*u*a.x + 3*u*u*t*a.ox + 3*u*t*t*b.ix + t*t*t*b.x, u*u*u*a.y + 3*u*u*t*a.oy + 3*u*t*t*b.iy + t*t*t*b.y]); }
+  }
+  return P;
+}
+function shapeBody(sh, s) {
+  const g = 0.5 * (s - 78) * (sh.grow == null ? 1 : sh.grow);
+  let f, pts = [];
+  if (sh.type === 'path') {
+    const P = flattenShapePath(sh); if (P.length < 3) return null;
+    const ring = g > 0 || g < 0 ? P : P;
+    f = (x, y) => {
+      let d = Infinity, ins = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const a = ring[i], b = ring[j], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2)), e = Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy); if (e < d) d = e;
+        if ((a[1] > y) !== (b[1] > y) && x < dx * (y - a[1]) / (dy || 1e-9) + a[0]) ins = !ins;
+      }
+      return (ins ? -d : d) - g;
+    };
+    { let cx = 0, cy = 0; P.forEach(q => { cx += q[0]; cy += q[1]; }); cx /= P.length; cy /= P.length;
+      pts = P.map(q => { const dx = cx - q[0], dy = cy - q[1], L = Math.hypot(dx, dy) || 1, k2 = Math.min(1, 16 / L); return [q[0] + dx * k2, q[1] + dy * k2, 16 * k2 + 0.5 * (s - 78) * (sh.grow == null ? 1 : sh.grow)]; }); }
+  } else {
+    const ang = (sh.angle || 0) * Math.PI / 180, c = Math.cos(ang), sn = Math.sin(ang);
+    const hx = Math.max(1, sh.w / 2 + g), hy = Math.max(1, sh.h / 2 + g);
+    const loc = (x, y) => { const dx = x - sh.x, dy = y - sh.y; return [dx * c + dy * sn, -dx * sn + dy * c]; };
+    if (sh.type === 'rect') {
+      const rr = Math.min(hx, hy) * Math.max(0, Math.min(1, sh.r == null ? 0.35 : sh.r));
+      f = (x, y) => { const [u, v] = loc(x, y), qx = Math.abs(u) - (hx - rr), qy = Math.abs(v) - (hy - rr); return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - rr; };
+    } else {
+      f = (x, y) => { const [u, v] = loc(x, y), k0 = Math.hypot(u / hx, v / hy); if (k0 < 1e-9) return -Math.min(hx, hy); const k1 = Math.hypot(u / (hx * hx), v / (hy * hy)); return k0 * (k0 - 1) / k1; };
+    }
+    // sample points just inside the edge it has at Light, so a thread tied to them holds at every weight
+    const gl = 0.5 * (53 - 78) * (sh.grow == null ? 1 : sh.grow), ix = Math.max(1, sh.w / 2 + gl - 2), iy = Math.max(1, sh.h / 2 + gl - 2);
+    for (let k = 0; k < 24; k++) { const t = 2 * Math.PI * k / 24, u = ix * Math.cos(t), v = iy * Math.sin(t); pts.push([sh.x + u * c - v * sn, sh.y + u * sn + v * c, Math.max(1, g - gl + 2)]); }
+  }
+  return { kind: 'shape', custom: true, f, pts };
+}
+// cuts made by the eraser across shapes and drops: strokes of a fixed radius, taken away last
+function cutFn(m) {
+  const C = (m.cuts || []).filter(c => c.pts && c.pts.length); if (!C.length) return null;
+  const segs = [];
+  for (const c of C) { const P = c.pts; if (P.length === 1) segs.push([P[0].x, P[0].y, P[0].x, P[0].y, c.r]); for (let i = 1; i < P.length; i++) segs.push([P[i - 1].x, P[i - 1].y, P[i].x, P[i].y, c.r]); }
+  return (x, y) => { let d = Infinity; for (const g of segs) { const e = sdCone(x, y, g[0], g[1], g[2], g[3], g[4], g[4]); if (e < d) d = e; } return d; };
+}
 function boxBodies(bodies, k) {
   for (const b of bodies) {
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -2940,7 +2995,9 @@ function waterThreads(m, bodiesAt, s) {
   const kB = waterK(m, 106), out = [];
   const tie = (A, B, i, j, ownA, ownB) => {
     const ra = ownA.pts[i][2], rb = ownB.pts[j][2], a = A.pts[i], b = B.pts[j];
-    out.push([[a[0], a[1]], [b[0], b[1]], WATER.thread * Math.min(ra, rb)]);
+    // a shape's sample points carry no width of their own: the thread takes the other body's
+    const sa = A.kind === 'shape', sb = B.kind === 'shape';
+    out.push([[a[0], a[1]], [b[0], b[1]], sa && sb ? 0.12 * s : WATER.thread * Math.min(sa ? rb : ra, sb ? ra : rb)]);
   };
   const near = (A, B, skip) => {
     let best = Infinity, bi = -1, bj = -1;
@@ -2982,24 +3039,33 @@ function bodySegs(b, k) {
   if (P.length === 1) add(P[0], P[0]); else for (let i = 1; i < P.length; i++) add(P[i - 1], P[i]);
   return out;
 }
-function waterFieldFn(bodies, k) {
-  const segs = bodies.map(b => bodySegs(b, k));
+function waterFieldFn(bodies, k, cut) {
+  const segs = bodies.map(b => b.custom ? null : bodySegs(b, k));
   return (x, y) => {
     let v = 1e9, any = false;
-    for (const S of segs) {
+    bodies.forEach((b, bi) => {
       let d = Infinity;
-      for (const g of S) if (x >= g[6] && x <= g[7] && y >= g[8] && y <= g[9]) { const e = sdCone(x, y, g[0], g[1], g[2], g[3], g[4], g[5]); if (e < d) d = e; }
-      if (d === Infinity) continue;
+      if (b.custom) { if (x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1) d = b.f(x, y); }
+      else for (const g of segs[bi]) if (x >= g[6] && x <= g[7] && y >= g[8] && y <= g[9]) { const e = sdCone(x, y, g[0], g[1], g[2], g[3], g[4], g[5]); if (e < d) d = e; }
+      if (d === Infinity) return;
       v = any ? smin3(v, d, k) : d; any = true;
-    }
-    return v;
+    });
+    return cut ? Math.max(v, -cut(x, y)) : v;
   };
 }
 // the same field on a grid, cone by cone (fast): V[j * (nx + 1) + i] at (x0 + i·cell, y0 + j·cell)
-function waterGrid(bodies, k, x0, y0, cell, nx, ny) {
+function waterGrid(bodies, k, x0, y0, cell, nx, ny, cut) {
   const W = nx + 1, n = W * (ny + 1), V = new Float64Array(n).fill(1e9), has = new Uint8Array(n), stamp = new Int32Array(n), T = new Float64Array(n);
   bodies.forEach((b, bi) => {
-    const S = bodySegs(b, k), touched = [], me = bi + 1;
+    const touched = [], me = bi + 1;
+    if (b.custom) {
+      const i0 = Math.max(0, Math.ceil((b.x0 - x0) / cell)), i1 = Math.min(nx, Math.floor((b.x1 - x0) / cell));
+      const j0 = Math.max(0, Math.ceil((b.y0 - y0) / cell)), j1 = Math.min(ny, Math.floor((b.y1 - y0) / cell));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const idx = j * W + i; stamp[idx] = me; T[idx] = b.f(x0 + i * cell, y0 + j * cell); touched.push(idx); }
+      for (const idx of touched) { V[idx] = has[idx] ? smin3(V[idx], T[idx], k) : T[idx]; has[idx] = 1; }
+      return;
+    }
+    const S = bodySegs(b, k);
     for (const g of S) {
       const i0 = Math.max(0, Math.ceil((g[6] - x0) / cell)), i1 = Math.min(nx, Math.floor((g[7] - x0) / cell));
       const j0 = Math.max(0, Math.ceil((g[8] - y0) / cell)), j1 = Math.min(ny, Math.floor((g[9] - y0) / cell));
@@ -3010,17 +3076,18 @@ function waterGrid(bodies, k, x0, y0, cell, nx, ny) {
     }
     for (const idx of touched) { V[idx] = has[idx] ? smin3(V[idx], T[idx], k) : T[idx]; has[idx] = 1; }
   });
+  if (cut) for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const idx = j * W + i; if (V[idx] < 1e8) V[idx] = Math.max(V[idx], -cut(x0 + i * cell, y0 + j * cell)); }
   return V;
 }
 // The outline at stem s: closed loops of points, outers counter-clockwise, counters clockwise.
 function waterLoops(m, s, cell = 5) {
   const bodies = waterBodies(m, s); if (!bodies.length) return [];
-  const k = waterK(m, s), F = waterFieldFn(bodies, k);
+  const k = waterK(m, s), cut = cutFn(m), F = waterFieldFn(bodies, k, cut);
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (const b of bodies) { x0 = Math.min(x0, b.ink[0]); x1 = Math.max(x1, b.ink[1]); y0 = Math.min(y0, b.ink[2]); y1 = Math.max(y1, b.ink[3]); }
   x0 -= 2 * cell + k / 4; y0 -= 2 * cell + k / 4; x1 += 2 * cell + k / 4; y1 += 2 * cell + k / 4;
   const nx = Math.ceil((x1 - x0) / cell), ny = Math.ceil((y1 - y0) / cell), W = nx + 1;
-  const V = waterGrid(bodies, k, x0, y0, cell, nx, ny);
+  const V = waterGrid(bodies, k, x0, y0, cell, nx, ny, cut);
   const P = new Map(), pt = (id) => {
     if (P.has(id)) return P.get(id);
     const h = id % 2 === 0, base = id >> 1, i = base % W, j = (base / W) | 0;
@@ -3137,7 +3204,7 @@ function waterInterpret(m, opts = {}) {
   // how far the curves stray from the water, at each weight (the field is a distance)
   const dev = {};
   for (const [w, d] of [[106, r.black], [53, r.light]]) {
-    const F = waterFieldFn(waterBodies(m, w), waterK(m, w)); let worst = 0;
+    const F = waterFieldFn(waterBodies(m, w), waterK(m, w), cutFn(m)); let worst = 0;
     for (const sub of parsePath(d)) for (const sg of sub) for (let i = 1; i < 8; i++) { const q = bezAt(sg.slice(0, 4), i / 8); worst = Math.max(worst, Math.abs(F(q[0], q[1]))); }
     dev[w] = Math.round(worst * 10) / 10;
   }
@@ -3345,7 +3412,7 @@ return {
   METRICS, WEIGHTS, weightName, bearing, kindOf, glyph, parsePath, bbox, nodes, spacing, shapeOf, kernOf, kernPairs,
   RESHAPE, WIND_AS_DRAWN, S_ALT, alternateS, strokeRound,
   BUILTIN_GLYPHS, sideOf, setLigatures, ligate, ligatureList, LIGA, tidyPair, tidyGlyph, inTextOf, chooseForms, isArchived, formOf, baseOfForm,
-  pourSpine, pairFit, loopArea, inPoly, WATER, waterK, waterBodies, waterLoops, waterPath, waterInterpret, waterSpine, waterOutline,
+  shapeBody, flattenShapePath, pourSpine, pairFit, loopArea, inPoly, WATER, waterK, waterBodies, waterLoops, waterPath, waterInterpret, waterSpine, waterOutline,
   TILE, strokeDrops, dropsOutline, spinePath, junctions, webs, simplifyPath, simplifyPair, polishPath, POLISH, NONZERO, EXT_DESC, describeGlyph, CAP, newGlyphs, newGlyphFor, allChars, fillRule, spareChars, extraChars,
   BAKED, setDoc, getDoc, serializePath, masterPair, basePath, applyEdits, applyOps, outline, nearestOnPath,
   normalizeSVGPath, toFontUnits, translatePath, sameSkeleton, RULES,

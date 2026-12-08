@@ -168,7 +168,18 @@ evens its width (falloff by distance), then RDP at 3 on release. **Shape up** (`
 pours → 12-node ellipses (centroid, RMS radii, median width); near-straight pours (deviation
 < 7% of length or 12 units) → least-squares lines, angle snapped to 0/45/90 within 5°, three
 nodes, end widths kept within 0.85–1.25 of the median; others → RDP 8 + smoothing; rings within
-20% in size equalised; collinear lines merged. **Clean up:** `calmed(base, a)` (Taubin smoothing on each pour's dense spine, 2 + 26a
+20% in size equalised; collinear lines merged. **Drawing tools** (as in a font editor): Select (V), Points (A), Pen (P), Pour (F), Drop (D),
+Rectangle (U), Ellipse (O), Bend, Refine, Erase, Hand (H), Zoom (Z), Measure (M). The model has
+`shapes: [{ type: 'rect' | 'ellipse' | 'path', x, y, w, h, angle, r, grow, nodes }]` and `cuts:
+[{ r, pts }]`. The engine's `shapeBody` makes each a filled field body (`custom`, rasterised
+over its box in `waterGrid`): rect = rounded box, ellipse = Quilez's approximation, path = the
+flattened Bézier polygon's signed distance; the edge moves out by 0.5·(s − 78)·grow so shapes
+gain weight like strokes; sample points just inside the Light edge let `waterThreads` tie them.
+`cutFn` takes the eraser's strokes over shapes and drops away last (max with −cut). Select
+works on a frame (`frameOf` / `applyFrame`: move, scale about the opposite corner in the
+shape's own turn, rotate about the centre); the Pen builds `cr.pen.nodes` with absolute
+handles, `penFinish(true)` makes a path shape, `(false)` a pour sampled along the Bézier.
+**Clean up:** `calmed(base, a)` (Taubin smoothing on each pour's dense spine, 2 + 26a
 passes, width toward the stroke's median except at its ends, RDP 1.5 + 7a back to nodes) from a
 copy taken when the Calm slider is picked up; `flaws()` finds width lumps and pinches (> 14%
 against ±5 samples), wobbles (turn > 0.2 rad off the local mean) and restarts (two pours' ends
@@ -315,8 +326,8 @@ multi-select, marquee, pan, add / remove point, measure, cheat sheet, one-weight
 variations, save/open, autosave, import, forget, spacing, the built font, the digits, the
 Health counts and categories, the new-letter dialog, drops letters, the tracer, the skeleton
 library, liquid joins, simplify, Aqua's construction through the dialog and the Health
-room, the polish, copy/paste in both editors, the blob tool, the phone layout, handles and Preview, the Create room (variations, Tidy, ligatures, precise editing, the brush), History, In text, Spacing by eye, Refine and Shape up, Clean up —
-135 checks) and must stay green.
+room, the polish, copy/paste in both editors, the blob tool, the phone layout, handles and Preview, the Create room (variations, Tidy, ligatures, precise editing, the brush), History, In text, Spacing by eye, Refine and Shape up, Clean up, the drawing tools —
+140 checks) and must stay green.
 
 **On a phone** (below 820px, the `@media` block at the end of `studio.css`) the Studio is one
 column that scrolls: the top bar wraps and the rooms become a strip you swipe (the open room

@@ -413,6 +413,21 @@ ok(await p.evaluate(() => window.AquaCreate.flaws().length === 0 && window.AquaC
 await p.evaluate(() => { window.AquaCreate.strokeAs(1, 'straight'); });
 ok(await p.evaluate(() => window.AquaCreate.state.model.pours[1].pts.length === 3), 'a stroke told it is straight becomes a straight line');
 await p.evaluate(() => { window.AquaCreate.state.tool = 'drop'; });
+// the drawing tools: a rectangle and an ellipse by dragging, Select to move, the eraser cutting a shape, Interpret
+await p.evaluate(() => { const c = window.AquaCreate.state; c.model = { drops: [], pours: [], shapes: [], cuts: [], tension: 0.5 }; c.obj = null; c.tool = 'rect'; window.AquaStudio.renderRoom(); });
+{ const at = (x, y) => p.evaluate(([x, y]) => { const g = document.getElementById('cg'), svg = document.getElementById('csvg'), pt = svg.createSVGPoint(); pt.x = x; pt.y = y; const q = pt.matrixTransform(g.getScreenCTM()); return [q.x, q.y]; }, [x, y]);
+  const drag = async (a0, b0) => { let [a, c] = await at(...a0); await p.mouse.move(a, c); await p.mouse.down(); [a, c] = await at(...b0); await p.mouse.move(a, c, { steps: 5 }); await p.mouse.up(); await p.waitForTimeout(150); };
+  await drag([110, 200], [190, 700]);
+  ok(await p.evaluate(() => { const S = window.AquaCreate.state.model.shapes; return S.length === 1 && S[0].type === 'rect' && Math.abs(S[0].w - 80) < 3 && Math.abs(S[0].h - 500) < 3; }), 'Rectangle: a drag draws a straight blob, 80 × 500');
+  await p.evaluate(() => { window.AquaCreate.state.tool = 'ellipse'; window.AquaStudio.renderRoom(); }); await drag([100, 20], [200, 120]);
+  ok(await p.evaluate(() => { const S = window.AquaCreate.state.model.shapes; return S.length === 2 && S[1].type === 'ellipse' && window.AquaCreate.state.tool === 'select'; }), 'Ellipse: a drag draws an ellipse, and Select takes over to place it');
+  await drag([150, 450], [180, 450]);
+  ok(await p.evaluate(() => Math.abs(window.AquaCreate.state.model.shapes[0].x - 180) < 3), 'Select: dragging the rectangle moves it');
+  await p.evaluate(() => { window.AquaCreate.state.tool = 'erase'; window.AquaCreate.state.brush = 20; window.AquaStudio.renderRoom(); }); await drag([100, 420], [260, 420]);
+  ok(await p.evaluate(() => (window.AquaCreate.state.model.cuts || []).length === 1 && window.AquaEngine.waterLoops(window.AquaCreate.state.model, 78).length === 3), 'the eraser cuts the rectangle in two'); }
+await p.evaluate(() => window.AquaCreate.interpret()); await p.waitForTimeout(300);
+ok(await p.evaluate(() => { const r = window.AquaCreate.state.result; return r && r.ok && window.AquaEngine.sameSkeleton(r.black, r.light).ok; }), 'shapes and cuts interpret into Light and Black with the same points');
+await p.evaluate(() => { window.AquaCreate.state.tool = 'drop'; window.AquaCreate.state.obj = null; });
 // a ligature: f + i typed together become one glyph
 await p.click('[data-act="fresh"]'); await p.fill('#cr-ch', 'fi'); await p.waitForTimeout(900);
 ok(await p.evaluate(() => /ligature/.test(document.getElementById('cr-status').textContent) && document.querySelectorAll('#ref path').length === 2), 'typing fi makes a ligature, with f and i dim behind');

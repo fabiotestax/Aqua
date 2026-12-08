@@ -100,6 +100,23 @@ offered in the font as a stylistic alternate) or a **replacement**. Either way a
 sits behind as a guide to size; for a glyph Aqua does not have yet, the guide is the system's
 own drawing of it.
 
+- **The tools** sit in one bar under the canvas, as in a font editor: **Select** (V),
+  **Points** (A), **Pen** (P), **Pour** (F), **Drop** (D), **Rectangle** (U), **Ellipse** (O),
+  **Bend** (B), **Refine** (R), **Erase** (E), **Hand** (H), **Zoom** (Z), **Measure** (M). Hover
+  over one for its name and how it works.
+- **Rectangle** and **Ellipse**: drag to draw (Shift for a square or a circle, Alt from the
+  centre; a click gives one the size of a stem). A rectangle with soft corners is the "straight
+  drop". Shapes are water too: they melt into drops and pours they touch, and they gain weight
+  from Light to Black like a stroke. In the inspector: position, size, turn, how round the
+  corners are, and **Weight**, how much the edge follows the weight (0 keeps it the same size).
+- **Pen**: click for a corner, drag for a curve with handles. Click the first point to close
+  the path into a filled shape; press Enter or Esc (or double-click) to leave it open, and it
+  becomes a stroke along the curve. **Points** (A) moves a path's points and handles later.
+- **Select**: click a shape, pour or drop to hold it. Drag it, pull a corner to scale it
+  (Shift keeps proportions), the round handle above to turn it (Shift: 15° steps). Arrows nudge,
+  Delete removes, Cmd/Ctrl+D duplicates.
+- **Hand** pans (Space does it with any tool), **Zoom** zooms in where you click (Alt: out),
+  **Measure** draws a ruler with its length, angle and the distance across and up.
 - **Drop** (D): tap to let a drop fall. Drops that come close melt into one, like water. Drag
   a drop to move it and watch it pull away or merge. Pick the size under Drop size, or press
   [ and ]. Scroll over any drop or pour to grow or shrink it.
@@ -107,15 +124,15 @@ own drawing of it.
   is as wide as the drop it leaves and thins to a tail, and it follows the family's
   contrast: full where it stands up, thinner where it lies down. End it back where it began
   and it closes into a ring.
-- **Edit** (A) is for exact work. Every pour is kept as a few nodes with a smooth curve
+- **Points** (A) is for exact work. Every pour is kept as a few nodes with a smooth curve
   through them; Edit shows them. Click a node to hold it (Shift-click or drag a box for more),
   drag it, or nudge it with the arrows, one unit at a time (Shift: ten). Dragged nodes snap
   to the guides and to other nodes, with a dashed line to show it; Alt drags freely. The
   inspector shows the node's X, Y and width to type exact numbers. Scroll over a node to make
   the water there thicker or thinner. Double-click a pour to add a node; Delete removes.
 - **Bend** (B): drag a pour to pull it softly, like a finger through a stream.
-- **Move** (V) carries a whole drop or pour. **Erase** (E) is a round brush that wipes water
-  away exactly where it passes, cutting a pour in two if it crosses it. Set its size on the
+- **Erase** (E) is a round brush that wipes water away exactly where it passes: it cuts a pour
+  in two, and takes its path out of any shape or drop it crosses. Set its size on the
   right.
 - **Clean up** (right-hand side), three ways to take out the imperfections:
   **Calm** is a slider for the whole glyph, from "as poured" to "very calm": drag it and the

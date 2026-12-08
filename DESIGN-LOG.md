@@ -30,6 +30,13 @@ https://github.com/fabiotestax/Aqua/commits/claude/aqua-kit-setup-stage-1-26lpix
 
 ---
 
+## 8 December 2026 — Create gets a font editor's tools
+
+Fabio wanted the freedom of a font editor (Glyphs' tool bar): a straight blob, a pen. Create now
+has Select, Points, Pen, Rectangle, Ellipse, Hand, Zoom and Measure beside the water tools.
+Shapes are water too (they melt into what they touch and gain weight like strokes), the eraser
+cuts them, and Interpret turns everything into Light and Black with the same points.
+
 ## 8 December 2026, after midnight — Create leads to Aqua's style
 
 Fabio poured a % and got wobbly, lumpy, alien-script water. Two tools now lead the canvas toward
