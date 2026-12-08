@@ -272,3 +272,11 @@ read as a dome sitting on a box. Now each side of the 8 (and the right side of t
 continuous curve: up the lower bowl's wall, in to a pinch at the middle, out into the upper
 bowl's wall, three vertices with large soft rounds (capped by their sides), so the waist flows
 at Light as at Black. The 3 shares the 8's right side exactly. Both drafts updated.
+
+## 8 December 2026 — a slicker 2
+
+The 2 is one sweep now: the bowl's right wall rolls into the diagonal on a long soft curve
+(no corner on that side), the counter's lower right follows on the same curve so the stroke
+keeps its width through the turn, the diagonal lands on the left end of the base (a clean
+corner, no bevel) with a liquid fillet on its right, and the base is a touch heavier (1.04 of a
+horizontal) to carry it. Both drafts.

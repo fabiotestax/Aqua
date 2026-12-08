@@ -82,16 +82,22 @@ const G = {
     return poly([[x0, 0], [x0 + s, 0], [x0 + s, F.top], [x0 - 0.10 * s, F.top], [x0 - fw, F.top - fd], [x0 - fw, F.top - fd - 1.15 * t], [x0, F.top - fd + 0.2 * s]],
                 [r.foot, r.foot, r.cap, r.join, r.bar, r.bar, r.join]); },
 
-  // 2: the upper bowl opened on the left with the c's cut, its right wall running into a
-  // diagonal that lands on a flat base
-  '2': s => { const r = R(s), t = th(s), { W, top, ov, SL } = F, y1 = top + ov, yB = 0.42 * top;
-    const ro = outR(W, y1 - yB) * 0.95, yTo = top - 0.36 * (top - yB), yTi = yTo - SL * s;
-    const dl = nrm([0 - (W - s), t - (yB + 0.20 * s)]);                // the diagonal's left edge, down from the inner right wall
-    const L0 = [W - s, yB + 0.20 * s], Lb = isect(L0, dl, [0, t], [1, 0]);
-    const w = 1.0 * s, R0 = isect([L0[0] + w, L0[1]], dl, [W, 0], [0, 1]), Rb = isect([L0[0] + w, L0[1]], dl, [0, t], [1, 0]);
-    const ci = inR(W - 2 * s, y1 - t - yB);
-    return poly([[0, 0], [W, 0], [W, t], Rb, R0, [W, y1], [0, y1], [0, yTo], [s, yTi], [s, y1 - t], [W - s, y1 - t], L0, [Math.max(Lb[0], 0.5), t + 0.5]],
-                [r.bar, r.bar, r.bar, r.join, r.join * 2.2, ro, ro, r.term, r.term, ci, ci, r.join, r.join]); },
+  // 2: one sweep. The bowl's right wall rolls over into the diagonal on a long soft curve (no
+  // corner anywhere on that side), the diagonal lands on the base with a liquid fillet, the bowl
+  // opens at the upper left with a round end. Inside, the counter's lower right turns into the
+  // diagonal's upper edge on the same long curve, so the stroke keeps its width through the turn.
+  '2': s => { const r = R(s), t = th(s), { W, top, ov, SL } = F, y1 = top + ov, tb = 1.04 * t;
+    const yP = 0.50 * top;                                       // where the right wall turns into the diagonal
+    const ro = outR(W, (y1 - yP) * 1.6), yTo = y1 - 0.40 * (y1 - yP), yTi = yTo - SL * s;
+    const xF = 0;                                                // the diagonal's inner edge lands on the base's left end, so the corner is clean
+    const dl = nrm([xF - (W - s), tb - yP]);                     // the diagonal, falling to the left
+    const w = 0.98 * s;                                           // its width, across horizontally
+    const L0 = [W - s, yP], Lb = isect(L0, dl, [0, tb], [1, 0]);
+    const R0 = isect([L0[0] + w, L0[1]], dl, [W, 0], [0, 1]), Rb = isect([L0[0] + w, L0[1]], dl, [0, tb], [1, 0]);
+    const ci = inR(W - 2 * s, y1 - t - yP);
+    const sweep = [W * 0.9, 0.55], land = [W * 0.6, 0.6];        // the long soft turns
+    return poly([[0, 0], [W, 0], [W, tb], Rb, R0, [W, y1], [0, y1], [0, yTo], [s, yTi], [s, y1 - t], [W - s, y1 - t], L0, Lb],
+                [r.bar, r.bar, r.bar, land, sweep, ro, ro, r.term, r.term, ci, ci, sweep, [0.35 * s, 0.2]]); },
 
   // 3: the 8's right side (two bowls, the upper narrower, meeting at a waist that pinches in
   // and out again) with the left opened twice: round-ended openings above and below, and the
