@@ -314,3 +314,13 @@ round dot; & a loop, a cup swinging to a round arm, and a crossing leg (strokes 
 directions, so overlaps are ink); £ a hook running down to a base with a bar; + two round-ended
 bars with soft inside corners; S with whole rounds at the spine as well (S.draft4); 5 and 6 in
 the hook language (draft3). `tools/plate.mjs` picks them up.
+
+## 8 December 2026 — the ampersand after the classic form
+
+References: the classic & (a loop over a bowl, the bowl opening into an arm, a diagonal leg
+crossing it), the "Et" ligature it grew from, and the type designer's rule to thin strokes
+toward the crossing so it does not clog. `ampersand.draft2` (`amp()` in `tools/caps.mjs`) builds
+it on the 8: the left side runs up the round lower bowl, pinches at the waist and swells into a
+smaller loop; the bowl opens at the upper right into an arm ending round just across the leg;
+the leg leaves the loop's lower right, lighter than a stem, to a flat foot. `ampersand.draft3`:
+the arm a flat bar right through the leg. Strokes keep their own directions (overlaps are ink).

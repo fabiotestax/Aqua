@@ -146,6 +146,32 @@ const G = {
     return outer(loop.split('Z')[0] + 'Z') + hole(loop.split('Z')[1] + 'Z') + outer(cup) + outer(leg); },
 };
 
+// & redrawn after the reference forms (8 December 2026): the classic ampersand, an 8 whose lower
+// bowl opens at the upper right into an arm, and a diagonal leg that leaves the loop's lower right
+// and crosses the arm to a flat foot. Built on the 8's construction: the left side runs up the
+// lower bowl, pinches at the waist and swells into the smaller loop; the strokes thin toward the
+// crossing so it never clogs. 'bar': the arm is a flat bar right through the leg instead of the
+// bowl's own round end.
+function amp(s, o = {}) {
+  const r = R(s), w = 1.0 * s, t = 0.72 * s * K.contrastK(s), yW = 0.58 * CAP, d = 40, Wu = 320, Wl = 480, W = 580, yArm = 0.44 * CAP;
+  const rl = Wl / 2, ru = (Wu - d) / 2, ciL = (Wl - 2 * w) / 2, ciU = (Wu - d - 2 * w) / 2;
+  const lo = [0, yW - 0.30 * (yW - y0)], pinch = [d + 0.2 * s + 12, yW], up = [d, yW + 0.30 * (y1 - yW)];
+  const body = poly([[Wl, yArm], [Wl, y0], [0, y0], lo, pinch, up, [d, y1], [Wu, y1], [Wu, yW - t / 2],
+                     [w, yW - t / 2], [w, y0 + t], [Wl - w, y0 + t], [Wl - w, yArm]],
+                    [o.bar ? [0.3 * s, 0.3] : r.term, whole(rl, 1), whole(rl, 1), 260, 380, 260, whole(ru), whole(ru, 1), [0.5 * s, 0.4],
+                     [0.9 * s, 0.5], whole(ciL, 1), whole(ciL, 1), o.bar ? [0.3 * s, 0.3] : r.term]);
+  const eye = ring(d + w, yW + t / 2, Wu - w, y1 - t, [whole(ciU * 0.6), whole(ciU * 0.6), whole(ciU), whole(ciU)]);
+  // the leg: from inside the loop's lower right down to a flat foot at the bottom right, lighter as it crosses
+  const a = [Wu - 0.55 * w, yW + 0.15 * s], b2 = [W - 0.55 * s, 0], dg = nrm([b2[0] - a[0], b2[1] - a[1]]), n = [-dg[1], dg[0]], hw = 0.47 * s;
+  const leg = poly([[b2[0] - n[0] * hw - 0.25 * s, 0], [b2[0] + 0.55 * s, 0], [a[0] + n[0] * hw, a[1] + n[1] * hw], [a[0] - n[0] * hw, a[1] - n[1] * hw]],
+                   [r.foot, r.foot, [0.3 * s, 0.3], [0.3 * s, 0.3]]);
+  const parts = [outer(body), hole(eye), outer(leg)];
+  if (o.bar) parts.push(outer(poly([[Wl - w, yArm - t], [W + 10, yArm - t], [W + 10, yArm], [Wl - w, yArm]], [r.bar, r.bar, r.bar, r.bar])));
+  return parts.join('');
+}
+G['&'] = s => amp(s);
+G['&b'] = s => amp(s, { bar: true });
+
 // S, 5, 6: the figures' construction (tools/figures2.mjs) in the round hook language. The S's
 // spine corners are whole rounds too, so the spine is one S-curve, not a flat bar between boxes.
 G.S = s => { const r = R(s), t = th(s) * 1.04, W = 440, yM = 0.52 * CAP, ru = W / 2, rl = W / 2;
@@ -170,7 +196,7 @@ G['6'] = s => { const r = R(s), t = th(s), W = 380, yB = 0.60 * CAP, ro = W / 2,
 const want = process.argv[2] ? process.argv[2].split(',') : Object.keys(G);
 const prev = (() => { try { return JSON.parse(fs.readFileSync('/tmp/caps.json', 'utf8')); } catch { return {}; } })();
 for (const ch of want) {
-  const AS_DRAWN = new Set(['&']);
+  const AS_DRAWN = new Set(['&', '&b']);
   const fix = d => AS_DRAWN.has(ch) ? d : K.windNonzero(d);
   const black = fix(G[ch](106)), light = fix(G[ch](53));
   const ok = E.sameSkeleton(black, light).ok;
