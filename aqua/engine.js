@@ -1103,6 +1103,7 @@ const KERN = {
   oj:-8, aj:-8, ej:-8, uj:-6, ja:-6
 };
 function glyphWidth(ch, s) {
+  if (RESHAPE_W[ch] != null) return RESHAPE_W[ch];
   if (ch === 'f') return Math.max(158 + s, 62 + (150 + 0.24 * s) + 9);
   const W = { h:379, a:370, n:379, b:379, u:379, m:2*330-s, w:2*330-s, o:379, e:379,
               s:340, v:340, r:300, t:158+s, i:s, '0':330, '1':164+s,
@@ -1735,6 +1736,206 @@ function makeMaster(bd, rd) {
 // tool shows them, and an import in one weight builds the other master from them.
 const RULES = { ...BUILD };
 Object.keys(MASTERS).forEach(n => { BUILD[MASTERS[n].ch] = makeMaster(MASTERS[n].black, MASTERS[n].regular); });
+
+// ── The December 2026 reshape ────────────────────────────────────────────────
+// Decided with Fabio on 7–8 December 2026 (see DESIGN-LOG.md). Each glyph below replaces the
+// one built above it. Every one can be switched back on its own: set its line in RESHAPE to
+// false and the earlier design returns, untouched. The previous state of the whole typeface
+// is commit 52345d2.
+//
+// The shared idea: water, not wobble. Strokes run on a centreline with the family's contrast
+// law (full stem standing up, thin lying down); a stroke's free start swells a little into a
+// round end, its free finish thins into a tail; bowls are rounder and wider, after the g; the
+// d is the o with a stem. Overlapping strokes fill by winding and stay overlapping (so both
+// weights keep the same points); every contour here is drawn in the direction it should fill.
+const RESHAPE = { s: true, d: true, '3': true, '@': true, '*': true, '&': true };
+var RESHAPE_W = {};                   // advance widths that changed with the new drawings
+const WIND_AS_DRAWN = new Set();      // glyphs whose contour directions the font must keep as drawn
+const S_ALT = '';               // the second s: round end at the bottom (glyph name s.alt)
+
+// a centreline stroke with round ends, sampled the same way at every weight
+function strokeRound(nodes, wFn) {
+  const B = (p0, p1, p2, p3, t) => { const u = 1 - t; return [u*u*u*p0[0] + 3*u*u*t*p1[0] + 3*u*t*t*p2[0] + t*t*t*p3[0], u*u*u*p0[1] + 3*u*u*t*p1[1] + 3*u*t*t*p2[1] + t*t*t*p3[1]]; };
+  const D = (p0, p1, p2, p3, t) => { const u = 1 - t; return [3*u*u*(p1[0]-p0[0]) + 6*u*t*(p2[0]-p1[0]) + 3*t*t*(p3[0]-p2[0]), 3*u*u*(p1[1]-p0[1]) + 6*u*t*(p2[1]-p1[1]) + 3*t*t*(p3[1]-p2[1])]; };
+  const S = [], N = 30, segs = nodes.length - 1;
+  for (let i = 0; i < segs; i++) {
+    const a = nodes[i], b = nodes[i + 1], ch = Math.hypot(b.p[0] - a.p[0], b.p[1] - a.p[1]);
+    const p1 = [a.p[0] + a.t[0] * (a.h0 ?? 0.4) * ch, a.p[1] + a.t[1] * (a.h0 ?? 0.4) * ch], p2 = [b.p[0] - b.t[0] * (b.h1 ?? 0.4) * ch, b.p[1] - b.t[1] * (b.h1 ?? 0.4) * ch];
+    for (let j = i ? 1 : 0; j <= N; j++) { const t = j / N; S.push({ p: B(a.p, p1, p2, b.p, t), d: D(a.p, p1, p2, b.p, t), u: (i + t) / segs }); }
+  }
+  const L = [], R = [], W = [];
+  S.forEach(sm => { const l = Math.hypot(sm.d[0], sm.d[1]) || 1, n = [-sm.d[1] / l, sm.d[0] / l], w = wFn(sm.u, n) / 2; W.push(w);
+    L.push([sm.p[0] + n[0] * w, sm.p[1] + n[1] * w]); R.push([sm.p[0] - n[0] * w, sm.p[1] - n[1] * w]); });
+  const cap = (sm, w, sign) => { const l = Math.hypot(sm.d[0], sm.d[1]) || 1, u = [sign * sm.d[0] / l, sign * sm.d[1] / l], n = [-sm.d[1] / l, sm.d[0] / l], pts = [];
+    for (let i = 1; i < 16; i++) { const a = i / 16 * Math.PI, c = Math.cos(a), s2 = Math.sin(a), nn = sign > 0 ? [n[0] * c, n[1] * c] : [-n[0] * c, -n[1] * c];
+      pts.push([sm.p[0] + nn[0] * w + u[0] * s2 * w, sm.p[1] + nn[1] * w + u[1] * s2 * w]); } return pts; };
+  const ring = [...L, ...cap(S[S.length - 1], W[W.length - 1], 1), ...R.slice().reverse(), ...cap(S[0], W[0], -1)];
+  // every stroke runs counter-clockwise: an outer contour, whatever overlaps it
+  let ar = 0; for (let i = 0; i < ring.length; i++) { const p = ring[i], q = ring[(i + 1) % ring.length]; ar += p[0] * q[1] - q[0] * p[1]; }
+  if (ar < 0) ring.reverse();
+  const f = v => Math.round(v * 10) / 10;
+  return 'M' + ring.map(p => `${f(p[0])} ${f(p[1])}`).join('L') + 'Z';
+}
+const reTh = s => 0.72 * s * contrastK(s);
+const reLaw = s => n => reTh(s) + (s - reTh(s)) * Math.abs(n[0]);
+// a free start swells (e0 > 0) or thins (e0 < 0); the same for the finish (e1)
+const reEnds = (e0, e1) => u => (1 + e0 * Math.max(0, 1 - u / 0.14) ** 2) * (1 + e1 * Math.max(0, 1 - (1 - u) / 0.16));
+const reStroke = (s, nodes, e0 = 0, e1 = 0) => strokeRound(nodes, (u, n) => reLaw(s)(n) * reEnds(e0, e1)(u));
+const RE_TOP = 0.14, RE_TAIL = -0.28;
+// nodes along an ellipse, degrees, either direction, with circular-arc handles
+function reArc(cx, cy, rx, ry, a0, a1, step) {
+  const n = Math.max(1, Math.round(Math.abs(a1 - a0) / step)), th = (a1 - a0) / n * Math.PI / 180;
+  const fr = Math.abs(4 / 3 * Math.tan(th / 4) / (2 * Math.sin(Math.abs(th) / 2))), out = [], sg = Math.sign(a1 - a0);
+  for (let i = 0; i <= n; i++) { const a = (a0 + (a1 - a0) * i / n) * Math.PI / 180;
+    out.push({ p: [cx + rx * Math.cos(a), cy + ry * Math.sin(a)], t: nrm([-rx * Math.sin(a) * sg, ry * Math.cos(a) * sg]), h0: fr, h1: fr }); }
+  return out;
+}
+const reRing = (s, cx, cy, a, b) => reStroke(s, reArc(cx, cy, a - s / 2, b - reTh(s) / 2, 90, 450, 40));
+const reNode = (x, y, tx, ty, h = 0.4) => ({ p: [x, y], t: nrm([tx, ty]), h0: h, h1: h });
+const reMap = (d, fn) => d.replace(/(-?\d*\.?\d+) (-?\d*\.?\d+)/g, (m, x, y) => { const p = fn(parseFloat(x), parseFloat(y)); return `${fx(p[0])} ${fx(p[1])}`; });
+
+// s: two bowls drawn as one stroke, rounder, the lower one heavier, the waist pinched.
+// The s has a round end at the top and thins at the bottom; s.alt is the other way round.
+// Running text uses them in turn (contextual alternates), so a double s never repeats.
+const RE_S1 = { up: 0.92, upH: 1.0, lo: 1.06, lean: 6, belly: -0.18, bw: 0.09, grav: 0.10, tEnd: -26, bEnd: -200, ends: [0.30, -0.42, 0.22] };
+const RE_S2 = { up: 0.92, upH: 1.0, lo: 1.06, lean: 6, belly: -0.18, bw: 0.09, grav: 0.10, tEnd: -14, bEnd: -212, ends: [-0.40, 0.30, 0.22] };
+function reS(s, P) {
+  const k = contrastK(s), th = 0.72 * s * k, a0 = 168 - s / 2, aU = a0 * P.up, aL = a0 * P.lo;
+  const bU = (143 - th / 2) * P.up * P.upH, bL = (127 - th / 2) * P.lo, cxL = 172, yL = 120 + (P.lo - 1) * 40;
+  const cxU = 168 + P.lean, yU = 528 - s / 2 - bU + 13;
+  const Ef = (cx, cy, ra, rb, deg) => { const t = deg * Math.PI / 180; return { p: [cx + ra * Math.cos(t), cy + rb * Math.sin(t)], d: [-ra * Math.sin(t), rb * Math.cos(t)] }; };
+  const up = d => nrm(d), dn = d => nrm([-d[0], -d[1]]);
+  const n1 = Ef(cxU, yU, aU, bU, P.tEnd), n2 = Ef(cxU, yU, aU, bU, 90), n3 = Ef(cxU, yU, aU, bU, 180), n4 = Ef(cxU, yU, aU, bU, 228);
+  const n6 = Ef(cxL, yL, aL, bL, 44), n7 = Ef(cxL, yL, aL, bL, 0), n8 = Ef(cxL, yL, aL, bL, -90), n9 = Ef(cxL, yL, aL, bL, P.bEnd);
+  const nodes = [{ p: n1.p, t: up(n1.d) }, { p: n2.p, t: up(n2.d) }, { p: n3.p, t: up(n3.d) }, { p: n4.p, t: up(n4.d) },
+    { p: [(n4.p[0] + n6.p[0]) / 2, (n4.p[1] + n6.p[1]) / 2], t: nrm([n6.p[0] - n4.p[0], n6.p[1] - n4.p[1]]) },
+    { p: n6.p, t: dn(n6.d) }, { p: n7.p, t: dn(n7.d) }, { p: n8.p, t: dn(n8.d) }, { p: n9.p, t: dn(n9.d) }];
+  return strokeRound(nodes, (u, n) => {
+    const end = u < 0.5 ? 1 + P.ends[0] * Math.max(0, 1 - u / P.ends[2]) : 1 + P.ends[1] * Math.max(0, 1 - (1 - u) / P.ends[2]);
+    const belly = 1 + P.belly * Math.exp(-Math.pow((u - 0.5) / P.bw, 2));
+    const grav = 1 + P.grav * Math.exp(-Math.pow((u - 0.72) / 0.16, 2));
+    return (th + (s - th) * Math.abs(n[0])) * end * belly * grav;
+  });
+}
+
+// d: the o with a stem. The bowl's outside is the o's own left half, the counter is the o's
+// counter with its two corners on the stem side drawn tighter (half the o's radius at the
+// bottom, four-fifths at the top). The foot is one soft turn, no slab; the top of the stem
+// is a round drop. Same points at every weight: 15 on the outline, 8 in the counter.
+const D_BEFORE = BUILD.d;
+function reD(s) {
+  const R = v => Math.round(v * 10) / 10;
+  const g = D_BEFORE(s), z = g.indexOf('Z');
+  const C = g.slice(g.indexOf('C'), z).split('C').filter(Boolean).map(c => c.trim().split(/ +/).map(Number));
+  const top = 528, bot = -7, x0 = 379 - s, cx1 = C[1][4], xb1 = C[6][4];
+  const o = BUILD.o(s), oz = o.indexOf('Z');
+  const oc = o.slice(o.indexOf('C'), oz).split('C').filter(Boolean).map(c => c.trim().split(/ +/).map(Number));
+  const cx = oc[1][4];
+  // bowl: the o's left half
+  C[2] = [cx1 - (cx1 - cx) / 3, top, cx + (cx1 - cx) / 3, top, cx, top];
+  C[3] = oc[5]; C[4] = oc[0]; C[5] = oc[1];
+  C[6] = [cx + (xb1 - cx) / 3, bot, xb1 - (xb1 - cx) / 3, bot, xb1, bot];
+  // foot: the bowl rises into a soft valley, the stem ends in one round turn
+  const Vx = x0 + 0.06 * s, Vy = 0.18 * s, fxx = x0 + 0.58 * s, ry = 0.5 * s + 7;
+  C[7] = [xb1 + 0.55 * (Vx - xb1), bot, Vx - 0.30 * s, Vy, Vx, Vy];
+  C[8] = [Vx + 0.22 * s, Vy, fxx - 0.30 * s, bot, fxx, bot];
+  C[9] = [fxx + 0.01 * s, bot, fxx + 0.02 * s, bot, fxx + 0.03 * s, bot];
+  const fx2 = fxx + 0.03 * s, rx = 379 - fx2;
+  C[10] = [fx2 + 0.5523 * rx, bot, 379, bot + ry - 0.5523 * ry, 379, bot + ry];
+  // stem top: a round drop
+  const tp = 741, r = s / 2, cxs = 379 - s / 2, yc = tp - r, k = 0.5523, y11 = bot + ry;
+  C[11] = [379, y11 + (yc - y11) / 3, 379, y11 + 2 * (yc - y11) / 3, 379, yc];
+  C[12] = [379, yc + k * r, cxs + k * r, tp, cxs, tp];
+  C[13] = [cxs - k * r, tp, x0, yc + k * r, x0, yc];
+  C[14] = [x0, yc, x0, yc, x0, yc];
+  C[0] = [x0, yc + (C[0][5] - yc) / 3, x0, yc + 2 * (C[0][5] - yc) / 3, x0, C[0][5]];
+  // counter: the o's, tighter on the stem side
+  const n = o.slice(oz + 1).match(/-?\d*\.?\d+/g).map(Number);
+  const xl = n[0], cr = n[6] - xl, yb = n[7], xr = 379 - s, yt = 528 - (yb + 7);
+  const r2 = 0.5 * cr, r3 = 0.8 * cr;
+  const cnt = `M${R(xl)} ${R(yb + cr)}C${R(xl)} ${R(yb + cr - k * cr)} ${R(xl + cr - k * cr)} ${R(yb)} ${R(xl + cr)} ${R(yb)}` +
+    `C${R(xl + cr + (xr - r2 - xl - cr) / 3)} ${R(yb)} ${R(xr - r2 - (xr - r2 - xl - cr) / 3)} ${R(yb)} ${R(xr - r2)} ${R(yb)}` +
+    `C${R(xr - r2 + k * r2)} ${R(yb)} ${R(xr)} ${R(yb + r2 - k * r2)} ${R(xr)} ${R(yb + r2)}` +
+    `C${R(xr)} ${R(yb + r2 + (yt - r3 - yb - r2) / 3)} ${R(xr)} ${R(yt - r3 - (yt - r3 - yb - r2) / 3)} ${R(xr)} ${R(yt - r3)}` +
+    `C${R(xr)} ${R(yt - r3 + k * r3)} ${R(xr - r3 + k * r3)} ${R(yt)} ${R(xr - r3)} ${R(yt)}` +
+    `C${R(xr - r3 - (xr - r3 - xl - cr) / 3)} ${R(yt)} ${R(xl + cr + (xr - r3 - xl - cr) / 3)} ${R(yt)} ${R(xl + cr)} ${R(yt)}` +
+    `C${R(xl + cr - k * cr)} ${R(yt)} ${R(xl)} ${R(yt - cr + k * cr)} ${R(xl)} ${R(yt - cr)}` +
+    `C${R(xl)} ${R(yt - cr - (yt - 2 * cr - yb) / 3)} ${R(xl)} ${R(yb + cr + (yt - 2 * cr - yb) / 3)} ${R(xl)} ${R(yb + cr)}Z`;
+  return `M${R(x0)} ${R(yc)}` + C.map(c => 'C' + c.map(R).join(' ')).join('') + 'Z' + cnt;
+}
+
+// 3: after the g. A small round upper bowl, a pinched neck, a wide heavy lower bowl; it
+// starts at the top with a round end and finishes at the bottom in a thin tail.
+const RE_3 = { W: 380, neck: 388, yU: 565, aU: 136, bU: 138, lean: -4, yL: 176, aL: 192, bL: 183, tA: 166, uEnd: -50, lStart: 52, bA: 194, tongue: 26, pinch: 0.32, grav: 0.10, e0: 0.14, e1: -0.28 };
+function re3(s) {
+  const P = RE_3, th = reTh(s), cx = P.W / 2, yM = P.neck;
+  const EU = ell(cx + P.lean, P.yU, P.aU - s / 2, P.bU - th / 2), EL = ell(cx, P.yL, P.aL - s / 2, P.bL - th / 2);
+  const u = [P.tA, 90, 0, P.uEnd].map(EU), l = [P.lStart, 0, -90, P.bA].map(EL), uw = 0.5;
+  const endsF = g => (1 + P.e0 * Math.max(0, 1 - g / 0.14) ** 2) * (1 + P.e1 * Math.max(0, 1 - (1 - g) / 0.16));
+  const wf = (u0, u1) => (uu, n) => { const g = u0 + uu * (u1 - u0);
+    return (th + (s - th) * Math.abs(n[0])) * endsF(g) * (1 - P.pinch * Math.exp(-Math.pow((g - uw) / 0.06, 2))) * (g > 0.5 ? 1 + P.grav * Math.min(1, (g - 0.5) / 0.25) : 1); };
+  const wn = { p: [cx - P.tongue, yM], t: [0, -1], h0: 0.34, h1: 0.34 };
+  return strokeRound([...u.map(e => ({ p: e.p, t: e.cw })), wn], wf(0, uw)) + strokeRound([wn, ...l.map(e => ({ p: e.p, t: e.cw }))], wf(uw, 1));
+}
+
+// @: the a, slightly smaller, inside one lighter stroke that grows out of the a's stem, runs
+// once round the outside and ends in a thin tail.
+function reAt(s) {
+  const a = windNonzero(BUILD.a(s)), sc = 0.70, H = 528 * sc, xs = a.match(/-?\d*\.?\d+/g).map(Number).filter((v, i) => i % 2 === 0);
+  const xmin = Math.min(...xs), xmax = Math.max(...xs), Wa = (xmax - xmin) * sc, cx = 340, cy = 262, ox = cx - Wa / 2 - 6, oy = cy - H / 2 - 20;
+  const aS = reMap(a, (x, y) => [ox + (x - xmin) * sc, oy + y * sc]);
+  const stemX = ox + Wa - s * sc / 2, sr = 0.78 * s;
+  const R = ell(cx, cy, 352 - sr / 2, 365 - reTh(sr) / 2), arc = [-12, 0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 318].map(R);
+  return aS + reStroke(sr, [{ p: [stemX, oy + 120], t: [0, -1], h0: 0.4, h1: 0.4 }, { p: [stemX + 110, oy + 10], t: nrm([1, 0.1]), h0: 0.45, h1: 0.45 }, ...arc.map(e => ({ p: e.p, t: e.ccw }))], 0, RE_TAIL);
+}
+
+// *: five drops on short stalks from a soft centre, each arm its own angle and length
+const RE_STAR = { R: 175, arms: [[92, 1.0, 0.95], [22, 0.86, 0.85], [-50, 0.95, 0.9], [-128, 0.84, 0.82], [160, 0.92, 0.88]] };
+function reStar(s) {
+  const V = RE_STAR, cy = CAP - V.R, cx = V.R + 10;
+  return V.arms.map(([deg, len, w]) => { const r = deg * Math.PI / 180, L = V.R * len, dir = [Math.cos(r), Math.sin(r)], sw = s * w;
+    return strokeRound([{ p: [cx, cy], t: dir, h0: 0.33, h1: 0.33 }, { p: [cx + dir[0] * L, cy + dir[1] * L], t: dir, h0: 0.33, h1: 0.33 }], u => sw * (0.62 + 0.5 * u * u)); }).join('');
+}
+
+// &: geometry, not wobble. A closed ring on top, one straight diagonal to the foot, one clean
+// elliptical bowl, and a straight arm that runs through the diagonal.
+const RE_AMP = { lx: 255, ly: 560, rx: 125, ry: 155, dA: 215, fx: 485, fy: 20, sA: -40, bx: 225, by: 205, bxr: 205, byr: 212, bA: [150, 180, 225, 270, 315, 350], adir: [0.6, 0.8], alen: 175 };
+function reAmp(s) {
+  const V = RE_AMP, T = reTh(s);
+  const rx = V.rx + 0.28 * (s - 53), ry = V.ry + 0.12 * (s - 53), ly = V.ly - 0.05 * (s - 53);
+  const L = ell(V.lx, ly, rx - s / 2, ry - T / 2), from = L(V.dA).p, dir = nrm([V.fx - from[0], V.fy - from[1]]);
+  const Bl = ell(V.bx, V.by, V.bxr - s / 2, V.byr - T / 2), arc = V.bA.map(Bl), start = L(V.sA);
+  const last = arc[arc.length - 1].p, ad = nrm(V.adir);
+  return reRing(s, V.lx, ly, rx, ry)
+    + reStroke(s, [{ p: from, t: dir, h0: 0.33, h1: 0.33 }, { p: [V.fx, V.fy], t: dir, h0: 0.33, h1: 0.33 }], 0, RE_TAIL * 0.6)
+    + reStroke(s, [{ p: start.p, t: start.cw, h0: 0.4, h1: 0.4 }, ...arc.map(e => ({ p: e.p, t: e.ccw }))])
+    + reStroke(s, [{ p: last, t: ad, h0: 0.33, h1: 0.33 }, { p: [last[0] + ad[0] * V.alen, last[1] + ad[1] * V.alen], t: ad, h0: 0.33, h1: 0.33 }], 0, 0.12);
+}
+
+if (RESHAPE.s) {
+  BUILD.s = s => reS(s, RE_S1); POLISH.add('s');
+  BUILD[S_ALT] = s => reS(s, RE_S2); POLISH.add(S_ALT);
+  EXT_W[S_ALT] = 340; EXT_SHAPE[S_ALT] = 'rr'; EXT_NAME[S_ALT] = 's.alt'; GNAME[S_ALT] = 's.alt';
+  EXT_DESC[S_ALT] = 'the second s: its round end at the bottom; running text uses it for every other s';
+}
+if (RESHAPE.d) BUILD.d = reD;
+if (RESHAPE['3']) { BUILD['3'] = re3; POLISH.add('3'); NONZERO.add('3'); WIND_AS_DRAWN.add('3'); RESHAPE_W['3'] = 380; EXT_DESC['3'] = 'after the g: a small round bowl on a wide one, a pinched neck, a round start and a thin tail'; }
+if (RESHAPE['@']) { BUILD['@'] = reAt; POLISH.add('@'); NONZERO.add('@'); WIND_AS_DRAWN.add('@'); EXT_DESC['@'] = 'the a inside one lighter stroke that grows from its stem and ends in a thin tail'; }
+if (RESHAPE['*']) { BUILD['*'] = reStar; POLISH.add('*'); NONZERO.add('*'); WIND_AS_DRAWN.add('*'); EXT_W['*'] = 'ink'; EXT_DESC['*'] = 'five round drops on stalks, every arm a little different'; }
+if (RESHAPE['&']) { BUILD['&'] = reAmp; POLISH.add('&'); NONZERO.add('&'); WIND_AS_DRAWN.add('&'); EXT_DESC['&'] = 'a ring on top, a straight diagonal, a round bowl and an arm through the diagonal'; }
+
+// The s and s.alt take turns: an s becomes s.alt when a plain s stands one, two or three
+// lowercase letters before it, inside the same word. The font's calt feature runs the same
+// three rules, left to right, so the Studio and the font agree.
+function alternateS(chars) {
+  if (!RESHAPE.s) return chars;
+  const out = chars.slice(), lc = c => c >= 'a' && c <= 'z' && c !== 's';
+  for (let i = 0; i < out.length; i++) {
+    if (out[i] !== 's') continue;
+    if (out[i - 1] === 's' || (out[i - 2] === 's' && lc(out[i - 1])) || (out[i - 3] === 's' && lc(out[i - 1]) && lc(out[i - 2]))) out[i] = S_ALT;
+  }
+  return out;
+}
 const CHARSET = 'a b c d e f g h i j k l m n o p q r s t u v w x y z · B · ! . ,';
 const ORDER = 'abcdefghijklmnopqrstuvwxyzB!.,';
 // the grid the returned SVGs were drawn on — section 08 still maps their cells
@@ -1743,11 +1944,11 @@ function layout(str, s, noKern) {
   const sb = bearing(s), kS = 0.40 + 0.32 * s / 106;
   let cur = 0, prev = null;
   const glyphs = [], pairs = [];
-  for (const ch of str) {
+  for (const ch of alternateS([...str])) {
     if (ch === ' ') { cur += 4.0 * sb; prev = null; continue; }
     const g = glyph(ch, s);
     if (!g) continue;
-    const kv = prev && !noKern ? kernOf(prev + ch) * kS : 0;
+    const kv = prev && !noKern ? kernOf((prev === S_ALT ? 's' : prev) + (ch === S_ALT ? 's' : ch)) * kS : 0;
     if (prev) { cur += kv; pairs.push({ p: prev + ch, k: Math.round(kv) }); }
     glyphs.push({ key: ch, d: g.d, tf: `translate(${(cur + g.lsb - g.minX).toFixed(1)},0)` });
     cur += g.lsb + g.w + g.rsb;
@@ -2529,6 +2730,7 @@ function nodes(d) {
 
 return {
   METRICS, WEIGHTS, weightName, bearing, kindOf, glyph, parsePath, bbox, nodes, spacing, shapeOf, kernOf, kernPairs,
+  RESHAPE, WIND_AS_DRAWN, S_ALT, alternateS, strokeRound,
   TILE, strokeDrops, dropsOutline, spinePath, junctions, webs, simplifyPath, simplifyPair, polishPath, POLISH, NONZERO, EXT_DESC, describeGlyph, CAP, newGlyphs, newGlyphFor, allChars, fillRule, spareChars, extraChars,
   BAKED, setDoc, getDoc, serializePath, masterPair, basePath, applyEdits, applyOps, outline, nearestOnPath,
   normalizeSVGPath, toFontUnits, translatePath, sameSkeleton, RULES,
