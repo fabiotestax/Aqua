@@ -249,12 +249,15 @@ function Spacing(root) {
   $('#fromink').onchange = e => { const on = e.target.checked; later(() => D.setFromInk(on)); };
   root.querySelectorAll('[data-edge]').forEach(sg => sg.onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return;
     const ch = sg.dataset.edge, side = +sg.dataset.side, cur = E.shapeOf(ch), k = b.dataset.k; later(() => D.setShape(ch, side ? cur[0] + k : k + cur[1])); });
-  root.querySelectorAll('[data-pair]').forEach(i => i.onchange = () => { const k = i.dataset.pair, v = +i.value; later(() => D.setKern(k, v)); });
+  root.querySelectorAll('input[data-pair]').forEach(i => {
+    // live while you type or scroll the number: the row's picture and the line above follow
+    i.oninput = () => { const k = i.dataset.pair; D.setKern(k, +i.value, false); const cell = i.closest('tr').children[2]; if (cell) cell.innerHTML = `<span class="g">${lineSVG(k, s, { h: 40 })}</span>`; if (S.spEye) S.spEye(true); };
+    i.onchange = () => { const k = i.dataset.pair, v = +i.value; later(() => D.setKern(k, v)); }; });
   root.querySelectorAll('[data-drop]').forEach(a => a.onclick = e => { e.preventDefault(); const k = a.dataset.drop; later(() => D.setKern(k, 0)); });
   $('#addpair').onclick = () => { const k = $('#np').value; if (k.length !== 2 || !E.allChars().includes(k[0]) || !E.allChars().includes(k[1])) { alert('Type two letters from the set, like "ra".'); return; } const v = +$('#nv').value; later(() => D.setKern(k, v)); };
   const rs = $('#resetsp'); if (rs) rs.onclick = e => { e.preventDefault(); if (confirm('Put the room, the edges and the pairs back to the tables?')) D.resetSpacing(); };
   // ── space by eye ──
-  const eye = () => {
+  const eye = (partial) => {
     const txt = S.spText || 'kiwi vexes lazy zebras', L = E.layout(txt, s), sel = S.spSel;
     const H = 1015, top = -771, kS2 = 0.40 + 0.32 * s / 106;
     let parts = '';
@@ -268,20 +271,34 @@ function Spacing(root) {
     L.glyphs.forEach((g, i) => {
       if (!i || g.after == null) return;
       const p = L.glyphs[i - 1], x0 = Math.min(p.inkR, g.inkL), x1 = Math.max(p.inkR, g.inkL), on = sel && sel.type === 'gap' && sel.i === i;
-      parts += `<g class="gp ${on ? 'on' : ''}" data-gi="${i}"><rect class="hit" x="${r1(x0 - 14)}" y="-260" width="${r1(x1 - x0 + 28)}" height="1060"/>${on ? `<rect class="band" x="${r1(x0)}" y="-240" width="${r1(Math.max(2, x1 - x0))}" height="1000"/>` : ''}<text class="gn" x="${r1((x0 + x1) / 2)}" y="215" transform="scale(1,-1)">${Math.round(g.inkL - p.inkR)}</text></g>`;
+      parts += `<g class="gp ${on ? 'on' : ''}" data-gi="${i}"><rect class="hit" x="${r1(x0 - 14)}" y="-260" width="${r1(x1 - x0 + 28)}" height="1060"/>${on ? `<rect class="band" x="${r1(x0)}" y="-240" width="${r1(Math.max(2, x1 - x0))}" height="1000"/>` : ''}<text class="gn" x="${r1((x0 + x1) / 2)}" y="225" transform="scale(1,-1)">${Math.round(g.inkL - p.inkR)}</text></g>`;
     });
     let ctl = '<p class="small sub" style="margin:10px 0 0">Nothing picked. The small numbers under the line are the gaps between letters, in font units.</p>';
     const base = c => E.baseOfForm(c) === E.S_ALT ? 's' : E.baseOfForm(c);
     if (sel && sel.type === 'gap' && L.glyphs[sel.i]) {
       const a = base(L.glyphs[sel.i - 1].key), c = base(L.glyphs[sel.i].key), pair = a + c, v = E.kernOf(pair);
+      const vis = Math.round(v * kS2), word = (txt.split(' ').find(w => w.includes(a + c)) || a + c);
       ctl = `<div class="eyectl"><b class="big">${esc(shown(a))} · ${esc(shown(c))}</b><span class="sub">this pair, wherever it appears</span>
-        <span class="btn inline" data-k="-5">−5</span><span class="btn inline" data-k="-1">−1 closer</span><span class="val">${v ? (v > 0 ? '+' : '') + Math.round(v * kS2) : '0'}</span><span class="btn inline" data-k="1">apart +1</span><span class="btn inline" data-k="5">+5</span>${v ? '<a href="#" data-k="reset">reset</a>' : ''}</div>`;
+        <span class="btn inline" data-k="-5">−5</span><span class="btn inline" data-k="-1">−1 closer</span><span class="val" id="kval">${vis > 0 ? '+' : ''}${vis}</span><span class="btn inline" data-k="1">apart +1</span><span class="btn inline" data-k="5">+5</span>${v ? '<a href="#" data-k="reset">reset</a>' : ''}</div>
+        <div class="kslide"><span>closer</span><input type="range" id="kslide" min="-160" max="80" step="1" value="${vis}"><span>apart</span></div>
+        <div class="closeup" id="closeup" data-pair="${esc(a + c)}" data-word="${esc(word)}"></div>`;
     } else if (sel && sel.type === 'letter' && L.glyphs[sel.i]) {
       const c = base(L.glyphs[sel.i].key), sd = E.sideOf(c);
       const step = side => `<span class="btn inline" data-side="${side}" data-d="-1">−</span><span class="val">${sd[side] > 0 ? '+' : ''}${sd[side]}</span><span class="btn inline" data-side="${side}" data-d="1">+</span>`;
       ctl = `<div class="eyectl"><b class="big">${esc(shown(c))}</b><span class="sub">its own room, everywhere</span><span class="lab">Left</span>${step(0)}<span class="lab">Right</span>${step(1)}${sd[0] || sd[1] ? '<a href="#" data-side="reset">reset</a>' : ''}</div>`;
     }
-    $('#sp-eye').innerHTML = `<div class="eyeline"><svg viewBox="${r1(-20)} ${top} ${Math.max(L.w + 40, 400)} ${H}" preserveAspectRatio="xMinYMid meet"><g transform="scale(1,-1)">${parts}</g></svg></div>${ctl}`;
+    const lineHTML = `<svg viewBox="${r1(-20)} ${top} ${Math.max(L.w + 40, 400)} ${H}" preserveAspectRatio="xMinYMid meet"><g transform="scale(1,-1)">${parts}</g></svg>`;
+    // the pair up close, and in the company it keeps: between two n, between two o, in its word
+    const closeup = () => { const cu = $('#closeup'); if (!cu) return; const pr = cu.dataset.pair, w = cu.dataset.word;
+      cu.innerHTML = `<div class="cu-big">${lineSVG(pr, s, { h: 220 })}</div><div class="cu-ctx">${[`n${pr}n`, `o${pr}o`, `${pr[0]}${pr}${pr[1]}`, w].map(t => `<div>${lineSVG(t, s, { h: 70 })}</div>`).join('')}</div>`; };
+    if (partial) { const el = $('#sp-eye .eyeline'); if (el) el.innerHTML = lineHTML; closeup(); return; }
+    $('#sp-eye').innerHTML = `<div class="eyeline">${lineHTML}</div>${ctl}`;
+    closeup();
+    const ks = $('#kslide'); if (ks) {
+      const pr = $('#closeup').dataset.pair;
+      ks.oninput = () => { D.setKern(pr, +ks.value / kS2, false); $('#kval').textContent = (+ks.value > 0 ? '+' : '') + ks.value; eye(true); };
+      ks.onchange = () => { D.setKern(pr, +ks.value / kS2); };
+    }
     $('#sp-eye').querySelectorAll('[data-li]').forEach(n => n.onclick = () => { S.spSel = { type: 'letter', i: +n.dataset.li }; eye(); });
     $('#sp-eye').querySelectorAll('[data-gi]').forEach(n => n.onclick = e => { e.stopPropagation(); S.spSel = { type: 'gap', i: +n.dataset.gi }; eye(); });
     $('#sp-eye').querySelectorAll('[data-k]').forEach(n => n.onclick = e => { e.preventDefault(); nudgeSpacing(n.dataset.k === 'reset' ? 'reset' : +n.dataset.k); });

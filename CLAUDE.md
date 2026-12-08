@@ -237,7 +237,7 @@ set large from `layout` (which now records `x`, `ox`, `adv`, `lsb`, `rsb`, `afte
 glyph); a click between letters picks the pair and steps it in units seen at this weight
 (stored at Black, ÷ kS, to 0.1, `D.setKern`); a click on a letter steps its own room left or
 right (`doc.spacing.side[ch] = [l, r]`, `D.setSide`, the engine's `sideOf`, added to the
-bearings at every weight). Arrows step the pick. **Spacing.** Otherwise as before; the room is live to try: "Room from ink" (advance
+bearings at every weight). Arrows step the pick; a slider sets the pair live (`D.setKern(pair, v, false)` while dragging, committed on release) with a close-up of the pair alone and in n·n, o·o, doubled and its word; the pairs table also previews live while you type. **Spacing.** Otherwise as before; the room is live to try: "Room from ink" (advance
 from the drawing's bounds instead of the hardcoded table), edge classes per letter, the kern
 pairs (edit, remove, add). All of it goes through `doc.spacing` and the engine's `spacing()`
 / `shapeOf()` / `kernOf()` / `kernPairs()`, so it lands in every room, the export sheet and
@@ -302,7 +302,7 @@ variations, save/open, autosave, import, forget, spacing, the built font, the di
 Health counts and categories, the new-letter dialog, drops letters, the tracer, the skeleton
 library, liquid joins, simplify, Aqua's construction through the dialog and the Health
 room, the polish, copy/paste in both editors, the blob tool, the phone layout, handles and Preview, the Create room (variations, Tidy, ligatures, precise editing, the brush), History, In text, Spacing by eye —
-128 checks) and must stay green.
+130 checks) and must stay green.
 
 **On a phone** (below 820px, the `@media` block at the end of `studio.css`) the Studio is one
 column that scrolls: the top bar wraps and the rooms become a strip you swipe (the open room

@@ -349,8 +349,12 @@ kbd { font: 11px/1 -apple-system, Inter, Helvetica, sans-serif; background: var(
 .eyeline .lt path { fill: var(--ink-fill); } .eyeline .hit { fill: transparent; cursor: pointer; } .eyeline .lt:hover path { fill: var(--blue); } .eyeline .lt.on path { fill: var(--blue); }
 .eyeline .gp .hit:hover { fill: var(--blue); fill-opacity: .08; } .eyeline .band { fill: var(--blue); fill-opacity: .22; pointer-events: none; }
 .eyeline .room { fill: var(--warn); fill-opacity: .22; pointer-events: none; } .eyeline .lbox { fill: none; stroke: var(--blue); stroke-dasharray: 6 6; stroke-width: 2; pointer-events: none; }
-.eyeline .gn { font-size: 30px; fill: var(--sub); text-anchor: middle; pointer-events: none; font-family: system-ui, sans-serif; } .eyeline .gp.on .gn { fill: var(--blue); font-weight: 700; }
+.eyeline .gn { font-size: 64px; fill: var(--sub); text-anchor: middle; pointer-events: none; font-family: system-ui, sans-serif; } .eyeline .gp.on .gn { fill: var(--blue); font-weight: 700; }
 .eyectl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; } .eyectl .btn.inline { margin: 0; } .eyectl .big { font-size: 18px; margin-right: 4px; } .eyectl .sub { margin-right: 10px; font-size: 12px; }
+.kslide { display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; font-size: 12px; color: var(--sub); } .kslide input { flex: 1; accent-color: var(--blue); }
+.closeup { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; margin-top: 10px; } .closeup svg path { fill: var(--ink-fill); }
+.cu-big { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; display: flex; align-items: center; justify-content: center; padding: 16px; } .cu-big svg { max-width: 100%; }
+.cu-ctx { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .cu-ctx div { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; display: flex; align-items: center; justify-content: center; padding: 8px; overflow: hidden; } .cu-ctx svg { max-width: 100%; }
 .eyectl .val { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; } .eyectl .lab { margin-left: 10px; font-size: 12px; color: var(--sub); } .eyectl a { margin-left: 8px; font-size: 12px; color: var(--blue); }
 .history-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; } .history-bar .search { flex: 1; margin: 0; } .history-bar .btn { margin: 0; white-space: nowrap; }
 .history-list { border-top: 1px solid var(--line); }

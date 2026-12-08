@@ -415,6 +415,10 @@ await p.goto('http://localhost:8000/studio/?room=Spacing&theme=light&stem=106', 
   await p.click(`[data-gi="${gi}"] .hit`); await p.waitForTimeout(150); const k0 = await p.evaluate(() => window.AquaEngine.kernOf('ra'));
   await p.click('[data-k="-5"]'); await p.waitForTimeout(150); await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(150);
   ok(await p.evaluate(k0 => { const kS = 0.40 + 0.32; return Math.abs((window.AquaEngine.kernOf('ra') - k0) * kS + 6) < 0.6; }, k0), 'Space by eye: clicking between r and a and pressing −5 then ← pulls that pair 6 units closer');
+  ok(await p.evaluate(() => document.querySelectorAll('#closeup svg').length === 5), 'the pair is shown up close and in company (n·n, o·o, doubled, its word)');
+  await p.evaluate(() => { const k = document.getElementById('kslide'); k.value = -40; k.dispatchEvent(new Event('input')); });
+  ok(await p.evaluate(() => Math.abs(window.AquaEngine.kernOf('ra') * 0.72 + 40) < 0.6 && document.getElementById('kval').textContent === '-40'), 'dragging the slider moves the pair live, before letting go');
+  await p.evaluate(() => { const k = document.getElementById('kslide'); k.dispatchEvent(new Event('change')); }); await p.waitForTimeout(150);
   const ri = await p.evaluate(() => window.AquaEngine.layout('kiwi vexes lazy zebras', 106).glyphs.findIndex(g => g.key === 'r'));
   await p.click(`[data-li="${ri}"] .hit`); await p.waitForTimeout(150); await p.click('[data-side="1"][data-d="1"]'); await p.waitForTimeout(150);
   ok(await p.evaluate(() => window.AquaEngine.sideOf('r')[1] === 1 && window.AquaEngine.glyph('r', 106).rsb > 0), 'clicking a letter gives it more room on the right, everywhere'); }

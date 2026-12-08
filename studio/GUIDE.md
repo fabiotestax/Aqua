@@ -156,8 +156,10 @@ blends cleanly between the two drawn weights.
 
 **Spacing by eye** is the quickest way to space: at the top of the Spacing room, type any
 words and they are set large. Click **between two letters** and pull just that pair closer or
-push it apart (−5, −1, +1, +5, or the arrow keys, Shift for 5); the change applies wherever
-that pair appears. Click **a letter** and give it more or less room on its left or right,
+push it apart (−5, −1, +1, +5, the arrow keys with Shift for 5, or the slider, which moves
+the pair live as you drag); the change applies wherever that pair appears. Below, the pair
+is shown large and in company: between two n, between two o, doubled, and in its word, so
+you judge the gap against the rhythm around it, not as a number. Click **a letter** and give it more or less room on its left or right,
 everywhere it appears (the arrows change the right side, Alt + arrows the left). The small
 numbers under the line are the gaps between the letters, in font units. Every step is saved
 and can be undone.
