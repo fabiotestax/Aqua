@@ -97,6 +97,8 @@ function renderTop() {
         : '<svg viewBox="0 0 20 20"><path d="M15.5 12.5A6.5 6.5 0 0 1 7.5 4.5a6.5 6.5 0 1 0 8 8z"/></svg>'}</button>
     </div>`;
   $('#rooms').onclick = e => { const b = e.target.closest('[data-room]'); if (b) go(b.dataset.room); };
+  // on a phone the rooms are a strip you swipe: keep the open room in view
+  if (innerWidth <= 820) { const on = $('#rooms .on'); if (on) $('#rooms').scrollLeft = on.offsetLeft - ($('#rooms').clientWidth - on.offsetWidth) / 2; }
   $('#theme').onclick = () => { S.theme = isDark() ? 'light' : 'dark'; save('theme', S.theme); applyTheme(); renderTop(); renderRoom(); };
   $('#undo').onclick = () => D.undo(); $('#redo').onclick = () => D.redo();
   $('#cheat').onclick = () => toggleCheat();
