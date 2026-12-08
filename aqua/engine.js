@@ -1748,7 +1748,9 @@ Object.keys(MASTERS).forEach(n => { BUILD[MASTERS[n].ch] = makeMaster(MASTERS[n]
 // round end, its free finish thins into a tail; bowls are rounder and wider, after the g; the
 // d is the o with a stem. Overlapping strokes fill by winding and stay overlapping (so both
 // weights keep the same points); every contour here is drawn in the direction it should fill.
-const RESHAPE = { s: true, d: true, '3': true, '@': true, '*': true, '&': true };
+const RESHAPE = { s: true, d: true, '3': true, '@': true, '*': true, '&': true,
+  // the figures in the 3's manner (8 Dec 2026); the 6 is provisional until Fabio picks one
+  '0': true, '1': true, '4': true, '5': true, '6': true, '7': true, '8': true, '9': true };
 var RESHAPE_W = {};                   // advance widths that changed with the new drawings
 const WIND_AS_DRAWN = new Set();      // glyphs whose contour directions the font must keep as drawn
 const S_ALT = '';               // the second s: round end at the bottom (glyph name s.alt)
@@ -1911,6 +1913,33 @@ function reAmp(s) {
     + reStroke(s, [{ p: start.p, t: start.cw, h0: 0.4, h1: 0.4 }, ...arc.map(e => ({ p: e.p, t: e.ccw }))])
     + reStroke(s, [{ p: last, t: ad, h0: 0.33, h1: 0.33 }, { p: [last[0] + ad[0] * V.alen, last[1] + ad[1] * V.alen], t: ad, h0: 0.33, h1: 0.33 }], 0, 0.12);
 }
+
+// The figures in the 3's manner: round ends, the contrast law, rounder and wider bowls after
+// the g, a free start that swells a little, a free finish that thins. 1, 5, 6 and 7 kept simple
+// at Fabio's request. Every figure is 380 wide, like the 3; the 2 is unchanged.
+const reL = (a, b, h = 0.33) => { const t = nrm([b[0] - a[0], b[1] - a[1]]); return [{ p: a, t, h0: h, h1: h }, { p: b, t, h0: h, h1: h }]; };
+const reJoin = (...parts) => { const o = []; parts.forEach(pp => pp.forEach((n, i) => { if (o.length && i === 0) { const l = o[o.length - 1]; if (Math.hypot(l.p[0] - n.p[0], l.p[1] - n.p[1]) < 0.5) return; } o.push(n); })); return o; };
+const RE_FIG = {
+  '0': s => reRing(s, 190, 350, 190, 357),
+  '1': s => reStroke(s, reL([95, 585], [205, 692])) + reStroke(s, reL([215, 692], [215, 0])),
+  '4': s => reStroke(s, reJoin(reL([255, 700], [35, 235]), reL([35, 235], [380, 235]).slice(1)), 0, RE_TAIL * 0.7) + reStroke(s, reL([262, 690], [262, 0])),
+  '5': s => { const T = reTh(s), EL = ell(185, 205, 188 - s / 2, 212 - T / 2), b = [110, 40, -10, -90, 200].map(EL);
+    return reStroke(s, reL([355, 700 - T / 2], [95, 700 - T / 2]), RE_TOP, 0)
+      + reStroke(s, [{ p: [88, 700 - T / 2], t: nrm([-0.05, -1]), h0: 0.4, h1: 0.4 }, { p: [78, 420], t: nrm([0.05, -1]), h0: 0.4, h1: 0.5 }, ...b.map(e => ({ p: e.p, t: e.cw }))], 0, RE_TAIL); },
+  '7': s => { const T = reTh(s); return reStroke(s, reL([40, 700 - T / 2], [345, 700 - T / 2]), RE_TOP, 0)
+      + reStroke(s, [{ p: [352, 690], t: nrm([-0.15, -1]), h0: 0.4, h1: 0.4 }, { p: [255, 380], t: nrm([-0.3, -1]), h0: 0.4, h1: 0.4 }, { p: [175, 10], t: nrm([-0.1, -1]), h0: 0.4, h1: 0.4 }], 0, RE_TAIL); },
+  '8': s => reRing(s, 190, 541, 142, 157) + reRing(s, 190, 192, 185, 199),
+  '9': s => { const T = ell(172, 330, 208 - s / 2, 330 - reTh(s) / 2), tl = [0, -40, -80, -118].map(T);
+    return reRing(s, 190, 478, 190, 229) + reStroke(s, [{ p: [380 - s / 2 - 2, 478], t: [0, -1], h0: 0.3, h1: 0.3 }, ...tl.map(e => ({ p: e.p, t: e.cw }))], 0, RE_TAIL); },
+};
+// 6, provisional: the new 9 turned round (option A of three; B and C are in DESIGN-LOG.md)
+RE_FIG['6'] = s => reMap(RE_FIG['9'](s), (x, y) => [380 - x, 707 - y]);
+for (const c of Object.keys(RE_FIG)) if (RESHAPE[c]) {
+  BUILD[c] = RE_FIG[c]; POLISH.add(c); NONZERO.add(c); WIND_AS_DRAWN.add(c); RESHAPE_W[c] = 380;
+  EXT_DESC[c] = 'drawn in the manner of the 3: round ends, rounder bowls after the g' + (c === '6' ? ' (provisional: the 9 turned round)' : '');
+}
+// glyphs that show in the Studio's grid and the font from the start, without switching them on
+const RESHAPE_SHOWN = [S_ALT, '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '@', '*', '&'];
 
 if (RESHAPE.s) {
   BUILD.s = s => reS(s, RE_S1); POLISH.add('s');
@@ -2614,7 +2643,7 @@ function simplifyPair(ch, opts) {
 // Characters the rules can already draw but that are not in the set: the digits. A document
 // switches them on one by one (doc.extra) and they join the set like any other letter.
 function spareChars() { return Object.keys(BUILD).filter(c => !ORDER.includes(c)); }
-function extraChars() { const list = DOC.extra || BAKED.extra || []; return list.filter(c => BUILD[c] && !ORDER.includes(c)); }
+function extraChars() { const list = [...new Set([...RESHAPE_SHOWN, ...(DOC.extra || BAKED.extra || [])])]; return list.filter(c => BUILD[c] && !ORDER.includes(c)); }
 // Every character the set can draw: the thirty, the rules switched on, then the new letters in use.
 function allChars() {
   const out = ORDER.split('');
