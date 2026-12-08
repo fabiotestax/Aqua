@@ -202,6 +202,17 @@ turned by nesting. "Put it back" → `D.setWaterMaster` (masters, source 'water'
 cleared) → back to Points. **Grow / shrink** (B, `swellAt` in editor.js) moves points along the
 outward normal with a (1 − r²/R²)² falloff, each master scaled by its stem. **Regular is a third
 edit layer** (`v.regular`, engine `editAt`): the editor edits the master on screen.
+**Built water** (8 December, `m.construct`, default for new canvases and brought-in letters;
+old models without it stay Free): `waterK` becomes a fillet radius s·(0.08 + 0.36·tension) and
+bodies join with `sminRound` (true circular fillets; `b.hard` bodies, stem-wide caps, join by
+plain min and are united last). Drops snap in `snapDrop` (create.js) to the stems found by the
+engine's `glyphStems` (pairs of upright straight edges, named by segment index), the font's lines
+and a grid of s/4; sizes come from `CSIZES` (stem multiples). A snapped drop keeps
+`anchor: { l, r, u }`, and `warpModel` places it from those segments at every weight; on a stem's
+end it gets `cap: 'top' | 'bottom'`, and `waterBodies` trims the letter's body beyond the drop's
+centre over the drop's width + 0.8 s. Threads are skipped between bodies that already overlap.
+`waterSplice` plans the changed runs on both weights together (pieces split until both miss by
+< 1 unit), pairing the weights by a half-length, half-turning measure.
 **Tidy anywhere:** `tidyPair(ch, neat)` / `tidyGlyph(ch)` in the engine redraw any glyph with
 `waterFit` (both weights sampled by Black's arc length, straight stretches kept straight);
 `D.tidy(ch)` makes a 'tidied' master pair (or a poured glyph's masters) and clears its point

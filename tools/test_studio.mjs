@@ -360,6 +360,10 @@ await p.keyboard.press('p'); await p.evaluate(() => { window.AquaDoc.clearAll();
 await p.evaluate(() => { localStorage.removeItem('aqua.create'); window.AquaDoc.clearAll(); });
 await p.goto('http://localhost:8000/studio/?room=Create&theme=light&stem=78', { waitUntil: 'networkidle' }); await p.waitForFunction(() => window.studioReady === true);
 ok(await p.locator('#csvg').count() === 1 && await p.locator('.cr-empty').count() === 1, 'the Create room opens on an empty canvas');
+ok(await p.evaluate(() => window.AquaCreate.state.model.construct === true && !!document.querySelector('#cr-build .on[data-b="1"]')), 'water starts Built (construction), as Fabio asked on 8 Dec');
+// the tests below were written for free water: switch it to Free, as a designer would for an exception
+await p.click('#cr-build [data-b="0"]'); await p.waitForTimeout(80);
+ok(await p.evaluate(() => !window.AquaCreate.state.model.construct), 'Free switches construction off');
 await p.evaluate(() => { window.AquaCreate.state.tool = 'drop'; window.AquaStudio.renderRoom(); });
 await p.fill('#cr-ch', '@'); await p.waitForTimeout(900);
 ok(await p.evaluate(() => /variation/.test(document.getElementById('cr-status').textContent) && !!document.querySelector('#ref path')), 'typing @ says it will be a variation and shows Aqua\'s @ dim behind');
@@ -509,6 +513,23 @@ await p.evaluate(() => { window.AquaDoc.clearAll(); });
   await p.click('#cr-add'); await p.waitForTimeout(500);
   ok(await p.evaluate(() => window.AquaStudio.S.room === 'Glyphs' && window.AquaEngine.masterPair('q').source === 'water' && !!document.querySelector('#nodes .node')), '"Put it back" returns the q to its points, ready to edit');
   await p.evaluate(() => { window.AquaDoc.clearAll(); }); }
+
+// ── Built water: a drop dropped near the tip of the b's ascender snaps onto the stem's axis, becomes
+// its end, and the end comes out symmetric at Black and at Light (Fabio, 8 Dec: no Comic Sans) ──
+{ await p.evaluate(() => { window.AquaStudio.setGlyph('b'); window.AquaStudio.go('Glyphs'); }); await p.waitForTimeout(150);
+  await p.click('#tools [data-mode="water"]'); await p.waitForTimeout(700);
+  await p.evaluate(() => { const C = window.AquaCreate; C.state.tool = 'drop'; C.state.size = 2; window.AquaStudio.renderRoom(); });
+  const st = await p.evaluate(() => { const g = window.AquaCreate.state.model.shapes.find(s => s.type === 'glyph'); return window.AquaEngine.glyphStems(g).find(o => o.xl === 0); });
+  const [a, c] = await p.evaluate(([x, y]) => { const g = document.getElementById('cg'), svg = document.getElementById('csvg'), pt = svg.createSVGPoint(); pt.x = x; pt.y = y; const q = pt.matrixTransform(g.getScreenCTM()); return [q.x, q.y]; }, [(st.xl + st.xr) / 2 + 9, st.y1 - 60]);
+  await p.mouse.click(a, c); await p.waitForTimeout(200);
+  const d = await p.evaluate(() => window.AquaCreate.state.model.drops[0]);
+  ok(d && d.x === 53 && d.cap === 'top' && d.anchor && d.anchor.u === 0.5, `a drop clicked a little off the ascender snaps onto its axis and becomes its end (${JSON.stringify(d)})`);
+  await p.evaluate(() => window.AquaCreate.interpret()); await p.waitForTimeout(100);
+  ok(await p.evaluate(() => { const r = window.AquaCreate.state.result, E = window.AquaEngine; if (!r || !r.ok) return false;
+    // the ends at Black and Light are mirror images about the stem's axis
+    const sym = (d, ax, ytop) => { const P = E.parsePath(d).flat().map(g => g[0]).filter(q => q[1] > ytop); const xs = P.map(q => q[0]); return Math.abs((Math.min(...xs) + Math.max(...xs)) / 2 - ax) < 2.5; };
+    return sym(r.black, 53, 640) && sym(r.light, 26.5, 640); }), 'the new end is symmetric about the stem at Black and at Light');
+  await p.evaluate(() => { window.AquaCreate.fresh ? 0 : 0; localStorage.removeItem('aqua.create'); }); }
 
 // ── on a phone: every room fits the width and the page scrolls ──
 { const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); const m = await ctx.newPage();

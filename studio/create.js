@@ -15,6 +15,12 @@ const E = window.AquaEngine, D = window.AquaDoc;
 const A = () => window.AquaStudio;
 const r1 = v => Math.round(v * 10) / 10;
 const SIZES = [['Tiny', 0.45], ['Small', 0.75], ['Medium', 1.15], ['Big', 1.7]];
+// Built: drop sizes are set parts of the stem, so two drops of one size are the same circle
+const CSIZES = [['½', 0.5], ['¾', 0.75], ['Stem', 1], ['1¼', 1.25], ['1½', 1.5], ['2×', 2]];
+const built = () => !!cr.model.construct;
+const sizeList = () => built() ? CSIZES : SIZES;
+const sizeNow = () => { const L = sizeList(); return L[Math.max(0, Math.min(L.length - 1, cr.size))][1]; };
+const snapSize = w => CSIZES.reduce((b, c) => Math.abs(c[1] - w) < Math.abs(b - w) ? c[1] : b, CSIZES[0][1]);
 const ICON = {
   drop: '<svg viewBox="0 0 20 20"><path d="M10 3c3 4 5 6 5 9a5 5 0 0 1-10 0c0-3 2-5 5-9z"/></svg>',
   pour: '<svg viewBox="0 0 20 20"><path d="M4 6a3 3 0 1 1 3 3c3 0 4 1 6 4 1 1.5 2 2.5 3 3"/></svg>',
@@ -50,7 +56,7 @@ const HINT = {
 const KEYS = { v: 'select', a: 'edit', p: 'pen', f: 'pour', d: 'drop', u: 'rect', o: 'ellipse', b: 'bend', r: 'refine', e: 'erase', h: 'hand', z: 'zoom', m: 'measure' };
 
 const load = () => { try { return JSON.parse(localStorage.getItem('aqua.create')) || null; } catch { return null; } };
-const blank = () => ({ ch: '', mode: 'variation', liga: 'always', neat: 0.5, key: null, model: { drops: [], pours: [], shapes: [], cuts: [], tension: 0.5 }, size: 2, tool: 'select', ref: 0.14, brush: 24 });
+const blank = () => ({ ch: '', mode: 'variation', liga: 'always', neat: 0.5, key: null, model: { drops: [], pours: [], shapes: [], cuts: [], tension: 0.5, construct: true }, size: 2, tool: 'select', ref: 0.14, brush: 24 });
 const cr = Object.assign(blank(), load() || {}, { undo: [], redo: [], result: null, spine: false, drag: null, scrub: null, sel: [], view: null, space: false, obj: null, pen: null, meas: null });
 if (cr.tool === 'move') cr.tool = 'select';
 const persist = () => { try { localStorage.setItem('aqua.create', JSON.stringify({ ch: cr.ch, mode: cr.mode, liga: cr.liga, neat: cr.neat, key: cr.key, model: cr.model, size: cr.size, tool: cr.tool, ref: cr.ref, brush: cr.brush })); } catch {} dispatchEvent(new CustomEvent('aqua-create-change', { detail: `Create${cr.ch ? ' · ' + cr.ch : ''}` })); };
@@ -108,6 +114,10 @@ function guidesSVG() {
     for (let x = Math.floor(v.x / step) * step; x < v.x + v.w; x += step) g += `<line class="grid ${x % 50 ? '' : 'g50'}" x1="${x}" x2="${x}" y1="${v.y}" y2="${v.y + v.h}"/>`;
     for (let y = Math.floor(v.y / step) * step; y < v.y + v.h; y += step) g += `<line class="grid ${y % 50 ? '' : 'g50'}" x1="${v.x}" x2="${v.x + v.w}" y1="${y}" y2="${y}"/>`;
   }
+  if (built()) { const st = stemNow() / 4;
+    if (v.w < 1600) { for (let x = Math.floor(v.x / st) * st; x < v.x + v.w; x += st) g += `<line class="cgrid" x1="${x}" x2="${x}" y1="${v.y}" y2="${v.y + v.h}"/>`;
+      for (let y = Math.floor(v.y / st) * st; y < v.y + v.h; y += st) g += `<line class="cgrid" x1="${v.x}" x2="${v.x + v.w}" y1="${y}" y2="${y}"/>`; }
+    for (const s of stemsOf()) g += `<line class="caxis" x1="${(s.xl + s.xr) / 2}" x2="${(s.xl + s.xr) / 2}" y1="${s.y0 - 120}" y2="${s.y1 + 120}"><title>stem axis</title></line>`; }
   return g + GUIDES().map(([y, n]) => `<line class="guide ${y === 0 ? 'base' : ''}" x1="${x0}" x2="${x1}" y1="${y}" y2="${y}"><title>${n} · ${y}</title></line>`).join('');
 }
 function spineSVG(s) {
@@ -191,7 +201,7 @@ function penFinish(close) {
   const m = cr.model;
   if (close && P.length >= 3) { (m.shapes || (m.shapes = [])).push({ type: 'path', nodes: P.map(q => ({ ...q })), grow: 1 }); cr.obj = { t: 'shape', i: m.shapes.length - 1 }; }
   else {
-    const pts = []; const w = SIZES[cr.size][1];
+    const pts = []; const w = sizeNow();
     for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], L = Math.hypot(b.x - a.x, b.y - a.y), K = Math.max(2, Math.ceil(L / 24));
       for (let k = 0; k < K; k++) { const t = k / K, u = 1 - t; pts.push([u*u*u*a.x + 3*u*u*t*a.ox + 3*u*t*t*b.ix + t*t*t*b.x, u*u*u*a.y + 3*u*u*t*a.oy + 3*u*t*t*b.iy + t*t*t*b.y, w]); } }
     const l = P[P.length - 1]; pts.push([l.x, l.y, w]);
@@ -345,6 +355,31 @@ function eraseAt(x, y) {
   return changed;
 }
 // ── snapping: guides, other nodes, the drag's own start ──
+// Built: a drop snaps to the letter's anatomy (a stem's axis or edges, the font's lines and the
+// stem's ends, the drop centred on one or touching it), then to a grid a quarter of a stem wide.
+// What it snapped to on a stem is kept as its anchor, so it stays there at every weight.
+const stemNow = () => (cr.model.shapes || []).some(sh => sh.type === 'glyph') ? 106 : A().S.stem;
+function stemsOf() { const g = (cr.model.shapes || []).find(sh => sh.type === 'glyph'); if (!g) return []; if (!g._stems) Object.defineProperty(g, '_stems', { value: E.glyphStems(g), enumerable: false }); return g._stems; }
+function snapDrop(x, y, w, skipI) {
+  const s = stemNow(), r = 0.5 * s * w, tol = Math.max(12, 0.16 * s), grid = s / 4, lines = [];
+  let best = null;
+  for (const st of stemsOf()) { if (y < st.y0 - 2 * r || y > st.y1 + 2 * r) continue;
+    for (const u of [0.5, 0, 1]) { const sx = st.xl + u * (st.xr - st.xl), d = Math.abs(x - sx); if (d < tol && (!best || d < best.d)) best = { d, x: sx, anchor: { l: st.l, r: st.r, u }, st }; } }
+  cr.model.drops.forEach((o, i) => { if (i === skipI) return; const d = Math.abs(x - o.x); if (d < tol && (!best || d < best.d)) best = { d, x: o.x, anchor: o.anchor || null }; });
+  const nx = best ? best.x : Math.round(x / grid) * grid;
+  const ys = GUIDES().map(([g]) => g); for (const st of stemsOf()) ys.push(st.y0, st.y1);
+  let by = null;
+  for (const g of ys) for (const yy of [g, g - r, g + r]) { const d = Math.abs(y - yy); if (d < tol && (!by || d < by.d)) by = { d, y: yy, line: g }; }
+  cr.model.drops.forEach((o, i) => { if (i === skipI) return; const d = Math.abs(y - o.y); if (d < tol && (!by || d < by.d)) by = { d, y: o.y, line: o.y }; });
+  const ny = by ? by.y : Math.round(y / grid) * grid;
+  if (best) lines.push(`<line class="snapl" x1="${nx}" x2="${nx}" y1="${ny - 4000}" y2="${ny + 4000}"/>`);
+  if (by) lines.push(`<line class="snapl" x1="${nx - 4000}" x2="${nx + 4000}" y1="${by.line}" y2="${by.line}"/>`);
+  // on a stem's axis, at its end: the drop becomes that end (the stem is trimmed under it)
+  let cap = null;
+  if (best && best.st && best.anchor.u === 0.5) { const st = best.st;
+    if (ny > st.y1 - 1.3 * r && ny <= st.y1 + r) cap = 'top'; else if (ny < st.y0 + 1.3 * r && ny >= st.y0 - r) cap = 'bottom'; }
+  return { x: r1(nx), y: r1(ny), anchor: best ? best.anchor : null, cap, lines: lines.join('') };
+}
 function snapPoint(x, y, skip) {
   const tol = 7 * unitPx(), lines = []; let sx = x, sy = y, bx = tol, by = tol;
   for (const [g] of GUIDES()) if (Math.abs(y - g) < by) { by = Math.abs(y - g); sy = g; }
@@ -641,7 +676,7 @@ function bindCanvas(root) {
     if (fl && !e.button && !['refine', 'erase', 'pour'].includes(cr.tool)) { const f = flaws()[+fl.dataset.flaw]; if (f) { snapshot(); fixFlaw(f); done(); } return; }
     if (e.button === 1 || cr.space) { cr.drag = { kind: 'pan', cx: e.clientX, cy: e.clientY, k: unitPx(), v: { ...view() } }; svg.setPointerCapture(e.pointerId); e.preventDefault(); return; }
     if (e.button) return;
-    const [x, y] = toFont(e), m = cr.model, size = SIZES[cr.size][1];
+    const [x, y] = toFont(e), m = cr.model, size = sizeNow();
     svg.setPointerCapture(e.pointerId);
     if (!m.shapes) m.shapes = []; if (!m.cuts) m.cuts = [];
     if (cr.tool === 'hand') { cr.drag = { kind: 'pan', cx: e.clientX, cy: e.clientY, k: unitPx(), v: { ...view() } }; return; }
@@ -685,7 +720,7 @@ function bindCanvas(root) {
     if (cr.tool === 'refine') { snapshot(); const t = new Set(); cr.drag = { kind: 'refine', touched: t, any: refineAt(x, y, t) }; redrawSoon(); return; }
     if (cr.tool === 'drop' || cr.tool === 'move') {
       if (h) { snapshot(); const o = h.type === 'drop' ? [{ ...m.drops[h.i] }] : m.pours[h.i].pts.map(q => ({ ...q })); cr.drag = { kind: 'move', h, x, y, o, moved: false }; return; }
-      if (cr.tool === 'drop') { snapshot(); const p = e.altKey ? { x, y } : snapPoint(x, y, () => false); m.drops.push({ x: r1(p.x), y: r1(p.y), w: size }); cr.drag = { kind: 'move', h: { type: 'drop', i: m.drops.length - 1 }, x, y, o: [{ ...m.drops[m.drops.length - 1] }], moved: true }; redraw(true); }
+      if (cr.tool === 'drop') { snapshot(); const p = e.altKey ? { x, y } : built() ? snapDrop(x, y, size, -1) : snapPoint(x, y, () => false); m.drops.push({ x: r1(p.x), y: r1(p.y), w: size, ...(p.anchor ? { anchor: p.anchor } : {}), ...(p.cap ? { cap: p.cap } : {}) }); cr.drag = { kind: 'move', h: { type: 'drop', i: m.drops.length - 1 }, x, y, o: [{ ...m.drops[m.drops.length - 1] }], moved: true }; redraw(true); }
       return;
     }
     if (cr.tool === 'bend') {
@@ -754,7 +789,9 @@ function bindCanvas(root) {
     }
     if (dr.kind === 'move') {
       let dx = x - dr.x, dy = y - dr.y; if (Math.hypot(dx, dy) > 2) dr.moved = true;
-      if (dr.h.type === 'drop') { const d = m.drops[dr.h.i]; let nx = dr.o[0].x + dx, ny = dr.o[0].y + dy; if (!e.altKey) { const sp = snapPoint(nx, ny, (i, j, t) => t === 'drop' && i === dr.h.i); nx = sp.x; ny = sp.y; snapg.innerHTML = sp.lines; } d.x = r1(nx); d.y = r1(ny); }
+      if (dr.h.type === 'drop') { const d = m.drops[dr.h.i]; let nx = dr.o[0].x + dx, ny = dr.o[0].y + dy; delete d.anchor; delete d.cap;
+        if (!e.altKey && built()) { const sp = snapDrop(nx, ny, d.w, dr.h.i); nx = sp.x; ny = sp.y; if (sp.anchor) d.anchor = sp.anchor; if (sp.cap) d.cap = sp.cap; snapg.innerHTML = sp.lines; }
+        else if (!e.altKey) { const sp = snapPoint(nx, ny, (i, j, t) => t === 'drop' && i === dr.h.i); nx = sp.x; ny = sp.y; snapg.innerHTML = sp.lines; } d.x = r1(nx); d.y = r1(ny); }
       else m.pours[dr.h.i].pts.forEach((q, k) => { q.x = r1(dr.o[k].x + dx); q.y = r1(dr.o[k].y + dy); });
     } else if (dr.kind === 'bend') {
       const dx = x - dr.x, dy = y - dr.y, P = m.pours[dr.i].pts, c0 = dr.cum[dr.j], R = Math.max(80, 0.22 * dr.cum[dr.cum.length - 1]);
@@ -791,7 +828,7 @@ function bindCanvas(root) {
     if (!sel && !h) { e.preventDefault(); const v = view(), k = unitPx(); setView({ x: v.x + e.deltaX * k, y: v.y - e.deltaY * k, w: v.w, h: v.h }); return; }
     e.preventDefault(); if (!cr.wheelT) snapshot(); const f = e.deltaY < 0 ? 1.04 : 1 / 1.04;
     if (sel) { const n = nodeRef(sel); n.w = Math.round(Math.max(0.1, Math.min(3.5, n.w * f)) * 1000) / 1000; renderSel(true); }
-    else if (h.type === 'drop') cr.model.drops[h.i].w = Math.max(0.2, Math.min(3.5, cr.model.drops[h.i].w * f));
+    else if (h.type === 'drop') { const d = cr.model.drops[h.i]; if (built()) { const i = CSIZES.findIndex(c => c[1] === snapSize(d.w)); if (!cr.wheelStep || Date.now() - cr.wheelStep > 140) { cr.wheelStep = Date.now(); d.w = CSIZES[Math.max(0, Math.min(CSIZES.length - 1, i + (e.deltaY < 0 ? 1 : -1)))][1]; } } else d.w = Math.max(0.2, Math.min(3.5, d.w * f)); }
     else cr.model.pours[h.i].pts.forEach(q => { q.w = Math.max(0.1, Math.min(3.5, q.w * f)); });
     redrawSoon(); clearTimeout(cr.wheelT); cr.wheelT = setTimeout(() => { cr.wheelT = 0; done(); }, 300);
   };
@@ -890,7 +927,7 @@ function fromGlyph(ch) {
   if (ng && ng.kind === 'water' && ng.water && key) { open(key); return true; }
   if (cr.ch === ch && (cr.model.shapes || []).some(sh => sh.type === 'glyph' && sh.ch === ch)) return true;
   const light = E.outline(ch, 53), regular = E.outline(ch, 78), black = E.outline(ch, 106); if (!light || !black) return false;
-  Object.assign(cr, { ch, key: null, mode: 'replace', model: { drops: [], pours: [], shapes: [{ type: 'glyph', ch, light, regular, black, grow: 0 }], cuts: [], tension: 0.5 },
+  Object.assign(cr, { ch, key: null, mode: 'replace', model: { drops: [], pours: [], shapes: [{ type: 'glyph', ch, light, regular, black, grow: 0 }], cuts: [], tension: 0.5, construct: true },
     undo: [], redo: [], result: null, spine: false, sel: [], obj: null, view: null });
   persist(); if (A().S.stem !== 106) A().setStem(106); return true;
 }
@@ -934,11 +971,14 @@ function room(root) {
       ${cr.tool === 'refine' ? `<h6>Refine brush</h6><div class="row"><label>Brush</label><input type="range" min="10" max="200" step="1" value="${cr.brush}" id="cr-brush"><div class="v">${cr.brush}</div></div><p class="small sub" style="margin:-6px 0 12px">Brush over the wobbly parts: each pass smooths the line, evens the width and drops the points it no longer needs. Go over a part again to calm it more.</p>` : ''}
       ${cr.tool === 'erase' ? `<h6>Eraser</h6><div class="row"><label>Brush</label><input type="range" min="4" max="120" step="1" value="${cr.brush}" id="cr-brush"><div class="v">${cr.brush}</div></div><p class="small sub" style="margin:-6px 0 12px">The brush's radius, in font units (a stem at Regular is 78). Zoom in for fine work.</p>` : ''}
       <h6>Drop size</h6>
-      <div class="seg w" id="cr-size">${SIZES.map(([name], i) => `<b class="${cr.size === i ? 'on' : ''}" data-size="${i}">${name}</b>`).join('')}</div>
-      <p class="small sub" style="margin:-6px 0 12px">Sizes follow the weight: a Medium drop is a little wider than the stem, at every weight. Scroll over a drop or a pour to grow or shrink it.</p>
-      <h6>Surface tension</h6>
-      <div class="row"><label>Melt</label><input type="range" min="0" max="1" step="0.05" value="${m.tension == null ? 0.5 : m.tension}" id="cr-ten"><div class="v">${Math.round((m.tension == null ? 0.5 : m.tension) * 100)}</div></div>
-      <p class="small sub" style="margin:-6px 0 12px">How far apart two drops can be and still pull into one, and how full the neck between them is.</p>
+      <div class="seg w" id="cr-size">${sizeList().map(([name], i) => `<b class="${cr.size === i ? 'on' : ''}" data-size="${i}">${name}</b>`).join('')}</div>
+      <p class="small sub" style="margin:-6px 0 12px">${built() ? 'Sizes are parts of the stem: Stem is exactly as wide as the stem, at every weight. Scroll over a drop to step it up or down the scale.' : 'Sizes follow the weight: a Medium drop is a little wider than the stem, at every weight. Scroll over a drop or a pour to grow or shrink it.'}</p>
+      <h6>Construction</h6>
+      <div class="seg w" id="cr-build"><b class="${built() ? 'on' : ''}" data-b="1">Built</b><b class="${built() ? '' : 'on'}" data-b="0">Free</b></div>
+      <p class="small sub" style="margin:-6px 0 12px">${built() ? 'Drops snap to the letter (a stem\'s axis or edges, its end, the font\'s lines) and to a grid a quarter of a stem wide, and meet in clean round necks: circles and straight lines, the same at every weight. Hold Alt to place one freely.' : 'Free water: drops go where you put them and melt in long soft necks. Use it for the exceptions.'}</p>
+      <h6>${built() ? 'Necks' : 'Surface tension'}</h6>
+      <div class="row"><label>${built() ? 'Neck' : 'Melt'}</label><input type="range" min="0" max="1" step="0.05" value="${m.tension == null ? 0.5 : m.tension}" id="cr-ten"><div class="v">${Math.round((m.tension == null ? 0.5 : m.tension) * 100)}</div></div>
+      <p class="small sub" style="margin:-6px 0 12px">${built() ? 'The radius of the curve where two shapes meet, as a part of the stem: low for a crisp join, high for a fuller one. Beyond it every edge stays as drawn.' : 'How far apart two drops can be and still pull into one, and how full the neck between them is.'}</p>
       <h6>Light to Black</h6>
       <h6>Clean up</h6>
       <div class="row calmrow"><label>Calm</label><input type="range" min="0" max="1" step="0.02" value="0" id="cr-calm" ${m.pours.length || (m.cuts || []).length ? '' : 'disabled'}><div class="v" id="cr-calmv">as poured</div></div>
@@ -982,6 +1022,7 @@ function room(root) {
   root.querySelectorAll('[data-act="fresh"]').forEach(b => b.onclick = () => { fresh(); A().renderRoom(); });
   root.querySelector('#tools').onclick = e => { if (e.target.closest('[data-mode="points"]')) { toPoints(); return; } const t = e.target.closest('[data-tool]'); if (!t) return; if (cr.pen && t.dataset.tool !== 'pen') penFinish(false); cr.tool = t.dataset.tool; persist(); A().renderRoom(); };
   root.querySelectorAll('#cr-size [data-size]').forEach(b => b.onclick = () => { cr.size = +b.dataset.size; persist(); A().renderRoom(); });
+  root.querySelectorAll('#cr-build [data-b]').forEach(el => el.onclick = () => { snapshot(); const on = el.dataset.b === '1'; if (on) cr.model.construct = true; else delete cr.model.construct; cr.size = Math.min(cr.size, sizeList().length - 1); cr.result = null; persist(); A().renderRoom(); });
   const ten = root.querySelector('#cr-ten');
   ten.oninput = () => { if (!cr.tenSnap) { snapshot(); cr.tenSnap = true; } cr.model.tension = +ten.value; ten.nextElementSibling.textContent = Math.round(+ten.value * 100); redrawSoon(); };
   ten.onchange = () => { cr.tenSnap = false; done(); };
@@ -1029,7 +1070,7 @@ function keydown(e) {
   if (e.key === '0') { cr.view = null; A().renderRoom(); return true; }
   if (e.key === '+' || e.key === '=' || e.key === '-') { const v = view(); zoomAt(v.x + v.w / 2, v.y + v.h / 2, e.key === '-' ? 1 / 1.5 : 1.5); return true; }
   if (KEYS[k]) { if (cr.pen && KEYS[k] !== 'pen') penFinish(false); cr.tool = KEYS[k]; persist(); A().renderRoom(); return true; }
-  if (e.key === '[' || e.key === ']') { cr.size = Math.max(0, Math.min(SIZES.length - 1, cr.size + (e.key === ']' ? 1 : -1))); persist(); A().renderRoom(); return true; }
+  if (e.key === '[' || e.key === ']') { cr.size = Math.max(0, Math.min(sizeList().length - 1, cr.size + (e.key === ']' ? 1 : -1))); persist(); A().renderRoom(); return true; }
   if (k === 'i') { interpret(); return true; }
   if (k === 't') { tidy(); return true; }
   return false;

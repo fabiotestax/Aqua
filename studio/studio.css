@@ -434,3 +434,7 @@ kbd { font: 11px/1 -apple-system, Inter, Helvetica, sans-serif; background: var(
 .canvas.tool-swell { cursor: none; }
 .tools .modeseg { align-self: center; margin: 0 2px; flex: none; }
 .tools .modeseg b { padding: 4px 10px; font-size: 12px; }
+
+/* Built water: the construction grid and the stems' axes */
+.cgrid { stroke: var(--blue); stroke-opacity: 0.09; stroke-width: 0.6; vector-effect: non-scaling-stroke; }
+.caxis { stroke: var(--blue); stroke-opacity: 0.45; stroke-dasharray: 6 5; stroke-width: 1; vector-effect: non-scaling-stroke; }

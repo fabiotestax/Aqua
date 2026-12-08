@@ -2840,7 +2840,12 @@ function parsePath(d) {
 // to the same cubics, so the letter interpolates like any other.
 // model: { drops: [{x, y, w}], pours: [{pts: [{x, y, w}]}], tension }  (w in stems)
 const WATER = { reach: 0.3, span: 1.2, thread: 0.42 };
-function waterK(m, s) { const t = m.tension == null ? 0.5 : m.tension; return s * (WATER.reach + WATER.span * t); }
+// Built (m.construct): bodies meet in a true circular fillet whose radius is a set part of the
+// stem, so a drop on a stem is a circle on a straight stem with a clean neck, as in a constructed
+// face; elsewhere the straight edges stay straight. Poured (the default): the long soft melt.
+function waterK(m, s) { const t = m.tension == null ? 0.5 : m.tension; return m.construct ? s * (0.08 + 0.36 * t) : s * (WATER.reach + WATER.span * t); }
+const sminRound = (a, b, r) => Math.max(r, Math.min(a, b)) - Math.hypot(Math.max(r - a, 0), Math.max(r - b, 0));
+const unite = (a, b, k, round) => round ? sminRound(a, b, k) : smin3(a, b, k);
 const smin3 = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * h * k / 6; };
 // Quilez's uneven capsule: the round cone from a (radius ra) to b (radius rb)
 function sdCone(px, py, ax, ay, bx, by, ra, rb) {
@@ -2912,6 +2917,28 @@ function glyphNodes(sh, s) { const R = parsePath(sh.black).flat().map(g => g[0])
   if (L.length !== R.length || (M && M.length !== R.length)) return { B: R, S: R };
   const mix = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
   return { B: R, S: R.map((b, i) => !M ? mix(L[i], b, t) : t <= TMm ? mix(L[i], M[i], t / TMm) : mix(M[i], b, (t - TMm) / (1 - TMm))) }; }
+// The stems of a letter brought into the water: pairs of upright straight edges facing each
+// other with ink between, found at Black and named by their segment numbers, which are the same
+// at every weight. A drop snapped to a stem stores { l, r, u } (u: 0 on the left edge, 0.5 on the
+// axis, 1 on the right edge) and is placed from the stem itself at each weight, so a drop centred
+// on the ascender at Black is centred on it at Light too.
+function glyphStems(sh) {
+  const segs = parsePath(sh.black).flat(), up = [];
+  segs.forEach((g, k) => { const [p0, c1, c2, p3] = g, len = Math.abs(p3[1] - p0[1]);
+    const straight = [c1, c2].every(c => Math.abs(c[0] - p0[0]) < 1.5) && Math.abs(p3[0] - p0[0]) < 1.5;
+    if (straight && len > 40) up.push({ k, x: (p0[0] + p3[0]) / 2, y0: Math.min(p0[1], p3[1]), y1: Math.max(p0[1], p3[1]), dir: Math.sign(p3[1] - p0[1]) }); });
+  const rings = glyphRings(sh, 106), inside = (x, y) => { let c = false; for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+  const out = [];
+  for (const L of up) for (const R of up) {
+    if (R.x <= L.x + 20 || R.x - L.x > 260 || L.dir === R.dir) continue;
+    const y0 = Math.max(L.y0, R.y0), y1 = Math.min(L.y1, R.y1); if (y1 - y0 < 40) continue;
+    if (!inside((L.x + R.x) / 2, (y0 + y1) / 2)) continue;
+    // keep the nearest right edge for each left edge
+    const prev = out.find(o => o.l === L.k); if (prev && prev.xr <= R.x) continue; if (prev) out.splice(out.indexOf(prev), 1);
+    out.push({ l: L.k, r: R.k, xl: L.x, xr: R.x, y0: Math.min(L.y0, R.y0), y1: Math.max(L.y1, R.y1) });
+  }
+  return out;
+}
 function warpModel(m, s) {
   if (!m || m._warped != null || s === 106) return m;
   const gl = (m.shapes || []).find(x => x.type === 'glyph'); if (!gl) return m;
@@ -2920,7 +2947,7 @@ function warpModel(m, s) {
     let wx = 0, wy = 0, ws = 0; for (const [d, i] of near) { const w = 1 / (d * d + 100); wx += w * (S[i][0] - B[i][0]); wy += w * (S[i][1] - B[i][1]); ws += w; }
     return [x + wx / ws, y + wy / ws]; };
   const o = JSON.parse(JSON.stringify(m)); o._warped = s; o._orig = m;
-  for (const d of o.drops || []) [d.x, d.y] = mv(d.x, d.y);
+  for (const d of o.drops || []) { const A = d.anchor; if (A && S[A.l] && S[A.r]) d.x = S[A.l][0] + A.u * (S[A.r][0] - S[A.l][0]); else [d.x, d.y] = mv(d.x, d.y); }
   for (const p of o.pours || []) for (const q of p.pts) [q.x, q.y] = mv(q.x, q.y);
   for (const c of o.cuts || []) { for (const q of c.pts || []) [q.x, q.y] = mv(q.x, q.y); if (c.loops) c.loops = c.loops.map(l => l.map(q => mv(q[0], q[1]))); }
   for (const sh of o.shapes || []) { if (sh.type === 'glyph') continue;
@@ -2955,6 +2982,20 @@ function waterBodies(m, s, opts = {}) {
   // shapes drawn with the Pen, Rectangle and Ellipse tools: filled bodies whose edge moves out
   // by half the change of stem (grow 1), the way a stroke's edges do, so they gain weight too
   for (const sh of m.shapes || []) { const b = shapeBody(sh, s); if (b) bodies.push(b); }
+  // A drop that ends a stem (cap 'top' or 'bottom', set when it snaps onto a stem's end) replaces
+  // the letter's own end there: the letter is trimmed at the drop's centre across the drop's width,
+  // so the circle finishes the stem instead of sitting on the old cut. A stem-wide drop gives a
+  // round end; a bigger one a ball.
+  const caps = (m.drops || []).filter(d => d.cap);
+  // a cap as wide as the stem (or narrower) simply closes it: joined without a neck
+  (m.drops || []).forEach((d, i) => { if (d.cap && d.w <= 1.1 && bodies[i]) bodies[i].hard = true; });
+  // joined last, so the hard join is between the cap and everything before it
+  bodies.sort((p, q) => (p.hard ? 1 : 0) - (q.hard ? 1 : 0));
+  const gb = bodies.find(b => b.glyph);
+  if (gb && caps.length) { const f0 = gb.f, C = caps.map(d => { const h = 0.5 * s * Math.max(1, d.w) + 0.8 * s; return { x0: d.x - h, x1: d.x + h, y: d.y, up: d.cap === "top" }; });
+    gb.f = (x, y) => { let v = f0(x, y); for (const c of C) if (x >= c.x0 && x <= c.x1) v = Math.max(v, c.up ? y - c.y : c.y - y); return v; };
+    // sample points beyond the cut come down onto it, so the letter's box still reaches the cut
+    gb.pts = gb.pts.map(q => { const c = C.find(c => q[0] >= c.x0 && q[0] <= c.x1 && (c.up ? q[1] > c.y : q[1] < c.y)); return c ? [q[0], c.y + (c.up ? -2 : 2), q[2]] : q; }); }
   const k = waterK(m, s);
   boxBodies(bodies, k);
   if (opts.threads !== false) {
@@ -3116,6 +3157,9 @@ function waterThreads(m, bodiesAt, s) {
     // already overlapping at every weight: no thread needed
     const L = Math.hypot(A.pts[n.i][0] - B.pts[n.j][0], A.pts[n.i][1] - B.pts[n.j][1]);
     if (L < 0.5 * (A.pts[n.i][2] + B.pts[n.j][2]) * 0.5) continue;
+    // bodies that already overlap at this weight need no thread (a drop sitting on a letter)
+    const oa = own[a], ob = own[b];
+    if (oa && ob && (oa.pts.some(p => ob.f(p[0], p[1]) < 0.5 * p[2]) || ob.pts.some(p => oa.f(p[0], p[1]) < 0.5 * p[2]))) continue;
     tie(A, B, n.i, n.j, own[a], own[b]);
   }
   // a pour coming back onto itself
@@ -3139,7 +3183,7 @@ function bodySegs(b, k) {
   if (P.length === 1) add(P[0], P[0]); else for (let i = 1; i < P.length; i++) add(P[i - 1], P[i]);
   return out;
 }
-function waterFieldFn(bodies, k, cut) {
+function waterFieldFn(bodies, k, cut, round) {
   const segs = bodies.map(b => b.custom ? null : bodySegs(b, k));
   return (x, y) => {
     let v = 1e9, any = false;
@@ -3148,13 +3192,13 @@ function waterFieldFn(bodies, k, cut) {
       if (b.custom) { if (x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1) d = b.f(x, y); }
       else for (const g of segs[bi]) if (x >= g[6] && x <= g[7] && y >= g[8] && y <= g[9]) { const e = sdCone(x, y, g[0], g[1], g[2], g[3], g[4], g[5]); if (e < d) d = e; }
       if (d === Infinity) return;
-      v = any ? smin3(v, d, k) : d; any = true;
+      v = any ? (b.hard ? Math.min(v, d) : unite(v, d, k, round)) : d; any = true;
     });
     return cut ? Math.max(v, -cut(x, y)) : v;
   };
 }
 // the same field on a grid, cone by cone (fast): V[j * (nx + 1) + i] at (x0 + i·cell, y0 + j·cell)
-function waterGrid(bodies, k, x0, y0, cell, nx, ny, cut) {
+function waterGrid(bodies, k, x0, y0, cell, nx, ny, cut, round) {
   const W = nx + 1, n = W * (ny + 1), V = new Float64Array(n).fill(1e9), has = new Uint8Array(n), stamp = new Int32Array(n), T = new Float64Array(n);
   bodies.forEach((b, bi) => {
     const touched = [], me = bi + 1;
@@ -3162,7 +3206,7 @@ function waterGrid(bodies, k, x0, y0, cell, nx, ny, cut) {
       const i0 = Math.max(0, Math.ceil((b.x0 - x0) / cell)), i1 = Math.min(nx, Math.floor((b.x1 - x0) / cell));
       const j0 = Math.max(0, Math.ceil((b.y0 - y0) / cell)), j1 = Math.min(ny, Math.floor((b.y1 - y0) / cell));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const idx = j * W + i; stamp[idx] = me; T[idx] = b.f(x0 + i * cell, y0 + j * cell); touched.push(idx); }
-      for (const idx of touched) { V[idx] = has[idx] ? smin3(V[idx], T[idx], k) : T[idx]; has[idx] = 1; }
+      for (const idx of touched) { V[idx] = has[idx] ? (b.hard ? Math.min(V[idx], T[idx]) : unite(V[idx], T[idx], k, round)) : T[idx]; has[idx] = 1; }
       return;
     }
     const S = bodySegs(b, k);
@@ -3174,7 +3218,7 @@ function waterGrid(bodies, k, x0, y0, cell, nx, ny, cut) {
         if (stamp[idx] !== me) { stamp[idx] = me; T[idx] = e; touched.push(idx); } else if (e < T[idx]) T[idx] = e;
       }
     }
-    for (const idx of touched) { V[idx] = has[idx] ? smin3(V[idx], T[idx], k) : T[idx]; has[idx] = 1; }
+    for (const idx of touched) { V[idx] = has[idx] ? (b.hard ? Math.min(V[idx], T[idx]) : unite(V[idx], T[idx], k, round)) : T[idx]; has[idx] = 1; }
   });
   if (cut) for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const idx = j * W + i; if (V[idx] < 1e8) V[idx] = Math.max(V[idx], -cut(x0 + i * cell, y0 + j * cell)); }
   return V;
@@ -3183,12 +3227,12 @@ function waterGrid(bodies, k, x0, y0, cell, nx, ny, cut) {
 function waterLoops(m, s, cell = 5) {
   m = warpModel(m, s);
   const bodies = waterBodies(m, s); if (!bodies.length) return [];
-  const k = waterK(m, s), cut = cutFn(m), F = waterFieldFn(bodies, k, cut);
+  const k = waterK(m, s), cut = cutFn(m), F = waterFieldFn(bodies, k, cut, !!m.construct);
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (const b of bodies) { x0 = Math.min(x0, b.ink[0]); x1 = Math.max(x1, b.ink[1]); y0 = Math.min(y0, b.ink[2]); y1 = Math.max(y1, b.ink[3]); }
   x0 -= 2 * cell + k / 4; y0 -= 2 * cell + k / 4; x1 += 2 * cell + k / 4; y1 += 2 * cell + k / 4;
   const nx = Math.ceil((x1 - x0) / cell), ny = Math.ceil((y1 - y0) / cell);
-  const V = waterGrid(bodies, k, x0, y0, cell, nx, ny, cut);
+  const V = waterGrid(bodies, k, x0, y0, cell, nx, ny, cut, !!m.construct);
   return fieldContours(F, V, x0, y0, cell, nx, ny);
 }
 // The zero line of a field sampled on a grid (V, (nx+1)·(ny+1) values from x0, y0 every cell):
@@ -3314,7 +3358,7 @@ function waterInterpret(m, opts = {}) {
   // how far the curves stray from the water, at each weight (the field is a distance)
   const dev = {};
   for (const [w, d] of [[106, r.black], [53, r.light]]) {
-    const F = waterFieldFn(waterBodies(m, w), waterK(m, w), cutFn(warpModel(m, w))); let worst = 0;
+    const F = waterFieldFn(waterBodies(m, w), waterK(m, w), cutFn(warpModel(m, w)), !!m.construct); let worst = 0;
     for (const sub of parsePath(d)) for (const sg of sub) for (let i = 1; i < 8; i++) { const q = bezAt(sg.slice(0, 4), i / 8); worst = Math.max(worst, Math.abs(F(q[0], q[1]))); }
     dev[w] = Math.round(worst * 10) / 10;
   }
@@ -3359,15 +3403,35 @@ function waterSplice(sh, atB, atL, opts = {}) {
       };
       const RB = pull(106), RL = pull(53); if (RB.length < 2 || RL.length < 2) return null;
       const tanOf = (R, k, dir) => { const q = R[Math.max(0, Math.min(R.length - 1, k + 3 * dir))], p = R[k]; return unitV([q[0] - p[0], q[1] - p[1]]); };
-      const pieces = fitRun(RB, tanOf(RB, 0, 1), tanOf(RB, RB.length - 1, -1), tol, 0);
+      // one plan for both weights: start from Black's, then split any piece that misses the water
+      // by more than a unit at either weight, until both follow it
+      const pieces = fitRun(RB, tanOf(RB, 0, 1), tanOf(RB, RB.length - 1, -1), opts.spliceTol || 0.5, 0);
       const cum = R => { const c = [0]; for (let k = 1; k < R.length; k++) c.push(c[k - 1] + Math.hypot(R[k][0] - R[k - 1][0], R[k][1] - R[k - 1][1])); return c; };
-      const cB = cum(RB), cL = cum(RL), splits = [0, ...pieces.map(pc => pc.to)];
-      const mapL = j => { if (j === 0) return 0; if (j >= RB.length - 1) return RL.length - 1; const f = cB[j] / cB[cB.length - 1] * cL[cL.length - 1]; let k = 1; while (k < RL.length - 1 && cL[k] < f) k++; return k; };
-      const sl = splits.map(mapL); for (let k = 1; k < sl.length; k++) if (sl[k] <= sl[k - 1]) sl[k] = Math.min(RL.length - 1, sl[k - 1] + 1);
+      // points of the two weights are paired by a measure that is half length, half turning, so
+      // the top of a circle at Black meets the top of the circle at Light, whatever its share of length
+      const meas = R => { const c = cum(R), L = c[c.length - 1] || 1, t = [0];
+        for (let k = 1; k < R.length; k++) { let a = 0; if (k > 1) { const u = Math.atan2(R[k][1] - R[k - 1][1], R[k][0] - R[k - 1][0]) - Math.atan2(R[k - 1][1] - R[k - 2][1], R[k - 1][0] - R[k - 2][0]); a = Math.abs(Math.atan2(Math.sin(u), Math.cos(u))); } t.push(t[k - 1] + a); }
+        const T = t[t.length - 1] || 1; return c.map((v, k) => 0.5 * v / L + 0.5 * t[k] / T); };
+      const cB = meas(RB), cL = meas(RL), LB = 1, LL = 1;
       const tcAt = (R, k) => unitV([R[Math.max(0, k - 1)][0] - R[Math.min(R.length - 1, k + 1)][0], R[Math.max(0, k - 1)][1] - R[Math.min(R.length - 1, k + 1)][1]]);
-      const segsL = pieces.map((pc, j) => { const i0 = sl[j], i1 = sl[j + 1], sub = RL.slice(i0, i1 + 1).length >= 2 ? RL.slice(i0, i1 + 1) : [RL[i0], RL[Math.min(RL.length - 1, i0 + 1)]];
-        const t1 = j === 0 ? tanOf(RL, 0, 1) : (() => { const t = tcAt(RL, i0); return [-t[0], -t[1]]; })(), t2 = j === pieces.length - 1 ? tanOf(RL, RL.length - 1, -1) : tcAt(RL, i1);
-        return fitBest(sub, t1, t2, 4).b; });
+      const idxAt = (c, L, f) => { if (f <= 0) return 0; if (f >= 1) return c.length - 1; let k = 1; while (k < c.length - 1 && c[k] < f * L) k++; return k; };
+      let F = [0, ...pieces.map(pc => cB[pc.to])]; F[F.length - 1] = 1; F = F.filter((f, k) => k === 0 || f > F[k - 1]);
+      const fitAll = (R, c, L) => { const ix = F.map(f => idxAt(c, L, f)); for (let k = 1; k < ix.length; k++) if (ix[k] <= ix[k - 1]) ix[k] = Math.min(R.length - 1, ix[k - 1] + 1);
+        return F.slice(0, -1).map((_, j) => { const i0 = ix[j], i1 = Math.max(ix[j + 1], i0 + 1), sub = R.slice(i0, i1 + 1);
+          const t1 = j === 0 ? tanOf(R, 0, 1) : (() => { const t = tcAt(R, i0); return [-t[0], -t[1]]; })(), t2 = j === F.length - 2 ? tanOf(R, R.length - 1, -1) : tcAt(R, i1);
+          const f = sub.length >= 2 ? fitBest(sub, t1, t2, 4) : { b: [R[i0], R[i0], R[i0], R[i0]], err: 0, at: 0 }; return { b: f.b, err: f.err, at: (c[i0 + (f.at || 0)] || 0) / L }; }); };
+      let fB, fL;
+      for (let it = 0; it < 14; it++) {
+        fB = fitAll(RB, cB, LB); fL = fitAll(RL, cL, LL);
+        let worst = -1, wf = 0, we = 1.0;
+        fB.forEach((p, j) => { const e = Math.max(p.err, fL[j].err); if (e > we && F[j + 1] - F[j] > 0.02) { we = e; worst = j; wf = p.err >= fL[j].err ? p.at : fL[j].at; } });
+        if (worst < 0) break;
+        if (!(wf > F[worst] + 0.005 && wf < F[worst + 1] - 0.005)) wf = (F[worst] + F[worst + 1]) / 2;
+        F.splice(worst + 1, 0, wf);
+      }
+      const segsL = fL.map(p => p.b), segsB = fB.map(p => p.b);
+      newSegs[106].set(run.first, { last: run.last, segs: segsB }); newSegs[53].set(run.first, { last: run.last, segs: segsL });
+      continue;
       newSegs[106].set(run.first, { last: run.last, segs: pieces.map(pc => pc.b) }); newSegs[53].set(run.first, { last: run.last, segs: segsL });
     }
     for (const [w, out] of [[106, outB], [53, outL]]) {
@@ -3384,6 +3448,8 @@ function waterSplice(sh, atB, atL, opts = {}) {
   if (restB.length !== restL.length) return null;
   let extraB = [], extraL = [];
   if (restB.length) { const r = pairFit(restB, restL, opts); if (!r.ok) return null; extraB = parsePath(r.black); extraL = parsePath(r.light); }
+  // every contour joined end to end exactly (a fitted piece can start a hair off its neighbour)
+  for (const sub of outB.concat(outL)) sub.forEach((sg, i) => { const prev = sub[(i + sub.length - 1) % sub.length], d = [prev[3][0] - sg[0][0], prev[3][1] - sg[0][1]]; if (d[0] || d[1]) { sg[0] = prev[3].slice(); if (sg[4] === 'C') sg[1] = [sg[1][0] + d[0], sg[1][1] + d[1]]; } });
   const allB = outB.concat(extraB), allL = outL.concat(extraL);
   // every contour turned by its nesting (outer anticlockwise, counters clockwise), the same at both weights
   const flatB = allB.map(sub => sub.flatMap(sg => [0, 0.5].map(t => bezAt(sg.slice(0, 4), t))));
@@ -3597,7 +3663,7 @@ return {
   BUILTIN_GLYPHS, sideOf, setLigatures, ligate, ligatureList, LIGA, tidyPair, tidyGlyph, inTextOf, chooseForms, isArchived, formOf, baseOfForm,
   shapeBody, flattenShapePath, pourSpine, pairFit, loopArea, inPoly, WATER, waterK, waterBodies, waterLoops, waterPath, waterInterpret, waterSpine, waterOutline,
   TILE, strokeDrops, dropsOutline, spinePath, junctions, webs, simplifyPath, simplifyPair, polishPath, POLISH, NONZERO, EXT_DESC, describeGlyph, CAP, newGlyphs, newGlyphFor, allChars, fillRule, spareChars, extraChars,
-  cutDist, cutContours, fieldContours, waterSplice,
+  cutDist, cutContours, fieldContours, waterSplice, glyphStems,
   BAKED, setDoc, getDoc, serializePath, masterPair, basePath, applyEdits, editAt, TM, applyOps, outline, nearestOnPath,
   normalizeSVGPath, toFontUnits, translatePath, sameSkeleton, RULES,
   SRC, REF22, REF28, thinRatio, contrastK, CONTRAST, SLANT, SL,

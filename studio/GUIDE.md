@@ -114,6 +114,24 @@ as an oversized tip of the s: click or drag over the outline to push it out, hol
 in, double-click for a stronger push. Size and push are in the inspector; with "Every weight"
 on (the default) Light, Regular and Black each move in proportion to their own thickness.
 
+**Built or Free.** Water starts **Built**: it works on a construction grid, the way the
+references are drawn, so what you add is made of true circles and straight lines.
+- A drop snaps to the letter: onto a stem's axis or either edge, onto its end, onto the font's
+  lines (centred on one, or touching it from above or below), and otherwise to a grid a quarter
+  of a stem wide (the faint squares; the dashed lines are the stems' axes). Hold Alt to put one
+  down freely.
+- Sizes are parts of the stem: ½, ¾, Stem, 1¼, 1½, 2×. Two drops of one size are the same
+  circle, at every weight. Scroll over a drop to step it up or down.
+- A drop snapped onto the end of a stem **becomes that end**: the old end is trimmed under it.
+  A Stem drop gives a round end; a 1½ drop a ball. It stays centred on the stem at Light and
+  Regular, because it is tied to the stem, not to a spot on the page.
+- Shapes meet in a clean round neck (the Neck slider sets its radius as a part of the stem);
+  beyond the neck every edge stays exactly as drawn.
+
+Switch to **Free** for the exceptions: drops go where you put them and melt in the old long,
+soft way. The choice is kept with the letter, and nothing already in Aqua is ever snapped: the
+grid only shapes what you add.
+
 **Water on an empty canvas** pours a new glyph from nothing. Type what you are making
 on the left (a character, or U+ and its code). If Aqua already has it, the canvas says so and
 asks whether this is **a variation** (kept beside the original, as at.alt1 for the @, and
