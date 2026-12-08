@@ -1,10 +1,10 @@
 {
- "build": 4,
- "version": "0.4",
+ "build": 5,
+ "version": "0.5",
  "family": "Aqua Draft",
  "draft": true,
- "date": "2026-12-08 00:20 UTC",
- "commit": "52345d2",
+ "date": "2026-12-08 09:46 UTC",
+ "commit": "ab719a0",
  "edits": "/home/claude/work/all-extras.json",
  "masters": [
   {
@@ -45,10 +45,12 @@
    "dollar",
    "e",
    "five",
+   "four",
    "iacute",
    "icircumflex",
    "igrave",
    "k",
+   "nine",
    "ntilde",
    "otilde",
    "q",
@@ -56,12 +58,14 @@
    "questiondown",
    "s",
    "s.alt",
+   "six",
    "sterling",
    "three",
    "tilde",
    "two",
    "v",
-   "z"
+   "z",
+   "zero"
   ],
   "amber": [
    "Icircumflex",
@@ -85,13 +89,13 @@
    "eacute",
    "ecircumflex",
    "egrave",
+   "eight",
    "idieresis",
-   "nine",
    "oacute",
    "ocircumflex",
    "ograve",
    "r",
-   "six",
+   "seven",
    "t",
    "uacute",
    "ucircumflex",
@@ -104,5 +108,5 @@
  "interpolatable": true,
  "left_out": [],
  "file": "Aqua-VF.woff2",
- "size_kb": 32
+ "size_kb": 33
 }
