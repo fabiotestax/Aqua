@@ -189,6 +189,19 @@ pairs (edit, remove, add). All of it goes through `doc.spacing` and the engine's
 / `shapeOf()` / `kernOf()` / `kernPairs()`, so it lands in every room, the export sheet and
 the font build; `bake_edits.mjs` bakes it into `BAKED.spacing`.
 
+**The December 2026 reshape** (`DESIGN-LOG.md` has the why and how to undo). A section of
+`engine.js` after the `MASTERS` assignment replaces s, d, 3, @, * and & with new builders,
+each behind a switch in `RESHAPE` (set one to `false` and that glyph returns exactly as it
+was; commit `52345d2` is the whole face before). The new glyphs are centreline strokes with
+round ends (`strokeRound`, sampled the same way at every weight, then polished) or, for the
+d, the o's own curves; overlapping strokes fill nonzero and are listed in `WIND_AS_DRAWN`, so
+the font build keeps each contour's direction (a counter inside overlapping strokes stays a
+counter). The s has a second form, s.alt (`S_ALT`, private-use U+E000 in the engine, no
+codepoint in the font): `alternateS` in `layout` and a three-rule calt feature written by
+`build_font.py` alternate them. `RESHAPE_W` holds widths that changed (the 3 is 380).
+Fabio's verdicts of 7–8 December are in `tools/hand.json`. Record every design change in
+`DESIGN-LOG.md`.
+
 **How editing works.** The Studio never writes to `engine.js`. Its changes live in a
 document (`studio/doc.js`): per glyph, one or more *variations*, each holding point edits
 per master weight — `{ [nodeIndex]: { d: [dx, dy], r: roundness } }` for `light` and

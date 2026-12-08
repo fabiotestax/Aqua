@@ -1,0 +1,83 @@
+# Aqua — design log
+
+Every design change to the typeface, newest first, with how to undo it. Written in plain
+language; the code that each entry points to is in `aqua/engine.js`.
+
+## How to change your mind
+
+There are three ways back, from the smallest to the largest.
+
+1. **One glyph, instantly.** Near the end of `aqua/engine.js`, in the section called
+   *The December 2026 reshape*, there is one switch per glyph:
+
+   ```js
+   const RESHAPE = { s: true, d: true, '3': true, '@': true, '*': true, '&': true };
+   ```
+
+   Change a `true` to `false` and that glyph goes back to exactly how it was before. Nothing
+   else changes. Tell a Claude session "switch the d back" and this is what it will do.
+
+2. **One step of work.** Every change is its own commit on GitHub, with a message saying what
+   it did. Any one can be undone on its own ("revert commit …").
+
+3. **Everything.** The whole typeface as it was before this round is commit `52345d2`
+   (7 December 2026, "Add HANDOFF.md"). Any file, or the whole project, can be brought back
+   from it.
+
+GitHub keeps the full history:
+https://github.com/fabiotestax/Aqua/commits/claude/aqua-kit-setup-stage-1-26lpix
+
+---
+
+## 8 December 2026 — the first reshape (Fabio directing, Claude drawing)
+
+**The principle, as Fabio put it:** water, not wobble. "It's not about being wobbly and wavy.
+It's about the shape. Water behaves in a different way. The shape has to be rounder. The g
+explains this: more amoeboid." And for the ampersand: "a modern glyph made by water", not
+"a minhoca atropelada".
+
+What that became in the drawings:
+
+- Strokes run on a centreline with the family's contrast law: full weight standing up,
+  thin lying down.
+- Where a stroke starts free it swells a little into a round end; where it finishes free it
+  thins into a tail. One round end, one thin end.
+- Bowls are rounder and wider, after the g; the weight settles at the bottom.
+- No points and no slabs. Where parts meet, they pinch like a waist.
+- A letter with a bowl and a stem is the o with a stem.
+
+**Fabio's verdicts on the lowercase (7 December):** good as they are: a b c d f g h i j l m
+n o p r t u w x y. Not yet: e k q s v z, the capital B, the comma. Recorded in
+`tools/hand.json`.
+
+### Changed, approved by Fabio
+
+| Glyph | Before | Now | Switch |
+|---|---|---|---|
+| s | one symmetrical s, two equal bowls | **two s that take turns.** The first has a round end at the top and thins at the bottom; the second (s.alt) is the other way round. Running text alternates them automatically (in the Studio and in the font, through the calt feature), so a double s never repeats. Rounder bowls, the lower one heavier, the waist pinched. | `RESHAPE.s` |
+| d | squared bowl, slanted pointed top, slab foot | **the o with a stem.** The outside of the bowl is the o's own left half, the counter is the o's counter with its corners on the stem side tighter (half the o's radius at the bottom, four fifths at the top). The foot is one soft round turn. The top of the stem is a round drop. | `RESHAPE.d` |
+| 3 | two tall ovals | **after the g.** A small round upper bowl, a pinched neck, a wide heavy lower bowl. Round start at the top, thin tail at the bottom. Wider than the other figures (380 against 330), by design. | `RESHAPE['3']` |
+| @ | a bracket-like curve, as heavy as a stem | **the a inside one lighter stroke** that grows out of the a's stem, runs once round the outside and ends in a thin tail. | `RESHAPE['@']` |
+| * | six straight bars | **five round drops on stalks**, from a soft centre, every arm its own angle and length (version A). | `RESHAPE['*']` |
+| & | a loop over a loop, the arm knotted | **geometry, not wobble** (version B): a closed ring on top, one straight diagonal to the foot, one clean round bowl, a straight arm running through the diagonal. | `RESHAPE['&']` |
+
+All six keep the same points at every weight, so the variable font blends them:
+the draft build 0.4 (8 December) reports "every glyph interpolates".
+
+### Explored and not yet decided (studies only, not in the font)
+
+- **Stem tops everywhere** as round drops instead of the slanted pointed cut (b h k l i …).
+  Done on the d; the rest waits for a decision: soft dome or full drop.
+- **The figures 0 1 4 5 6 7 8 9** in the manner of the 3. Fabio asked for 1 5 6 7 to be
+  simpler, then for another 6 (three offered: the 9 turned round, a straight stroke into the
+  bowl, a full arch) and a more curved tail on the 9. Waiting for the choice of 6.
+- **e k v z, the capitals, the signs** (€ £ $ ~ ^ { } and the accents): reviewed, to do.
+
+### Tried and dropped
+
+- A first wavy s (versions A–C, "settled / flowing / liquid"): too wobbly.
+- An s and d with drop ends on both letters: kept only the s idea (two shapes in turn).
+- The d with an ellipse counter: "lazy", replaced by the o's counter.
+- Figures redrawn as marker strokes: "the previous glyphs were better", reverted.
+- The 3 as an egg-shaped pour: "too cartoonish and oval"; then with square ends: "not working".
+- Six ampersands; the third was chosen and rebuilt as geometry.
