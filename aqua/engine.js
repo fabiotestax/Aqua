@@ -2903,7 +2903,33 @@ function pourRadii(spine, s) {
   });
 }
 // the bodies at stem s, threads included. Each: { f(x, y), x0, x1, y0, y1, pts: [[x, y, r]] }
+// When a letter of the set is in the water, what is poured on it is placed at Black and rides
+// with the letter to the other weights: each position moves by the shift of the letter's nearest
+// points between Black and this stem (inverse-distance weighted), so a drop on the tail of the
+// q stays on the tail at Light.
+function glyphNodes(sh, s) { const R = parsePath(sh.black).flat().map(g => g[0]); if (s === 106) return { B: R, S: R };
+  const t = Math.max(0, Math.min(1, (s - 53) / 53)), TMm = 25 / 53, L = parsePath(sh.light).flat().map(g => g[0]), M = sh.regular ? parsePath(sh.regular).flat().map(g => g[0]) : null;
+  if (L.length !== R.length || (M && M.length !== R.length)) return { B: R, S: R };
+  const mix = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+  return { B: R, S: R.map((b, i) => !M ? mix(L[i], b, t) : t <= TMm ? mix(L[i], M[i], t / TMm) : mix(M[i], b, (t - TMm) / (1 - TMm))) }; }
+function warpModel(m, s) {
+  if (!m || m._warped != null || s === 106) return m;
+  const gl = (m.shapes || []).find(x => x.type === 'glyph'); if (!gl) return m;
+  const { B, S } = glyphNodes(gl, s);
+  const mv = (x, y) => { const near = B.map((q, i) => [Math.hypot(q[0] - x, q[1] - y), i]).sort((a, b) => a[0] - b[0]).slice(0, 4);
+    let wx = 0, wy = 0, ws = 0; for (const [d, i] of near) { const w = 1 / (d * d + 100); wx += w * (S[i][0] - B[i][0]); wy += w * (S[i][1] - B[i][1]); ws += w; }
+    return [x + wx / ws, y + wy / ws]; };
+  const o = JSON.parse(JSON.stringify(m)); o._warped = s; o._orig = m;
+  for (const d of o.drops || []) [d.x, d.y] = mv(d.x, d.y);
+  for (const p of o.pours || []) for (const q of p.pts) [q.x, q.y] = mv(q.x, q.y);
+  for (const c of o.cuts || []) { for (const q of c.pts || []) [q.x, q.y] = mv(q.x, q.y); if (c.loops) c.loops = c.loops.map(l => l.map(q => mv(q[0], q[1]))); }
+  for (const sh of o.shapes || []) { if (sh.type === 'glyph') continue;
+    if (sh.type === 'path') for (const q of sh.nodes || []) { const d = mv(q.x, q.y), dx = d[0] - q.x, dy = d[1] - q.y; q.x += dx; q.y += dy; q.ix += dx; q.iy += dy; q.ox += dx; q.oy += dy; }
+    else [sh.x, sh.y] = mv(sh.x, sh.y); }
+  return o;
+}
 function waterBodies(m, s, opts = {}) {
+  m = warpModel(m, s);
   const bodies = [];
   for (const d of m.drops || []) {
     const r = 0.5 * s * (d.w == null ? 1 : d.w);
@@ -3064,7 +3090,7 @@ function boxBodies(bodies, k) {
   }
 }
 function waterThreads(m, bodiesAt, s) {
-  const black = s === 106 ? bodiesAt : waterBodies(m, 106, { threads: false });
+  const black = s === 106 ? bodiesAt : waterBodies(m._orig || m, 106, { threads: false });
   const own = s === 106 ? bodiesAt : bodiesAt.filter(b => b.kind !== 'thread');
   const kB = waterK(m, 106), out = [];
   const tie = (A, B, i, j, ownA, ownB) => {
@@ -3155,6 +3181,7 @@ function waterGrid(bodies, k, x0, y0, cell, nx, ny, cut) {
 }
 // The outline at stem s: closed loops of points, outers counter-clockwise, counters clockwise.
 function waterLoops(m, s, cell = 5) {
+  m = warpModel(m, s);
   const bodies = waterBodies(m, s); if (!bodies.length) return [];
   const k = waterK(m, s), cut = cutFn(m), F = waterFieldFn(bodies, k, cut);
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -3287,7 +3314,7 @@ function waterInterpret(m, opts = {}) {
   // how far the curves stray from the water, at each weight (the field is a distance)
   const dev = {};
   for (const [w, d] of [[106, r.black], [53, r.light]]) {
-    const F = waterFieldFn(waterBodies(m, w), waterK(m, w), cutFn(m)); let worst = 0;
+    const F = waterFieldFn(waterBodies(m, w), waterK(m, w), cutFn(warpModel(m, w))); let worst = 0;
     for (const sub of parsePath(d)) for (const sg of sub) for (let i = 1; i < 8; i++) { const q = bezAt(sg.slice(0, 4), i / 8); worst = Math.max(worst, Math.abs(F(q[0], q[1]))); }
     dev[w] = Math.round(worst * 10) / 10;
   }

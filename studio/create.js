@@ -79,7 +79,7 @@ function status() {
   const mine = cr.key && D.newGlyphs()[cr.key];
   if (mine) return { kind: 'editing', text: `You are reworking ${mine.name}, poured earlier.` };
   if (isLiga(ch)) return { kind: 'liga', text: `${[...ch].join(' + ')}: a ligature. When ${[...ch].join(' and ')} are typed together, this one glyph takes their place (${ligaName(ch)}).` };
-  if (exists(ch) && reshaping()) return { kind: 'exists', text: `${ch} is here as it stands. Drop, pour or erase where you want it to change: the rest stays exactly as drawn. "Put it back" returns it to its points, at every weight.` };
+  if (exists(ch) && reshaping()) return { kind: 'exists', text: `${ch} is here as it stands. Drop, pour or erase where you want it to change: the rest stays exactly as drawn. Shape it at Black: what you add rides with the letter to Light and Regular (the three small previews below). "Put it back" returns it to its points, at every weight.` };
   if (exists(ch)) return { kind: 'exists', text: `Aqua already has ${ch}. What you pour here becomes ${cr.mode === 'replace' ? `the new ${ch}, in place of the current one` : `a variation of it (${baseName(ch)}.alt${altsOf(ch).length + 1}), kept beside the original`}.` };
   return { kind: 'new', text: `${ch} is new to Aqua. What you pour here becomes it.` };
 }
@@ -892,7 +892,7 @@ function fromGlyph(ch) {
   const light = E.outline(ch, 53), regular = E.outline(ch, 78), black = E.outline(ch, 106); if (!light || !black) return false;
   Object.assign(cr, { ch, key: null, mode: 'replace', model: { drops: [], pours: [], shapes: [{ type: 'glyph', ch, light, regular, black, grow: 0 }], cuts: [], tension: 0.5 },
     undo: [], redo: [], result: null, spine: false, sel: [], obj: null, view: null });
-  persist(); return true;
+  persist(); if (A().S.stem !== 106) A().setStem(106); return true;
 }
 const reshaping = () => cr.mode !== 'variation' && (cr.model.shapes || []).some(sh => sh.type === 'glyph' && sh.ch === cr.ch);
 function toPoints() { const { S, setGlyph, go } = A(); const ch = cr.ch; if (ch && [...ch].length === 1 && E.glyph(ch, S.stem)) setGlyph(ch); go('Glyphs'); }
