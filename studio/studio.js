@@ -10,7 +10,7 @@ const r1 = v => Math.round(v * 10) / 10, r0 = v => Math.round(v);
 
 const ROOMS = ['Glyphs', 'Create', 'Weights', 'Spacing', 'Test', 'Import', 'Export', 'Guide', 'Health'];
 const LABEL = { '!': '!', '.': '.', ',': ',', B: 'B' };
-const shown = ch => { if (LABEL[ch]) return LABEL[ch]; const ng = E.newGlyphFor(ch); return ng && ng.alternateOf ? ng.name : ch; };
+const shown = ch => { if (LABEL[ch]) return LABEL[ch]; const ng = E.newGlyphFor(ch); return ng && (ng.alternateOf || ng.ligatureOf) ? ng.name : ch; };
 // re-render one tick later, never inside a field's own change/blur handling
 const later = f => setTimeout(f, 0);
 const KIND = { parametric: 'By rules', drawn: 'By you, in two weights', offset: 'From the original g', drops: 'From drops', water: 'Poured in Create' };
@@ -257,6 +257,7 @@ function Test(root) {
       <h6>Look at it</h6>
       <div class="seg w" id="views" style="flex-wrap:wrap">${views.map(([k, n]) => `<b class="${S.view === k ? 'on' : ''}" data-view="${k}" style="flex-basis:33%">${n}</b>`).join('')}</div>
       <p class="small sub">Squint and Darkness show where the weight sits. Upside down and Mirrored hide the words so only the shapes are left.</p>
+      ${E.newGlyphs && Object.values(E.newGlyphs()).some(g => g.ligatureOf && g.liga === 'asked' && g.use !== false) ? `<label class="check" title="Ligatures you poured as conceptual: shown only when asked for"><input type="checkbox" id="ligasked" ${E.LIGA.asked ? 'checked' : ''}> Conceptual ligatures</label>` : ''}
       <label class="check" title="${S.build ? 'Show the last built font file instead of the live drawing' : 'No font has been built yet'}"><input type="checkbox" id="realfont" ${S.realFont ? 'checked' : ''} ${S.build ? '' : 'disabled'}> Show the built font${S.build ? ` (${esc(S.build.version)}${S.build.draft ? ', draft' : ''})` : ''}</label>
       <div class="card"><h6>Quick words</h6>${['hamburgefontsiv', 'aqua bonefish', 'nnonon', 'liquid glass', 'vixen wax', 'quick jazz'].map(w => `<div class="var" data-word="${w}" style="cursor:pointer"><span>${w}</span></div>`).join('')}</div>
     </aside>
@@ -272,6 +273,7 @@ function Test(root) {
     </div>`;
   bindWeightPicker(root);
   const rfc = $('#realfont'); if (rfc) rfc.onchange = () => { S.realFont = rfc.checked; renderRoom(); };
+  const lgc = $('#ligasked'); if (lgc) lgc.onchange = () => { E.setLigatures({ asked: lgc.checked }); renderRoom(); };
   const t = $('#text'); t.oninput = () => { S.text = t.value; save('text', S.text); if (S.realFont && S.build) { renderRoom(); $('#text').focus(); return; } root.querySelectorAll('.stage').forEach((st, i) => {
     st.innerHTML = i === 0 ? `<div class="line">${lineSVG(S.text, S.stem, fo)}</div>` : `<div class="ladder">${[16, 24, 40, 72, 120].map(px => `<div class="rung"><div class="lab">${px} px</div>${lineSVG(S.text, S.stem, { h: px * 1.015, ...fo })}</div>`).join('')}</div>`; }); };
   $('#views').onclick = e => { const b = e.target.closest('[data-view]'); if (b) { S.view = b.dataset.view; renderRoom(); } };

@@ -367,6 +367,18 @@ await p.click('#cr-interpret'); await p.waitForTimeout(300);
 ok(await p.evaluate(() => { const r = window.AquaCreate.state.result; return r && r.ok && window.AquaEngine.sameSkeleton(r.black, r.light).ok; }), 'interpret finds the same points at Light and Black');
 await p.click('#cr-add'); await p.waitForTimeout(300);
 ok(await p.evaluate(() => { const E = window.AquaEngine, c = E.allChars().find(c => E.kindOf(c) === 'water'); const g = c && E.newGlyphFor(c); return g && g.alternateOf === '@' && g.name === 'at.alt1' && E.glyph(c, 53).d !== E.glyph(c, 106).d; }), 'Add to Aqua keeps it beside the @ as at.alt1, drawn at every weight');
+await p.evaluate(() => window.AquaStudio.setGlyph('@')); await p.waitForTimeout(200);
+ok(await p.evaluate(() => [...document.querySelectorAll('#vars .var.poured')].some(v => /at\.alt1/.test(v.textContent))), 'the Glyphs room lists the poured at.alt1 under Variations of @');
+await p.click('[data-room="Create"]'); await p.waitForTimeout(200);
+{ const before = await p.evaluate(() => window.AquaCreate.state.result && window.AquaCreate.state.result.points);
+  await p.evaluate(() => window.AquaCreate.interpret()); await p.click('#cr-tidy'); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => { const r = window.AquaCreate.state.result; return r.ok && r.dev <= 6 && window.AquaEngine.sameSkeleton(r.black, r.light).ok; }), 'Tidy up keeps a clean drawing that still follows the water at both weights'); }
+// a ligature: f + i typed together become one glyph
+await p.click('[data-act="fresh"]'); await p.fill('#cr-ch', 'fi'); await p.waitForTimeout(900);
+ok(await p.evaluate(() => /ligature/.test(document.getElementById('cr-status').textContent) && document.querySelectorAll('#ref path').length === 2), 'typing fi makes a ligature, with f and i dim behind');
+await p.evaluate(() => { const c = window.AquaCreate.state; c.model = { drops: [{ x: 330, y: 650, w: 1 }], pours: [{ pts: [{ x: 120, y: 0, w: 1 }, { x: 120, y: 500, w: 1 }, { x: 170, y: 690, w: 0.9 }, { x: 300, y: 720, w: 0.7 }] }, { pts: [{ x: 330, y: 0, w: 1 }, { x: 330, y: 480, w: 1 }] }, { pts: [{ x: 30, y: 480, w: 0.8 }, { x: 260, y: 480, w: 0.8 }] }], tension: 0.5 }; window.AquaCreate.interpret(); });
+await p.waitForTimeout(300); await p.click('#cr-add'); await p.waitForTimeout(300);
+ok(await p.evaluate(() => { const E = window.AquaEngine, L = E.layout('fish', 78), g = Object.values(E.newGlyphs()).find(g => g.ligatureOf === 'fi'); return g && g.name === 'f_i' && L.glyphs.length === 3 && L.glyphs[0].key === g.ch; }), 'Add to Aqua: "fish" is now set with the f_i ligature');
 await p.evaluate(() => { window.AquaDoc.clearAll(); localStorage.removeItem('aqua.create'); });
 
 // ── on a phone: every room fits the width and the page scrolls ──

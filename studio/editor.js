@@ -52,6 +52,16 @@ function where(p) { for (const [n, y] of GUIDES) if (n !== 'Middle' && Math.abs(
 const selList = () => [...ed.sel].sort((a, b) => a - b);
 
 // ── the room ──
+// the letters in order, each poured variation right after the glyph it varies, ligatures last
+function letterOrder() {
+  const base = E.allChars().filter(c => { const ng = E.newGlyphFor(c); return !ng || (ng.kind === 'water' && !ng.alternateOf && !ng.ligatureOf); });
+  const out = [];
+  for (const c of base) { out.push(c); for (const g of pouredOf(c)) out.push(g.ch); }
+  for (const c of E.allChars()) { const ng = E.newGlyphFor(c); if (ng && ng.kind === 'water' && (ng.ligatureOf || (ng.alternateOf && !out.includes(c)))) out.push(c); }
+  return out;
+}
+function pouredOf(ch) { return Object.values(D.newGlyphs()).filter(g => g.kind === 'water' && g.use !== false && g.alternateOf === ch); }
+function baseOf(ch) { const ng = E.newGlyphFor(ch); return ng && ng.alternateOf ? ng.alternateOf : null; }
 function room(root) {
   const { S, glyphSVG, weightPicker, bindWeightPicker, esc, shown, setStem, setGlyph } = A();
   root.classList.add('three');
@@ -66,16 +76,20 @@ function room(root) {
     <aside class="side">
       <input class="search" placeholder="Search letters…" value="${esc(S.search)}" id="search">
       <h6>Letters</h6>
-      <div class="matrix" id="matrix">${E.allChars().filter(c => !E.newGlyphFor(c)).map(c => {
+      <div class="matrix" id="matrix">${letterOrder().map(c => {
         const h = S.health[c].colour, hide = S.search && !c.toLowerCase().includes(S.search.toLowerCase()) && !(E.GNAME[c] || '').includes(S.search.toLowerCase());
         const mark = D.hasEdits(c) || D.hasMaster(c) ? '<i class="edited" title="changed in this session"></i>' : '';
-        return `<div class="c h-${h} ${c === ch ? 'on' : ''} ${hide ? 'hide' : ''}" data-ch="${esc(c)}" title="${shown(c)} · ${H.LABEL[h]}">${glyphSVG(c, s, { box: 'metrics', pad: 4 })}${mark}</div>`; }).join('')}
-        ${Object.keys(D.newGlyphs()).map(k => { const ng = D.newGlyphs()[k]; return `<div class="c gen" data-new="${esc(k)}" title="${esc(ng.name)} · from drops${ng.use === false ? ' · draft' : ''}">${ng.strokes.length ? glyphSVG(ng.ch, s, { box: 'metrics', pad: 4, d: E.dropsOutline(ng, s), fill: 'nonzero' }) : `<b>${esc(ng.ch || '?')}</b>`}</div>`; }).join('')}
+        const poured = E.kindOf(c) === 'water';
+        return `<div class="c h-${h} ${c === ch ? 'on' : ''} ${hide ? 'hide' : ''} ${poured ? 'poured' : ''}" data-ch="${esc(c)}" title="${esc(shown(c))}${poured ? ' · poured in Create' : ''} · ${H.LABEL[h]}">${glyphSVG(c, s, { box: 'metrics', pad: 4 })}${mark}</div>`; }).join('')}
+        ${Object.keys(D.newGlyphs()).filter(k => D.newGlyphs()[k].kind !== 'water').map(k => { const ng = D.newGlyphs()[k]; return `<div class="c gen" data-new="${esc(k)}" title="${esc(ng.name)} · from drops${ng.use === false ? ' · draft' : ''}">${ng.strokes.length ? glyphSVG(ng.ch, s, { box: 'metrics', pad: 4, d: E.dropsOutline(ng, s), fill: 'nonzero' }) : `<b>${esc(ng.ch || '?')}</b>`}</div>`; }).join('')}
         <div class="c gen plus" data-act="newletter" title="Start a new letter (Cmd/Ctrl+N)">+</div></div>
       <div class="key"><i style="background:var(--ok)"></i>looks good &nbsp; <i style="background:var(--warn)"></i>needs a look &nbsp; <i style="background:var(--bad)"></i>not Aqua &nbsp; <i style="background:var(--blue)"></i>changed &nbsp; <i style="border:1.5px dashed var(--blue)"></i>from drops</div>
       <h6>Variations of ${shown(ch)}</h6>
       <div id="vars">${vars.map((v, i) => `<div class="var ${i === ed.variant ? 'on' : ''}" data-var="${i}"><span>${esc(v.name)}</span><span>${i === D.used(ch) ? 'in text' : ''}</span></div>`).join('')}
-      <div class="var new" data-act="newvar"><span>+ New variation</span><span></span></div></div>
+      ${pouredOf(ch).map(g => `<div class="var poured" data-goto="${esc(g.ch)}" title="Poured in the Create room"><span>${esc(g.name)}</span><span>poured ›</span></div>`).join('')}
+      ${baseOf(ch) ? `<div class="var poured" data-goto="${esc(baseOf(ch))}"><span>‹ back to ${esc(shown(baseOf(ch)))}</span><span>original</span></div>` : ''}
+      <div class="var new" data-act="newvar"><span>+ New variation</span><span></span></div>
+      ${E.kindOf(ch) === 'water' ? `<div class="var new" data-act="reopen"><span>Open in Create to pour again</span><span></span></div>` : `<div class="var new" data-act="pourvar"><span>+ Pour a variation in Create</span><span></span></div>`}</div>
       ${vars.length > 1 && ed.variant !== D.used(ch) ? `<div class="btn" data-act="usevar" style="margin-top:4px">Use this one in text</div>` : ''}
       ${ed.variant > 0 ? `<div class="btn" data-act="delvar" style="margin-top:4px">Remove this variation</div>` : ''}
       <h6 style="margin-top:18px">Category</h6>
@@ -107,6 +121,9 @@ function room(root) {
     const k = c.dataset.ch, hit = !S.search || k.toLowerCase().includes(S.search.toLowerCase()) || (E.GNAME[k] || '').includes(S.search.toLowerCase());
     c.classList.toggle('hide', !hit); }); };
   root.querySelector('#vars').onclick = e => {
+    const gt = e.target.closest('[data-goto]'); if (gt) { setGlyph(gt.dataset.goto); return; }
+    if (e.target.closest('[data-act="pourvar"]')) { window.AquaCreate.fresh(); Object.assign(window.AquaCreate.state, { ch, mode: 'variation' }); A().go('Create'); return; }
+    if (e.target.closest('[data-act="reopen"]')) { const all = D.newGlyphs(), k = Object.keys(all).find(k => all[k].ch === ch); if (k) { window.AquaCreate.open(k); A().go('Create'); } return; }
     const v = e.target.closest('[data-var]'); if (v) { ed.variant = +v.dataset.var; ed.sel = new Set(); A().renderRoom(); return; }
     if (e.target.closest('[data-act="newvar"]')) { const name = prompt('Name for the new variation', `${shown(ch)} · ${vars.length + 1}`); if (name) { const from = ed.variant; ed.variant = vars.length; ed.sel = new Set(); D.addVariant(ch, name, from); } }
   };

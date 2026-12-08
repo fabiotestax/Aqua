@@ -232,6 +232,16 @@ for s in stems:
         rules = "".join(f"  sub {b} from [{' '.join(v)}];\n" if len(v) > 1 else f"  sub {b} by {v[0]};\n" for b, v in sorted(alts.items()))
         ss01 = "".join(f"  sub {b} by {v[0]};\n" for b, v in sorted(alts.items()))
         f.features.text = (f.features.text or "") + f"feature salt {{\n{rules}}} salt;\nfeature ss01 {{\n{ss01}}} ss01;\n"
+    # ligatures poured in the Create room: 'always' ones in liga, conceptual ones in dlig
+    ligs = {"liga": [], "dlig": []}
+    for n, gd in src["glyphs"].items():
+        parts = gd.get("ligatureOf")
+        if parts and all(c in src["glyphs"] for c in parts):
+            ligs["dlig" if gd.get("liga") == "asked" else "liga"].append(f"  sub {' '.join(parts)} by {n};\n")
+    for tag, rules in ligs.items():
+        if rules:
+            rules.sort(key=lambda r: -r.count(" "))   # longest first
+            f.features.text = (f.features.text or "") + f"feature {tag} {{\n{''.join(rules)}}} {tag};\n"
     path = BUILD / f"Aqua-{style}.ufo"
     if path.exists(): shutil.rmtree(path)
     f.save(path)

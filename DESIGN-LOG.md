@@ -30,6 +30,15 @@ https://github.com/fabiotestax/Aqua/commits/claude/aqua-kit-setup-stage-1-26lpix
 
 ---
 
+## 8 December 2026, late — Create: variations you can find, Tidy, ligatures
+
+Fabio poured a second asterisk and could not find it: it had been saved as asterisk.alt1 but
+the Glyphs room did not list it. Poured variations now sit right after their glyph and under
+"Variations of". Interpret now puts a point on every outer edge with its handles exactly level
+or upright and merges crowded points; Tidy up picks the calmest drawing that stays close to
+the water. Ligatures: type fi in Create and pour; it replaces f + i in text ("Always") or
+only when asked ("When asked", conceptual). Nothing in the existing glyphs changed.
+
 ## 8 December 2026, evening — the Create room
 
 A new room for pouring glyphs out of water, in place of the "Add drop" tool that never

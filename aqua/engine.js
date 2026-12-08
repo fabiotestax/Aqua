@@ -1956,6 +1956,25 @@ if (RESHAPE['&']) { BUILD['&'] = reAmp; POLISH.add('&'); NONZERO.add('&'); WIND_
 // The s and s.alt take turns: an s becomes s.alt when a plain s stands one, two or three
 // lowercase letters before it, inside the same word. The font's calt feature runs the same
 // three rules, left to right, so the Studio and the font agree.
+// Ligatures poured in the Create room: a run of characters typed together is drawn as one
+// glyph. 'always' ones (like f_i) are on in every text; 'asked' ones (conceptual) only when
+// a text asks for them, as a font's discretionary ligatures are.
+var LIGA = { asked: false };
+function setLigatures(o) { Object.assign(LIGA, o || {}); }
+function ligatureList() {
+  const out = [], all = newGlyphs();
+  for (const k in all) { const g = all[k]; if (g.use !== false && g.ligatureOf && g.ch && (g.liga !== 'asked' || LIGA.asked)) out.push(g); }
+  return out.sort((a, b) => [...b.ligatureOf].length - [...a.ligatureOf].length);
+}
+function ligate(chars) {
+  const L = ligatureList(); if (!L.length) return chars;
+  const out = [];
+  for (let i = 0; i < chars.length;) {
+    const hit = L.find(g => [...g.ligatureOf].every((c, k) => chars[i + k] === c));
+    if (hit) { out.push(hit.ch); i += [...hit.ligatureOf].length; } else out.push(chars[i++]);
+  }
+  return out;
+}
 function alternateS(chars) {
   if (!RESHAPE.s) return chars;
   const out = chars.slice(), lc = c => c >= 'a' && c <= 'z' && c !== 's';
@@ -1973,7 +1992,7 @@ function layout(str, s, noKern) {
   const sb = bearing(s), kS = 0.40 + 0.32 * s / 106;
   let cur = 0, prev = null;
   const glyphs = [], pairs = [];
-  for (const ch of alternateS([...str])) {
+  for (const ch of alternateS(ligate([...str]))) {
     if (ch === ' ') { cur += 4.0 * sb; prev = null; continue; }
     const g = glyph(ch, s);
     if (!g) continue;
@@ -3088,41 +3107,73 @@ function waterInterpret(m, opts = {}) {
     const Ls = idx.map(t => { const a = Math.floor(t), u = t - a, p = Ld[a % M3], q = Ld[(a + 1) % M3]; return [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u]; });
     bl.push(B); ll.push(Ls);
   }
-  const sopt = { tol: opts.tol || 1.5, corner: 70, span: 10 };
-  const plan = bl.map((B, k) => waterPlan(B, ll[k], sopt));
-  const sb = simplifyPath(toD(bl), sopt, plan), sl = simplifyPath(toD(ll), sopt, plan);
-  const chk = sameSkeleton(sb.d, sl.d);
+  const neat = opts.neat == null ? 0.4 : Math.max(0, Math.min(1, opts.neat));
+  const fits = bl.map((B, k) => waterFit(B, ll[k], neat));
+  const black = serializePath(fits.map(f => f.b)), light = serializePath(fits.map(f => f.l));
+  const chk = sameSkeleton(black, light);
   if (!chk.ok) return { ok: false, why: 'The two weights did not come out with the same points: ' + chk.why };
-  return { ok: true, black: sb.d, light: sl.d, points: parsePath(sb.d).reduce((k, s) => k + s.length, 0), loops: pairs.length, counters: pairs.filter(p => p[0].depth % 2).length };
+  // how far the curves stray from the water, at each weight (the field is a distance)
+  const dev = {};
+  for (const [w, d] of [[106, black], [53, light]]) {
+    const F = waterFieldFn(waterBodies(m, w), waterK(m, w)); let worst = 0;
+    for (const sub of parsePath(d)) for (const sg of sub) for (let i = 1; i < 8; i++) { const q = bezAt(sg.slice(0, 4), i / 8); worst = Math.max(worst, Math.abs(F(q[0], q[1]))); }
+    dev[w] = Math.round(worst * 10) / 10;
+  }
+  return { ok: true, black, light, neat, dev: Math.max(dev[53], dev[106]), points: parsePath(black).reduce((k, s) => k + s.length, 0), loops: pairs.length, counters: pairs.filter(p => p[0].depth % 2).length };
 }
-// Where the points go on a loop: on every extreme (the outermost edges, left, right, top,
-// bottom, found on Black and paired with Light's), at every corner, and wherever one cubic
-// cannot follow the water closely enough at either weight.
-function waterPlan(B, L, o) {
-  const n = B.length, splits = new Set();
+// Where the points go on a loop, and the curves between them. Points sit on every extreme
+// (left, right, top, bottom: found on Black, paired with Light's) with their handles exactly
+// level or upright, and on true corners; points that crowd together are merged, keeping the
+// extreme. Each run between two points is one cubic, split again only where it strays from
+// the water at either weight. neat (0 to 1) trades faithfulness for fewer, calmer points:
+// what counts as a corner, how close two points may sit, and how far a curve may stray.
+function waterFit(B, L, neat) {
+  const n = B.length, cum = [0];
+  for (let i = 1; i <= n; i++) cum.push(cum[i - 1] + Math.hypot(B[i % n][0] - B[i - 1][0], B[i % n][1] - B[i - 1][1]));
+  const step = cum[n] / n, tol = 1.2 + 4 * neat, cornerDeg = 70 + 40 * neat, gap = Math.max(2, Math.round((6 + 34 * neat) / step));
   const sm = B.map((p, i) => { let x = 0, y = 0; for (let d = -2; d <= 2; d++) { const q = B[(i + d + n) % n]; x += q[0]; y += q[1]; } return [x / 5, y / 5]; });
+  const role = new Map();   // index → 'x' | 'y' (an extreme) | 'c' (a corner)
   for (const ax of [0, 1]) for (let i = 0; i < n; i++) {
     const v = sm[i][ax]; let hi = true, lo = true;
     for (let d = 1; d <= 6; d++) { const a = sm[(i - d + n) % n][ax], b = sm[(i + d) % n][ax]; if (!(a < v && b <= v) && !(d > 1 && a <= v && b <= v)) hi = false; if (!(a > v && b >= v) && !(d > 1 && a >= v && b >= v)) lo = false; }
-    if (hi || lo) splits.add(i);
+    if (hi || lo) role.set(i, ax ? 'y' : 'x');
   }
-  for (let i = 0; i < n; i++) if (isCorner(B, i, o.corner, o.span)) splits.add(i);
-  let sp = [...splits].sort((a, b) => a - b).filter((v, k, arr) => k === 0 || v - arr[k - 1] > 3);
-  if (sp.length > 1 && sp[0] + n - sp[sp.length - 1] <= 3) sp.pop();
-  if (!sp.length) sp = [0];
-  if (sp.length === 1) sp.push((sp[0] + (n >> 1)) % n);
-  const tanAt = (P, i, side) => isCorner(B, i, o.corner, o.span) ? dirAt(P, i, 8, side) : dirAt(P, i, 8, 0);
-  const runOf = (P, a, b) => { const len = ((b - a) + n) % n || n, r = []; for (let i = 0; i <= len; i++) r.push(P[(a + i) % n]); return r; };
-  const errOf = (P, a, b) => { const t1 = tanAt(P, a, 1), t2 = tanAt(P, b, -1); return fitBest(runOf(P, a, b), t1, [-t2[0], -t2[1]], 4); };
-  const runs = [];
-  const fit = (a, b, depth) => {
-    const len = ((b - a) + n) % n || n, fb = errOf(B, a, b), fl = errOf(L, a, b);
-    if ((fb.err <= o.tol && fl.err <= o.tol * 1.6) || len < 8 || depth > 8) { runs.push([a, b]); return; }
-    const worst = fb.err / o.tol >= fl.err / (o.tol * 1.6) ? fb.at : fl.at, m = (a + Math.max(3, Math.min(len - 3, worst))) % n;
-    fit(a, m, depth + 1); fit(m, b, depth + 1);
+  const turn = i => { const a = dirAt(B, i, 10, -1), b = dirAt(B, i, 10, 1); return -(a[0] * b[0] + a[1] * b[1]); };
+  for (let i = 0; i < n; i++) if (!role.has(i) && isCorner(B, i, cornerDeg, 10)) role.set(i, 'c');
+  // merge crowds: within `gap` samples keep one point, an extreme before a corner
+  let idx = [...role.keys()].sort((a, b) => a - b);
+  const rank = i => role.get(i) === 'c' ? 1 + turn(i) : 3;
+  const keep = [];
+  for (const i of idx) {
+    const last = keep[keep.length - 1];
+    if (last != null && i - last < gap) { if (rank(i) > rank(last)) keep[keep.length - 1] = i; }
+    else keep.push(i);
+  }
+  if (keep.length > 1 && keep[0] + n - keep[keep.length - 1] < gap) { const a = keep[0], b = keep.pop(); if (rank(b) > rank(a)) keep[0] = b; }
+  if (!keep.length) keep.push(0);
+  if (keep.length === 1) keep.push((keep[0] + (n >> 1)) % n);
+  keep.sort((a, b) => a - b);
+  // the tangent at a point, on one weight's samples
+  const tan = (P, i, side) => {
+    const r = role.get(i), d = dirAt(P, i, 8, 0);
+    if (r === 'x') return [0, Math.sign(d[1]) || 1];
+    if (r === 'y') return [Math.sign(d[0]) || 1, 0];
+    if (r === 'c') return dirAt(P, i, 8, side);
+    return d;
   };
-  for (let k = 0; k < sp.length; k++) fit(sp[k], sp[(k + 1) % sp.length], 0);
-  return runs;
+  const runOf = (P, a, b) => { const len = ((b - a) + n) % n || n, r = []; for (let i = 0; i <= len; i++) r.push(P[(a + i) % n]); return r; };
+  const fitOn = (P, a, b) => { const t1 = tan(P, a, 1), t2 = tan(P, b, -1); return fitBest(runOf(P, a, b), t1, [-t2[0], -t2[1]], 4); };
+  const segB = [], segL = [];
+  const go = (a, b, depth) => {
+    const len = ((b - a) + n) % n || n, fb = fitOn(B, a, b), fl = fitOn(L, a, b);
+    if ((fb.err <= tol && fl.err <= tol * 1.4) || len < 2 * gap || depth > 8) {
+      segB.push([fb.b[0], fb.b[1], fb.b[2], fb.b[3], 'C']); segL.push([fl.b[0], fl.b[1], fl.b[2], fl.b[3], 'C']); return;
+    }
+    const worst = fb.err / tol >= fl.err / (tol * 1.4) ? fb.at : fl.at, m = (a + Math.max(gap, Math.min(len - gap, worst))) % n;
+    go(a, m, depth + 1); go(m, b, depth + 1);
+  };
+  for (let k = 0; k < keep.length; k++) go(keep[k], keep[(k + 1) % keep.length], 0);
+  return { b: segB, l: segL };
 }
 // The spine of a creation, for drawing: every pour's centreline, every drop's centre, the threads.
 function waterSpine(m, s = 106) {
@@ -3157,6 +3208,7 @@ function nodes(d) {
 return {
   METRICS, WEIGHTS, weightName, bearing, kindOf, glyph, parsePath, bbox, nodes, spacing, shapeOf, kernOf, kernPairs,
   RESHAPE, WIND_AS_DRAWN, S_ALT, alternateS, strokeRound,
+  setLigatures, ligate, ligatureList, LIGA,
   WATER, waterK, waterBodies, waterLoops, waterPath, waterInterpret, waterSpine, waterOutline,
   TILE, strokeDrops, dropsOutline, spinePath, junctions, webs, simplifyPath, simplifyPair, polishPath, POLISH, NONZERO, EXT_DESC, describeGlyph, CAP, newGlyphs, newGlyphFor, allChars, fillRule, spareChars, extraChars,
   BAKED, setDoc, getDoc, serializePath, masterPair, basePath, applyEdits, applyOps, outline, nearestOnPath,

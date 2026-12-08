@@ -32,16 +32,23 @@ const HINT = {
 const KEYS = { d: 'drop', f: 'pour', b: 'bend', v: 'move', e: 'erase' };
 
 const load = () => { try { return JSON.parse(localStorage.getItem('aqua.create')) || null; } catch { return null; } };
-const blank = () => ({ ch: '', mode: 'variation', key: null, model: { drops: [], pours: [], tension: 0.5 }, size: 2, tool: 'drop', ref: 0.14 });
+const blank = () => ({ ch: '', mode: 'variation', liga: 'always', neat: 0.5, key: null, model: { drops: [], pours: [], tension: 0.5 }, size: 2, tool: 'drop', ref: 0.14 });
 const cr = Object.assign(blank(), load() || {}, { undo: [], redo: [], result: null, spine: false, drag: null, scrub: null });
-const persist = () => { try { localStorage.setItem('aqua.create', JSON.stringify({ ch: cr.ch, mode: cr.mode, key: cr.key, model: cr.model, size: cr.size, tool: cr.tool, ref: cr.ref })); } catch {} };
+const persist = () => { try { localStorage.setItem('aqua.create', JSON.stringify({ ch: cr.ch, mode: cr.mode, liga: cr.liga, neat: cr.neat, key: cr.key, model: cr.model, size: cr.size, tool: cr.tool, ref: cr.ref })); } catch {} };
 const clone = o => JSON.parse(JSON.stringify(o));
 function snapshot() { cr.undo.push(clone(cr.model)); if (cr.undo.length > 120) cr.undo.shift(); cr.redo = []; cr.result = null; }
 function undo() { if (!cr.undo.length) return; cr.redo.push(clone(cr.model)); cr.model = cr.undo.pop(); cr.result = null; persist(); A().renderRoom(); }
 function redo() { if (!cr.redo.length) return; cr.undo.push(clone(cr.model)); cr.model = cr.redo.pop(); cr.result = null; persist(); A().renderRoom(); }
 
 // ── what the glyph is ──
-function parseTyped(v) { v = (v || '').trim(); if (!v) return ''; const m = /^u\+?([0-9a-f]{2,6})$/i.exec(v); if (m) { try { return String.fromCodePoint(parseInt(m[1], 16)); } catch { return ''; } } return [...v][0]; }
+function parseTyped(v) {
+  v = (v || '').trim(); if (!v) return '';
+  const m = /^u\+?([0-9a-f]{2,6})$/i.exec(v); if (m) { try { return String.fromCodePoint(parseInt(m[1], 16)); } catch { return ''; } }
+  return [...v.replace(/\s+/g, '')].slice(0, 4).join('');   // two to four characters: a ligature
+}
+const isLiga = ch => [...(ch || '')].length > 1;
+function ligaName(seq) { return [...seq].map(c => { const g = E.glyph(c, 78); return g ? g.name : 'uni' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0'); }).join('_'); }
+function uniqueName(name) { const used = new Set(Object.values(D.newGlyphs()).map(g => g.name)); if (!used.has(name)) return name; for (let k = 2; ; k++) if (!used.has(`${name}.alt${k - 1}`)) return `${name}.alt${k - 1}`; }
 const exists = ch => !!ch && (E.allChars().includes(ch) || E.kindOf(ch) != null);
 const isAlt = ch => { const c = ch && ch.codePointAt(0); return c >= 0xE001 && c <= 0xE8FF; };
 function baseName(ch) { const g = ch && E.glyph(ch, 78); return g ? g.name : ch; }
@@ -52,6 +59,7 @@ function status() {
   if (!ch) return { kind: 'none', text: 'Type the glyph you are making: a letter, a sign, or U+ and its code.' };
   const mine = cr.key && D.newGlyphs()[cr.key];
   if (mine) return { kind: 'editing', text: `You are reworking ${mine.name}, poured earlier.` };
+  if (isLiga(ch)) return { kind: 'liga', text: `${[...ch].join(' + ')}: a ligature. When ${[...ch].join(' and ')} are typed together, this one glyph takes their place (${ligaName(ch)}).` };
   if (exists(ch)) return { kind: 'exists', text: `Aqua already has ${ch}. What you pour here becomes ${cr.mode === 'replace' ? `the new ${ch}, in place of the current one` : `a variation of it (${baseName(ch)}.alt${altsOf(ch).length + 1}), kept beside the original`}.` };
   return { kind: 'new', text: `${ch} is new to Aqua. What you pour here becomes it.` };
 }
@@ -61,7 +69,11 @@ const VB = { x: -200, y: -330, w: 1100, h: 1180 };   // font units shown, y up
 function liveD(s, cell) { const m = cr.model; return (m.drops.length || m.pours.length) ? E.waterPath(m, s, cell) : ''; }
 function refSVG(s) {
   const ch = cr.ch; if (!ch || cr.ref <= 0) return '';
-  const base = cr.mode === 'variation' || !exists(ch) ? ch : ch;
+  if (isLiga(ch)) {
+    const L = E.layout(ch, s, true);
+    if (L.glyphs.length) return `<g style="opacity:${cr.ref}">${L.glyphs.map(g => `<g transform="${g.tf}"><path class="ref" d="${g.d}" fill-rule="${E.fillRule(g.key)}"/></g>`).join('')}</g>`;
+  }
+  const base = ch;
   if (exists(base) && !isAlt(base)) {
     const d = E.outline(base, s); if (d) return `<path class="ref" d="${d}" fill-rule="${E.fillRule(base)}" style="opacity:${cr.ref}"/>`;
   }
@@ -189,15 +201,32 @@ function done() { cr.model.pours.forEach(p => { delete p.raw; }); cr.result = nu
 
 // ── interpret, and add to Aqua ──
 function interpret() {
-  const r = E.waterInterpret(cr.model);
-  cr.result = r; cr.spine = r.ok; A().renderRoom();
+  const r = E.waterInterpret(cr.model, { neat: cr.neat });
+  cr.result = r; cr.tidied = null; cr.spine = r.ok; A().renderRoom();
+}
+// Tidy: try every neatness, keep the calmest drawing that still follows the water closely
+function tidy() {
+  const before = cr.result && cr.result.ok ? cr.result.points : null;
+  let best = null, bestScore = Infinity;
+  for (const neat of [1, 0.85, 0.7, 0.55, 0.4, 0.25]) {
+    const r = E.waterInterpret(cr.model, { neat }); if (!r.ok) continue;
+    const score = r.points + 10 * Math.max(0, r.dev - 3);
+    if (score < bestScore) { bestScore = score; best = r; }
+  }
+  if (!best) { interpret(); return; }
+  cr.neat = best.neat; cr.result = best; cr.spine = true; cr.tidied = { before, after: best.points, dev: best.dev }; persist(); A().renderRoom();
 }
 function addToAqua() {
   if (!cr.result || !cr.result.ok || !cr.ch) return;
   const st = status(), cat = (window.AquaDoc.categoryOf && D.categoryOf(cr.ch)) || null;
-  const rec = { kind: 'water', water: clone(cr.model), masters: { black: cr.result.black, light: cr.result.light }, use: true, strokes: [], shape: 'rr' };
+  const rec = { kind: 'water', water: clone(cr.model), masters: { black: cr.result.black, light: cr.result.light }, neat: cr.result.neat, use: true, strokes: [], shape: 'rr' };
+  if (st.kind === 'editing' && D.newGlyphs()[cr.key].ligatureOf) rec.liga = cr.liga;
   let key = cr.key;
   if (st.kind === 'editing') { D.updateNewGlyph(key, rec, true, `Pour ${D.newGlyphs()[key].name} again`); }
+  else if (st.kind === 'liga') {
+    const name = uniqueName(ligaName(cr.ch));
+    key = name; D.addNewGlyph(key, Object.assign(rec, { ch: nextAltChar(), name, ligatureOf: cr.ch, liga: cr.liga, category: 'Ligatures' }));
+  }
   else if (st.kind === 'exists' && cr.mode === 'variation') {
     const alt = nextAltChar(), name = `${baseName(cr.ch)}.alt${altsOf(cr.ch).length + 1}`;
     key = name; D.addNewGlyph(key, Object.assign(rec, { ch: alt, name, alternateOf: cr.ch, category: cat }));
@@ -210,7 +239,7 @@ function addToAqua() {
 }
 function open(key) {
   const g = D.newGlyphs()[key]; if (!g || g.kind !== 'water') return;
-  cr.key = key; cr.ch = g.alternateOf || g.ch; cr.mode = g.alternateOf ? 'variation' : 'replace';
+  cr.key = key; cr.ch = g.ligatureOf || g.alternateOf || g.ch; cr.mode = g.alternateOf ? 'variation' : 'replace'; cr.liga = g.liga || 'always';
   cr.model = clone(g.water); cr.undo = []; cr.redo = []; cr.result = null; cr.spine = false; persist();
 }
 function fresh() { const keep = { size: cr.size, tool: cr.tool, ref: cr.ref }; Object.assign(cr, blank(), keep, { undo: [], redo: [], result: null, spine: false }); persist(); }
@@ -226,8 +255,10 @@ function room(root) {
   root.innerHTML = `
     <aside class="side">
       <h6>What are you making?</h6>
-      <input class="search" id="cr-ch" placeholder="A glyph, or U+0040" value="${esc(cr.ch)}" maxlength="8" autocomplete="off">
+      <input class="search" id="cr-ch" placeholder="A glyph, U+0040, or fi for a ligature" value="${esc(cr.ch)}" maxlength="12" autocomplete="off">
       <p class="small sub cr-status ${st.kind}" id="cr-status">${esc(st.text)}</p>
+      ${st.kind === 'liga' || (st.kind === 'editing' && isLiga(cr.ch)) ? `<div class="seg s" id="cr-liga"><b class="${cr.liga !== 'asked' ? 'on' : ''}" data-liga="always" title="Like f + i: every text uses it">Always</b><b class="${cr.liga === 'asked' ? 'on' : ''}" data-liga="asked" title="A conceptual ligature: only when a text asks for it">When asked</b></div>
+      <p class="small sub" style="margin:8px 0 12px">${cr.liga === 'asked' ? 'Conceptual: off in ordinary text, on when switched on (the Test room has the switch; in the font, discretionary ligatures).' : 'On in every text, like the classic fi (in the font, standard ligatures).'}</p>` : ''}
       ${st.kind === 'exists' ? `<div class="seg s" id="cr-mode"><b class="${cr.mode === 'variation' ? 'on' : ''}" data-mode="variation">A variation</b><b class="${cr.mode === 'replace' ? 'on' : ''}" data-mode="replace">Replace it</b></div>` : ''}
       <h6>Reference behind</h6>
       <div class="row"><label>Strength</label><input type="range" min="0" max="0.4" step="0.02" value="${cr.ref}" id="cr-ref"><div class="v">${Math.round(cr.ref * 250)}%</div></div>
@@ -251,12 +282,15 @@ function room(root) {
       <p class="small sub" style="margin:-6px 0 12px">How far apart two drops can be and still pull into one, and how full the neck between them is.</p>
       <h6>Light to Black</h6>
       <div class="btn pri ${n ? '' : 'off'}" id="cr-interpret">Interpret · find the spine</div>
+      <div class="row"><label>Points</label><input type="range" min="0" max="1" step="0.05" value="${cr.neat}" id="cr-neat"><div class="v" style="width:64px">${cr.neat < 0.3 ? 'faithful' : cr.neat > 0.7 ? 'neat' : 'balanced'}</div></div>
       ${res ? (res.ok ? `<div class="banner ok cr-res"><span>✓</span><span>Works in every weight. ${res.points} points${res.counters ? `, ${res.counters} counter${res.counters > 1 ? 's' : ''}` : ''}, the same at Light and Black.</span></div>
+        <p class="small sub" style="margin:0 0 6px">${cr.tidied ? `Tidied${cr.tidied.before ? `: ${cr.tidied.before} points down to ${cr.tidied.after}` : ''}, ` : ''}never more than ${res.dev} units off the water. Points sit on every outer edge with level handles.</p>
+        <div class="btn" id="cr-tidy" title="Tries every setting and keeps the calmest drawing that still follows the water">Tidy up · fewer, cleaner points</div>
         <label class="small cr-tog"><input type="checkbox" id="cr-spine" ${cr.spine ? 'checked' : ''}> Show the spine and the points</label>
         <div class="btn pri ${cr.ch ? '' : 'off'}" id="cr-add">${status().kind === 'editing' ? 'Update in Aqua' : 'Add to Aqua'}</div>
         ${cr.ch ? '' : '<p class="small sub">Say what it is first, on the left.</p>'}`
         : `<div class="banner bad cr-res"><span>!</span><span>${A().esc(res.why)}</span></div>`) : '<p class="small sub" style="margin:8px 0 0">Interpret reads the water as a spine with flesh on it, then draws it at Light and at Black with the same points, so every weight between them is a clean blend.</p>'}
-      ${A().S.saved && A().S.saved === cr.key && res && res.ok ? `<p class="small sub">In Aqua as <b>${esc(D.newGlyphs()[cr.key] ? D.newGlyphs()[cr.key].name : '')}</b>. It is in every room now: the Glyphs, Test, the font build.</p>` : ''}
+      ${A().S.saved && A().S.saved === cr.key && res && res.ok ? `<p class="small sub">In Aqua as <b>${esc(D.newGlyphs()[cr.key] ? D.newGlyphs()[cr.key].name : '')}</b>. It is in every room now: the Glyphs, Test, the font build.</p><div class="btn" id="cr-edit">Edit its points in Glyphs</div>` : ''}
       <h6>Canvas</h6>
       <div class="btnrow"><span class="btn inline ${cr.undo.length ? '' : 'off'}" id="cr-undo">Undo</span><span class="btn inline ${cr.redo.length ? '' : 'off'}" id="cr-redo">Redo</span><span class="btn inline ${n ? '' : 'off'}" id="cr-clear">Clear</span></div>
     </aside>
@@ -268,13 +302,16 @@ function room(root) {
   const chIn = root.querySelector('#cr-ch');
   chIn.oninput = () => {
     const v = parseTyped(chIn.value); if (v === cr.ch) return;
-    cr.ch = v; if (cr.key && D.newGlyphs()[cr.key] && (D.newGlyphs()[cr.key].alternateOf || D.newGlyphs()[cr.key].ch) !== v) cr.key = null;
+    cr.ch = v; if (cr.key && D.newGlyphs()[cr.key] && (D.newGlyphs()[cr.key].ligatureOf || D.newGlyphs()[cr.key].alternateOf || D.newGlyphs()[cr.key].ch) !== v) cr.key = null;
     persist();
     const s2 = status(); root.querySelector('#cr-status').textContent = s2.text;
     const ref = root.querySelector('#ref'); if (ref) ref.innerHTML = refSVG(S.stem);
     clearTimeout(cr.chT); cr.chT = setTimeout(() => { const pos = chIn.selectionStart; A().renderRoom(); const i = document.getElementById('cr-ch'); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch {} } }, 700);
   };
   chIn.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { chIn.blur(); A().renderRoom(); } };
+  root.querySelectorAll('#cr-liga [data-liga]').forEach(b => b.onclick = () => { cr.liga = b.dataset.liga; persist(); if (cr.key && D.newGlyphs()[cr.key] && D.newGlyphs()[cr.key].ligatureOf) D.updateNewGlyph(cr.key, { liga: cr.liga }, true, 'Ligature setting'); A().renderRoom(); });
+  const neat = root.querySelector('#cr-neat'); neat.onchange = () => { cr.neat = +neat.value; persist(); if (cr.result) interpret(); else A().renderRoom(); };
+  const td = root.querySelector('#cr-tidy'); if (td) td.onclick = tidy;
   root.querySelectorAll('#cr-mode [data-mode]').forEach(b => b.onclick = () => { cr.mode = b.dataset.mode; persist(); A().renderRoom(); });
   const ref = root.querySelector('#cr-ref'); ref.oninput = () => { cr.ref = +ref.value; ref.nextElementSibling.textContent = Math.round(cr.ref * 250) + '%'; persist(); document.getElementById('ref').innerHTML = refSVG(S.stem); };
   root.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { open(b.dataset.open); A().renderRoom(); });
@@ -286,6 +323,7 @@ function room(root) {
   ten.onchange = () => { cr.tenSnap = false; done(); };
   root.querySelector('#cr-interpret').onclick = () => { if (n) interpret(); };
   const add = root.querySelector('#cr-add'); if (add) add.onclick = addToAqua;
+  const ed = root.querySelector('#cr-edit'); if (ed) ed.onclick = () => { const g = D.newGlyphs()[cr.key]; if (g) A().setGlyph(g.ch); };
   const sp = root.querySelector('#cr-spine'); if (sp) sp.onchange = () => { cr.spine = sp.checked; A().renderRoom(); };
   root.querySelector('#cr-undo').onclick = undo; root.querySelector('#cr-redo').onclick = redo;
   root.querySelector('#cr-clear').onclick = () => { if (!n) return; snapshot(); cr.model.drops = []; cr.model.pours = []; done(); };
@@ -301,7 +339,8 @@ function keydown(e) {
   if (KEYS[k]) { cr.tool = KEYS[k]; persist(); A().renderRoom(); return true; }
   if (e.key === '[' || e.key === ']') { cr.size = Math.max(0, Math.min(SIZES.length - 1, cr.size + (e.key === ']' ? 1 : -1))); persist(); A().renderRoom(); return true; }
   if (k === 'i') { interpret(); return true; }
+  if (k === 't') { tidy(); return true; }
   return false;
 }
-window.AquaCreate = { room, keydown, state: cr, interpret, addToAqua, open, fresh, undo, redo };
+window.AquaCreate = { room, keydown, state: cr, interpret, tidy, addToAqua, open, fresh, undo, redo };
 })();

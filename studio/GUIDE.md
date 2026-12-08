@@ -117,8 +117,21 @@ own drawing of it.
   curve could not follow the water. If the water changes shape between the weights (a
   counter that closes up at Black, say) it tells you what to move. Tick "Show the spine and
   the points" to see the spine and the points it found.
+- **Points** (faithful to neat) sets how the outline is drawn: more points that follow
+  every ripple, or fewer, calmer ones. **Tidy up** (T) tries every setting and keeps the
+  calmest drawing that stays within a few units of the water. Either way every outer edge
+  carries a point with its handles exactly level or upright, crowded points are merged, and
+  Light and Black keep the same points.
 - **Add to Aqua** puts it in the set: every room, the Test room, the font build. Your
   creations are listed on the left to open again. Cmd/Ctrl+Z undoes on this canvas.
+- A variation shows up in the Glyphs room right after the glyph it varies, and under
+  **Variations of** that glyph; click it to edit its points like any other letter. From any
+  letter, **+ Pour a variation in Create** starts one.
+- **Ligatures.** Type two to four characters (fi, say) and you are pouring a ligature: the
+  characters sit dim behind, side by side, and once added, typing them together sets this
+  one glyph instead. **Always** is a ligature every text uses, like the classic fi;
+  **When asked** is a conceptual one, off until a text switches it on (the Test room has the
+  switch). In the font they are standard and discretionary ligatures.
 
 **Weights** scrubs the whole alphabet from Light to Black and shows whether every letter
 blends cleanly between the two drawn weights.

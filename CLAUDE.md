@@ -150,7 +150,16 @@ corners, more where a cubic misses at either weight) and fits both with `simplif
 replay → `{ ok, black, light }`. A saved glyph is a new glyph with `kind: 'water'`, `water`,
 `masters`; `basePath` draws it with `waterOutline` (`makeMaster`). One that already exists in
 Aqua is kept as a variation: a private-use character, name `<base>.alt<n>`, `alternateOf`; the
-font build offers it through `salt` and `ss01`.
+font build offers it through `salt` and `ss01`. `waterFit` places the points: extremes
+(handles forced level or upright, Light's paired by the DTW anchors), corners, crowds merged,
+one cubic per run split where it strays at either weight; `neat` 0–1 widens the corner angle,
+the merge gap and the tolerance; `dev` is the worst distance from the water (the field is a
+distance). Tidy in the room tries six neatnesses and keeps the lowest points + 10·(dev − 3).
+A poured variation sits after its base in the Glyphs grid and under "Variations of".
+**Ligatures:** typing 2–4 characters in Create makes `ligatureOf: 'fi'`, `liga: 'always' |
+'asked'`, name `f_i`; the engine's `ligate()` runs in `layout` before `alternateS` (asked
+ones only with `setLigatures({ asked: true })`, the Test room's switch); the font build
+writes `liga` / `dlig`.
 
 **Copy and paste.** `D.clip()` is the clipboard in `localStorage`. In the outline editor
 Cmd/Ctrl+C copies the contours holding the selected points (all with nothing selected) at
@@ -262,8 +271,8 @@ multi-select, marquee, pan, add / remove point, measure, cheat sheet, one-weight
 variations, save/open, autosave, import, forget, spacing, the built font, the digits, the
 Health counts and categories, the new-letter dialog, drops letters, the tracer, the skeleton
 library, liquid joins, simplify, Aqua's construction through the dialog and the Health
-room, the polish, copy/paste in both editors, the blob tool, the phone layout, handles and Preview, the Create room —
-112 checks) and must stay green.
+room, the polish, copy/paste in both editors, the blob tool, the phone layout, handles and Preview, the Create room (variations, Tidy, ligatures) —
+117 checks) and must stay green.
 
 **On a phone** (below 820px, the `@media` block at the end of `studio.css`) the Studio is one
 column that scrolls: the top bar wraps and the rooms become a strip you swipe (the open room
