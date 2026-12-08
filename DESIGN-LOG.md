@@ -209,3 +209,15 @@ Proofs only; nothing in the engine draws from it yet. The engine change: a water
 and a liquid neck poured down the left, bulging out between them and melted into both, the
 way the original g's neck is. Built in `tools/system.mjs` (`g.3`), stored in `aqua/drafts.js`,
 archived until picked in In text. `tools/drafts.mjs` now keeps drafts it did not make.
+
+## 8 December 2026 — the k with designed joins
+
+`k.draft3`, from `tools/k.mjs`: one drawn outline, no melting. Rules taken from type-design
+practice: the three strokes do not meet at one point (the arm meets the stem, the leg branches
+off the arm, further out as the weight grows: 40 units + 1.55 stems, so the join never clogs);
+the arm is drawn thinner than the leg (0.80 / 0.94 of a stem across); the crotch between them
+keeps a small round; the two concave joins under the arm are soft blends (0.55 s, handles
+lengthened so the curvature eases in); the ends are the x's flat cuts and corners; the stem is
+the l's own. 24 points at every weight. The proof shows curvature combs on both k's. The combs
+also show a jump at the l's top, inherited by every letter that uses that stem: one to smooth
+in the l itself.
