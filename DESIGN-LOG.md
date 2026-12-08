@@ -324,3 +324,13 @@ it on the 8: the left side runs up the round lower bowl, pinches at the waist an
 smaller loop; the bowl opens at the upper right into an arm ending round just across the leg;
 the leg leaves the loop's lower right, lighter than a stem, to a flat foot. `ampersand.draft3`:
 the arm a flat bar right through the leg. Strokes keep their own directions (overlaps are ink).
+
+## 8 December 2026 — the ampersand, industry-standard form (Fabio: the constructed ones were squared, bad shapes)
+
+`ampersand.draft4` (`tools/amp.mjs`): the standard sans ampersand. One designed centreline,
+smooth throughout: from a flat-cut foot at the lower right, a straight diagonal up to the loop,
+round the loop (left, top, right), crossing back into a round lower bowl, round the bottom and
+up into the arm, which crosses the diagonal and ends in a flat cut. Thickened by the family's
+contrast (full stroke upright, 0.72 lying down), drawn as two simple strokes that overlap at the
+loop, fitted to the same points at both weights. The stroke is a stem at Light and 0.85 of one
+at Black, so the loop keeps its counter. Replaces the constructed drafts on the plate.
