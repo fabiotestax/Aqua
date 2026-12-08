@@ -115,6 +115,16 @@ await p.click('[data-act="applyall"]'); await p.waitForTimeout(100);
 st = await p.evaluate(() => window.AquaDoc.nodeState('h', 0, 7)); ok(st.light && st.light.d[1] === st.black.d[1] && !st.regular, 'apply to all copies Black onto the others');
 await p.click('#linked'); await p.waitForTimeout(80);
 
+// the Grow / shrink brush (Fabio, 8 Dec: shrink the s's oversized tip, every weight, saved)
+{ await p.keyboard.press('b'); await p.waitForTimeout(80);
+  ok(await p.evaluate(() => window.AquaEditor.state.tool === 'swell' && !!document.querySelector('.swellp')), 'B picks the Grow / shrink brush and shows its panel');
+  const r = await p.evaluate(() => { const E = window.AquaEngine, ink = s => { const b = E.bbox(E.outline('h', s)); return b[2] - b[0]; }; return [ink(53), ink(106)]; });
+  [cx, cy] = await nodeClient(0); await p.keyboard.down('Alt'); await p.mouse.dblclick(cx, cy); await p.keyboard.up('Alt'); await p.waitForTimeout(150);
+  const after = await p.evaluate(() => { const v = window.AquaDoc.variant('h', 0); return { l: Object.keys(v.light).length, b: Object.keys(v.black).length }; });
+  ok(after.l > 0 && after.b > 0, `a shrink lands in Light and Black (${JSON.stringify(after)})`);
+  ok(await p.evaluate(() => window.AquaEngine.sameSkeleton(window.AquaEngine.outline('h', 53), window.AquaEngine.outline('h', 106)).ok), 'the weights still match point for point');
+  await p.keyboard.press('v'); }
+
 // 6. roundness
 await p.locator('#nodes .node[data-i="9"]').click(); await p.waitForTimeout(50);
 await p.locator('#round').fill('1.4'); await p.locator('#round').dispatchEvent('input'); await p.locator('#round').dispatchEvent('change'); await p.waitForTimeout(100);

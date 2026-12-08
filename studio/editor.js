@@ -10,7 +10,7 @@ const A = () => window.AquaStudio;
 const GUIDES = [['Tall letters', 751], ['Capitals', 715], ['Small letters', 521], ['Middle', 268], ['Baseline', 0], ['Tails', -230]];
 const guidesFor = ch => GUIDES.map(([n, y]) => n === 'Middle' ? [n, Math.round(0.515 * (ch === 'B' ? 715 : 521))] : [n, y]);
 const SNAP_Y = [751, 715, 528, 521, 7, 0, -7, -230];
-const ed = { tool: 'select', sel: new Set(), linked: false, compare: false, variant: 0, zoom: 1, pan: [0, 0], glyph: null, view: null,
+const ed = { tool: 'select', sel: new Set(), linked: false, brush: 40, swell: 3, swellAll: true, compare: false, variant: 0, zoom: 1, pan: [0, 0], glyph: null, view: null,
              space: false, marquee: null, measure: null, ghosts: true, context: 'no', marks: true, preview: false };
 const r1 = v => Math.round(v * 10) / 10, r0 = v => Math.round(v);
 const ICON = {
@@ -19,6 +19,7 @@ const ICON = {
   move: '<svg viewBox="0 0 20 20"><path d="M10 3v14M3 10h14M7 6l3-3 3 3M7 14l3 3 3-3"/></svg>',
   nudge: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3"/><path d="M10 2v3M10 15v3M2 10h3M15 10h3"/></svg>',
   measure: '<svg viewBox="0 0 20 20"><path d="M3 15L15 3M5 13l1 1M8 10l1 1M11 7l1 1"/></svg>',
+  swell: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7" stroke-dasharray="2.2 2"/><path d="M10 7v6M7 10h6"/></svg>',
   compare: '<svg viewBox="0 0 20 20"><rect x="3" y="4" width="6" height="12"/><rect x="11" y="4" width="6" height="12"/></svg>'
 };
 const TOOLS = [['select', 'Select', 'V · click, Shift-click, or drag a rectangle to select points; drag them to move'],
@@ -26,6 +27,7 @@ const TOOLS = [['select', 'Select', 'V · click, Shift-click, or drag a rectangl
                ['move', 'Move', 'M · drag to move the whole letter'],
                ['nudge', 'Nudge', 'N · arrow keys move the selection one unit, Shift for ten'],
                ['measure', 'Measure', 'R · drag between two places to measure'],
+               ['swell', 'Grow / shrink', 'B · a round brush: click or drag to grow the letter where it passes, Alt to shrink, double-click for a stronger push'],
                ['compare', 'Compare', 'C · show the letter before your changes, in red']];
 
 // As in a font editor with three masters: you edit the drawing of the weight on screen. Between
@@ -321,6 +323,7 @@ function bindCanvas() {
     if (mark) { const i = +mark.dataset.node; ed.sel = new Set([i]); redrawCanvas(); renderInspector(); return; }
     if (ed.tool === 'move') { drag = { kind: 'all', start: p, applied: [0, 0], n: flatNodes(outlineNow(ch, s)).length }; }
     else if (ed.tool === 'measure') { drag = { kind: 'measure' }; ed.measure = { a: p, b: p }; }
+    else if (ed.tool === 'swell') { const any = swellAt(ch, s, p, e.altKey ? -1 : 1); drag = { kind: 'swell', last: p, any }; if (any) updateLive(); svg.setPointerCapture(e.pointerId); e.preventDefault(); return; }
     else if (ed.tool === 'addpoint') {
       const near = E.nearestOnPath(outlineNow(ch, s), p[0], p[1]);
       if (near && near.dist < 24 / ed.view.k) { const at = D.insertNode(ch, ed.variant, near.sub, near.seg, near.t); ed.sel = new Set([at]); }
@@ -342,6 +345,7 @@ function bindCanvas() {
     if (drag) { svg.setPointerCapture(e.pointerId); e.preventDefault(); }
   };
   svg.onpointermove = e => {
+    if (ed.tool === 'swell') swellCursor(toUnits(e), e.altKey);
     if (!drag) return;
     const ch = S.glyph, s = S.stem, w = which(s);
     if (drag.kind === 'pan') { ed.pan = [drag.pan[0] - (e.clientX - drag.start[0]) / ed.view.k, drag.pan[1] + (e.clientY - drag.start[1]) / ed.view.k]; setView(); return; }
@@ -357,6 +361,7 @@ function bindCanvas() {
       if (moves.some(m => Math.abs(m[1]) > 1e-3 || Math.abs(m[2]) > 1e-3)) { D.moveHandles(ch, ed.variant, drag.i, moves, w, false); drag.moved = true; updateLive(); }
       return;
     }
+    if (drag.kind === 'swell') { if (Math.hypot(p[0] - drag.last[0], p[1] - drag.last[1]) > ed.brush * 0.25) { if (swellAt(ch, s, p, e.altKey ? -1 : 1)) { drag.any = true; updateLive(); } drag.last = p; } return; }
     if (drag.kind === 'nodes') {
       const nodes = flatNodes(outlineNow(ch, s));
       const want = [drag.base[0] + (p[0] - drag.start[0]), drag.base[1] + (p[1] - drag.start[1])];
@@ -378,6 +383,7 @@ function bindCanvas() {
     if (!drag) return;
     const ch = S.glyph, s = S.stem; const dr = drag; drag = null; showSnaps([]);
     try { svg.releasePointerCapture(e.pointerId); } catch {}
+    if (dr.kind === 'swell') { if (dr.any) { D.commit(`${e.altKey ? 'Shrink' : 'Grow'} ${ch} with the brush`); redrawCanvas(); renderInspector(); } return; }
     if (dr.kind === 'handle') { if (dr.moved) { D.commit(`Pull a handle of point ${dr.i + 1} of ${ch}`); renderInspector(); } return; }
     if (dr.kind === 'nodes' && dr.moved) D.commit(ed.sel.size > 1 ? `Move ${ed.sel.size} points of ${ch}` : `Move point ${dr.i + 1} of ${ch}`);
     else if (dr.kind === 'all' && (dr.applied[0] || dr.applied[1])) D.commit(`Move ${ch}`);
@@ -391,10 +397,56 @@ function bindCanvas() {
       redrawCanvas(); renderInspector();
     } else if (dr.kind === 'measure') { if (Math.hypot(ed.measure.b[0] - ed.measure.a[0], ed.measure.b[1] - ed.measure.a[1]) < 2) ed.measure = null; redrawCanvas(); }
   };
-  svg.ondblclick = e => { if (!e.target.closest('.node')) { ed.zoom = 1; ed.pan = [0, 0]; redrawCanvas(); } };
+  svg.onpointerleave = () => { const c = document.getElementById('swellcur'); if (c) c.remove(); };
+  svg.ondblclick = e => { if (ed.tool === 'swell') { if (swellAt(S.glyph, S.stem, toUnits(e), e.altKey ? -1 : 1, 3)) { D.commit(`${e.altKey ? 'Shrink' : 'Grow'} ${S.glyph} with the brush`); redrawCanvas(); renderInspector(); } return; }
+    if (!e.target.closest('.node')) { ed.zoom = 1; ed.pan = [0, 0]; redrawCanvas(); } };
   cv.onwheel = e => { e.preventDefault(); zoomBy(Math.exp(-e.deltaY * 0.0015), e); };
 }
 
+
+// ── Grow / shrink: a round brush that pushes the outline out (or in, with Alt) where it passes ──
+// Every point inside the circle moves along the outline's outward normal, most at the centre
+// and nothing at the rim. The push is given at the thickness on screen; with "every weight" on,
+// each drawing gets it in proportion to its own stem (Light 53, Regular 78, Black 106), so a tip
+// shrunk at Black shrinks in step at Light and the weights keep blending.
+function outwardNormals(d) {
+  const subs = E.parsePath(d), poly = [];
+  for (const sub of subs) { const ring = []; for (const [p0, c1, c2, p3] of sub) for (let k = 0; k < 8; k++) { const t = k / 8, u = 1 - t; ring.push([u * u * u * p0[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * p3[0], u * u * u * p0[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * p3[1]]); } poly.push(ring); }
+  const inside = (x, y) => { let c = false; for (const r of poly) for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+  const out = [];
+  for (const sub of subs) { const n = sub.length; sub.forEach((cur, j) => {
+    const prev = sub[(j + n - 1) % n], p = cur[0], unit = (a, b) => { const x = b[0] - a[0], y = b[1] - a[1], L = Math.hypot(x, y); return L > 1e-6 ? [x / L, y / L] : null; };
+    const o = unit(p, cur[1]) || unit(p, cur[3]), i = unit(prev[2], p) || unit(prev[0], p);
+    let t = [(o ? o[0] : 0) + (i ? i[0] : 0), (o ? o[1] : 0) + (i ? i[1] : 0)]; const L = Math.hypot(...t) || 1; t = [t[0] / L, t[1] / L];
+    let nrm = [t[1], -t[0]]; if (inside(p[0] + nrm[0] * 1.5, p[1] + nrm[1] * 1.5)) nrm = [-nrm[0], -nrm[1]];
+    out.push({ p, n: nrm });
+  }); }
+  return out;
+}
+function swellAt(ch, s, at, sign, strength = 1) {
+  const N = outwardNormals(outlineNow(ch, s)), R = ed.brush, deltas = {};
+  N.forEach((q, i) => { const r = Math.hypot(q.p[0] - at[0], q.p[1] - at[1]); if (r >= R) return; const f = (1 - (r / R) ** 2) ** 2, a = sign * ed.swell * strength * f; deltas[i] = [q.n[0] * a, q.n[1] * a]; });
+  if (!Object.keys(deltas).length) return false;
+  const scaled = k => { const o = {}; for (const i in deltas) o[i] = [deltas[i][0] * k, deltas[i][1] * k]; return o; };
+  if (ed.swellAll) { const v = D.variant(ch, ed.variant);
+    D.nudgeMany(ch, ed.variant, scaled(53 / s), 'light', false); D.nudgeMany(ch, ed.variant, scaled(106 / s), 'black', false);
+    const reg = {}; for (const i in deltas) if (v.regular && v.regular[i]) reg[i] = [deltas[i][0] * 78 / s, deltas[i][1] * 78 / s]; if (Object.keys(reg).length) D.nudgeMany(ch, ed.variant, reg, 'regular', false); }
+  else D.nudgeMany(ch, ed.variant, deltas, which(s), false);
+  return true;
+}
+function swellCursor(p, alt) {
+  const flip = document.getElementById('flip'); if (!flip || !ed.view) return;
+  let c = document.getElementById('swellcur');
+  if (!c) { c = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); c.id = 'swellcur'; flip.appendChild(c); }
+  c.setAttribute('cx', r1(p[0])); c.setAttribute('cy', r1(p[1])); c.setAttribute('r', ed.brush); c.setAttribute('class', 'swellcur' + (alt ? ' shrink' : '')); c.style.strokeWidth = r1(1.4 / ed.view.k);
+}
+function swellPanel() {
+  return `<div class="card swellp"><h6>Grow / shrink brush</h6>
+    <div class="row"><label>Size</label><input type="range" min="10" max="160" step="2" value="${ed.brush}" id="swsize"><div class="v">${ed.brush}</div></div>
+    <div class="row"><label>Push</label><input type="range" min="0.5" max="10" step="0.5" value="${ed.swell}" id="swamt"><div class="v">${ed.swell}</div></div>
+    <label class="check"><input type="checkbox" id="swall" ${ed.swellAll ? 'checked' : ''}> Every weight, each by its own thickness</label>
+    <p class="small sub" style="margin:6px 0 0">Click or drag over the outline to grow it there. Hold Alt to shrink. Double-click pushes three times as hard. The points move, so the spine, the weights and the font all follow.</p></div>`;
+}
 // ── inspector ──
 function handleText(ch, i) {
   const st = D.nodeState(ch, ed.variant, i), pulled = ['light', 'regular', 'black'].some(w => st[w] && (st[w].hi || st[w].ho));
@@ -433,6 +485,7 @@ function renderInspector() {
     ${weightPicker()}
     <p class="small sub editing" style="margin:4px 0 6px">Editing <b>${whichName(s)}</b>. ${which(s) === 'all' ? (masterAt(s) ? 'Turn off the box below to edit this weight alone.' : 'This thickness sits between the drawings: pick Light, Regular or Black to edit one of them.') : 'The other weights keep their own points; every thickness in between is blended from the three.'}</p>
     <label class="check" title="L"><input type="checkbox" id="linked" ${ed.linked ? 'checked' : ''}> Move all weights together</label>
+    ${ed.tool === 'swell' ? swellPanel() : ''}
     ${edited || D.hasMaster(ch) ? `<div class="savebar ${D.dirty() ? 'dirty' : ''}"><span>${D.dirty() ? 'Changed · kept in this browser · not yet saved to a file' : 'Changed · saved to a file'}</span>${D.dirty() ? '<b data-act="savefile">Save</b>' : ''}</div>` : ''}
     ${one ? `<div class="card sel">
       <h6>Point ${list[0] + 1} of ${nodes.length}${where(one.p) ? ' · ' + where(one.p) : ''}</h6>
@@ -490,6 +543,9 @@ function renderInspector() {
     </details>`;
   bindWeightPicker(insp);
   insp.querySelector('#linked').onchange = e => { ed.linked = e.target.checked; renderInspector(); };
+  const sws = insp.querySelector('#swsize'); if (sws) { sws.oninput = () => { ed.brush = +sws.value; sws.nextElementSibling.textContent = ed.brush; };
+    insp.querySelector('#swamt').oninput = e => { ed.swell = +e.target.value; e.target.nextElementSibling.textContent = ed.swell; };
+    insp.querySelector('#swall').onchange = e => { ed.swellAll = e.target.checked; }; }
   insp.querySelectorAll('details.rules').forEach((dt, i) => dt.ontoggle = () => { if (i === 0) ed.rulesOpen = dt.open; else ed.viewOpen = dt.open; });
   insp.querySelector('#ghosts').onchange = e => { ed.ghosts = e.target.checked; redrawCanvas(); };
   insp.querySelector('#ctx').onchange = e => { ed.context = e.target.value || 'no'; redrawCanvas(); };
@@ -569,7 +625,7 @@ function keydown(e) {
   if (mod && e.key.toLowerCase() === 'v') { pasteClip(); return true; }
   if (mod) return false;
   const k = e.key.toLowerCase();
-  const tools = { v: 'select', a: 'addpoint', m: 'move', n: 'nudge', r: 'measure', c: 'compare' };
+  const tools = { v: 'select', a: 'addpoint', m: 'move', n: 'nudge', r: 'measure', c: 'compare', b: 'swell' };
   if (tools[k]) { setTool(tools[k]); return true; }
   if (e.key === '+' || e.key === '=') { zoomBy(1.25); return true; }
   if (e.key === '-') { zoomBy(0.8); return true; }

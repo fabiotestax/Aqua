@@ -427,3 +427,8 @@ kbd { font: 11px/1 -apple-system, Inter, Helvetica, sans-serif; background: var(
   .strip .cell svg { height: 110px; }
   input, select, textarea { font-size: 16px; }                          /* stops iOS zooming into fields */
 }
+
+/* the Grow / shrink brush */
+.swellcur { fill: color-mix(in srgb, var(--blue) 8%, transparent); stroke: var(--blue); pointer-events: none; }
+.swellcur.shrink { stroke: var(--bad); fill: color-mix(in srgb, var(--bad) 8%, transparent); }
+.canvas.tool-swell { cursor: none; }
