@@ -28,9 +28,9 @@ await p.waitForTimeout(100);
 let after = await nodePos(3);
 ok(Math.abs((after[0] - before[0]) - 40) <= 3 && Math.abs(after[1] - before[1]) <= 3, `drag moved point 3 by ~40 units (${(after[0] - before[0]).toFixed(1)}, ${(after[1] - before[1]).toFixed(1)})`);
 let st = await p.evaluate(() => window.AquaDoc.nodeState('h', 0, 3));
-ok(st.light && st.black && st.light.d[0] === st.black.d[0], `edit landed in both weights (${st.light.d})`);
-ok(await p.evaluate(() => document.querySelector('#docstate').textContent.startsWith('2 change')), 'top bar counts the change');
-ok((await p.evaluate(() => window.AquaEngine.glyph('h', 106).d)) !== (await p.evaluate(() => { const k = window.AquaEngine.getDoc(); window.AquaEngine.setDoc(null); const d = window.AquaEngine.glyph('h', 106).d; window.AquaEngine.setDoc(k); return d; })), 'the engine draws the edited outline everywhere');
+ok(st.regular && !st.light && !st.black, `at Regular, a drag edits the Regular drawing only (${JSON.stringify(st)})`);
+ok(await p.evaluate(() => document.querySelector('#docstate').textContent.startsWith('1 change')), 'top bar counts the change');
+ok((await p.evaluate(() => window.AquaEngine.glyph('h', 78).d)) !== (await p.evaluate(() => { const k = window.AquaEngine.getDoc(); window.AquaEngine.setDoc(null); const d = window.AquaEngine.glyph('h', 78).d; window.AquaEngine.setDoc(k); return d; })), 'the engine draws the edited outline everywhere');
 
 // 2. undo / redo
 await p.keyboard.press('Control+z'); await p.waitForTimeout(100);
@@ -97,22 +97,29 @@ await p.keyboard.press('Escape'); await p.waitForTimeout(50);
 ok(await p.evaluate(() => !document.querySelector('#cheatsheet')), 'Esc closes it');
 ok(await p.evaluate(() => document.querySelector('#save').classList.contains('attn') && !!document.querySelector('.savebar')), 'the Save button and the inspector remind you to save');
 
-// 5. unlinked: edit Black only
-await p.click('#linked'); await p.waitForTimeout(100);
-ok(await p.evaluate(() => window.AquaStudio.S.stem === 53), 'unlinking at 78 moves the slider to Light');
+// 5. one weight at a time, as in a three-master editor (Fabio, 8 Dec: a point moved at Light
+// must not move when he edits Regular)
+await p.click('[data-act="weights"] b[data-stem="53"]'); await p.waitForTimeout(100);
+[cx, cy] = await nodeClient(7); await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx + 25 / (await unitsPerPx()), cy, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(100);
+await p.click('[data-act="weights"] b[data-stem="78"]'); await p.waitForTimeout(100);
+[cx, cy] = await nodeClient(7); await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx, cy - 20 / (await unitsPerPx()), { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(100);
+st = await p.evaluate(() => window.AquaDoc.nodeState('h', 0, 7));
+ok(st.light && st.light.d[0] > 10 && Math.abs(st.light.d[1]) < 1e-6 && !st.black, `Light keeps its own move after Regular is edited (${JSON.stringify(st.light)})`);
+ok(st.regular && st.regular.d[1] > 10, 'Regular holds its own move');
 await p.click('[data-act="weights"] b[data-stem="106"]'); await p.waitForTimeout(100);
 [cx, cy] = await nodeClient(7); await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx, cy - 30 / (await unitsPerPx()), { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(100);
 st = await p.evaluate(() => window.AquaDoc.nodeState('h', 0, 7));
-ok(st.black && !st.light, `unlinked drag edits Black only (${JSON.stringify(st)})`);
+ok(st.black && Math.abs(st.light.d[1]) < 1e-6, `at Black, a drag edits Black only (${JSON.stringify(st)})`);
 ok(await p.evaluate(() => !document.querySelector('[data-act="applyall"]').classList.contains('off')), '"Apply to all weights" lights up');
 await p.click('[data-act="applyall"]'); await p.waitForTimeout(100);
-st = await p.evaluate(() => window.AquaDoc.nodeState('h', 0, 7)); ok(st.light && st.light.d[1] === st.black.d[1], 'apply to all copies Black onto Light');
-await p.click('#linked');
+st = await p.evaluate(() => window.AquaDoc.nodeState('h', 0, 7)); ok(st.light && st.light.d[1] === st.black.d[1] && !st.regular, 'apply to all copies Black onto the others');
+await p.click('#linked'); await p.waitForTimeout(80);
 
 // 6. roundness
 await p.locator('#nodes .node[data-i="9"]').click(); await p.waitForTimeout(50);
 await p.locator('#round').fill('1.4'); await p.locator('#round').dispatchEvent('input'); await p.locator('#round').dispatchEvent('change'); await p.waitForTimeout(100);
-st = await p.evaluate(() => window.AquaDoc.nodeState('h', 0, 9)); ok(st.light && Math.abs(st.light.r - 1.4) < 1e-9, 'roundness slider sets r');
+st = await p.evaluate(() => window.AquaDoc.nodeState('h', 0, 9)); ok(st.light && Math.abs(st.light.r - 1.4) < 1e-9 && Math.abs(st.black.r - 1.4) < 1e-9, 'roundness slider sets r (all weights together)');
+await p.click('#linked'); await p.waitForTimeout(50);
 
 // 7. variation
 await p.click('[data-act="savevar"]'); await p.waitForTimeout(150);

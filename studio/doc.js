@@ -61,48 +61,60 @@ function variants(ch) { const g = entry(ch); return g ? g.variants : [{ name: 'm
 function variant(ch, i) { const g = entry(ch, true); return g.variants[Math.min(i, g.variants.length - 1)]; }
 function used(ch) { const g = entry(ch); return g ? g.use || 0 : 0; }
 const has = o => o && Object.keys(o).length > 0;
-function hasEdits(ch, i) { const v = i == null ? null : variants(ch)[i]; if (v) return has(v.light) || has(v.black) || !!(v.ops && v.ops.length); return variants(ch).some(x => has(x.light) || has(x.black) || (x.ops && x.ops.length)); }
-function edit(ch, i, node, which) { const v = variant(ch, i); const side = v[which] || (v[which] = {}); return side[node] || (side[node] = { d: [0, 0], r: 1 }); }
+function hasEdits(ch, i) { const any = x => has(x.light) || has(x.black) || has(x.regular) || !!(x.ops && x.ops.length); const v = i == null ? null : variants(ch)[i]; return v ? any(v) : variants(ch).some(any); }
+// The three masters a point edit can go to. 'all' (or the old 'both') moves every one: Light and
+// Black always, Regular where it has a point of its own (elsewhere it follows the blend anyway).
+const LAYERS = ['light', 'regular', 'black'];
+function layers(v, node, which) { if (which === 'all' || which === 'both') return LAYERS.filter(w => w !== 'regular' || (v.regular && v.regular[node])); return [which]; }
+function edit(ch, i, node, which) { const v = variant(ch, i); const side = v[which] || (v[which] = {}); if (side[node]) return side[node];
+  // a Regular point starts where the blend of Light and Black puts it, so taking it over moves nothing
+  if (which === 'regular') { const L = (v.light || {})[node], B = (v.black || {})[node], e = { d: E.editAt(L, null, B, E.TM, 'd', [0, 0]), r: E.editAt(L, null, B, E.TM, 'r', 1) };
+    for (const k of ['hi', 'ho']) if ((L && L[k]) || (B && B[k])) e[k] = E.editAt(L, null, B, E.TM, k, [0, 0]); return side[node] = e; }
+  return side[node] = { d: [0, 0], r: 1 }; }
 const zero2 = a => !a || (Math.abs(a[0]) < 1e-9 && Math.abs(a[1]) < 1e-9);
-function clean(v) { for (const w of ['light', 'black']) for (const k in v[w]) { const e = v[w][k]; if (zero2(e.hi)) delete e.hi; if (zero2(e.ho)) delete e.ho; if (zero2(e.d) && Math.abs((e.r ?? 1) - 1) < 1e-9 && !e.hi && !e.ho) delete v[w][k]; } }
+function clean(v) { if (v.regular) { for (const k in v.regular) { const e = v.regular[k], L = v.light[k], B = v.black[k], near = (a, b) => Math.abs(a - b) < 1e-6;
+    const same = kk => { const x = E.editAt(L, null, B, E.TM, kk, [0, 0]), y = e[kk] || [0, 0]; return near(x[0], y[0]) && near(x[1], y[1]); };
+    if (same('d') && same('hi') && same('ho') && near(E.editAt(L, null, B, E.TM, 'r', 1), e.r ?? 1)) delete v.regular[k]; }
+    if (!Object.keys(v.regular).length) delete v.regular; }
+  for (const w of ['light', 'black']) for (const k in v[w]) { const e = v[w][k]; if (zero2(e.hi)) delete e.hi; if (zero2(e.ho)) delete e.ho; if (zero2(e.d) && Math.abs((e.r ?? 1) - 1) < 1e-9 && !e.hi && !e.ho) delete v[w][k]; } }
 // Pull one handle of a point (side 'in' or 'out') by (dx, dy), and optionally its partner by
 // (odx, ody) so a smooth point stays smooth. Stored as offsets, so nothing underneath is lost.
 function moveHandles(ch, i, node, moves, which = 'both', settle = true) {
-  for (const w of which === 'both' ? ['light', 'black'] : [which]) { const e = edit(ch, i, node, w);
+  for (const w of layers(variant(ch, i), node, which)) { const e = edit(ch, i, node, w);
     for (const [side, dx, dy] of moves) { const k = side === 'in' ? 'hi' : 'ho', o = e[k] || [0, 0]; e[k] = [o[0] + dx, o[1] + dy]; } }
   clean(variant(ch, i));
   if (settle) commit(`Pull a handle of point ${node + 1} of ${ch}`); else live();
 }
-function resetHandles(ch, i, node) { const v = variant(ch, i); for (const w of ['light', 'black']) { const e = v[w][node]; if (e) { delete e.hi; delete e.ho; } } clean(v); commit(`Reset the handles of point ${node + 1} of ${ch}`); }
+function resetHandles(ch, i, node) { const v = variant(ch, i); for (const w of LAYERS) { const e = (v[w] || {})[node]; if (e) { delete e.hi; delete e.ho; } } clean(v); commit(`Reset the handles of point ${node + 1} of ${ch}`); }
 // Move a node by (dx, dy) — in both weights, or in one.
 function nudge(ch, i, node, dx, dy, which = 'both', settle = true) {
-  for (const w of which === 'both' ? ['light', 'black'] : [which]) { const e = edit(ch, i, node, w); e.d = [e.d[0] + dx, e.d[1] + dy]; }
+  for (const w of layers(variant(ch, i), node, which)) { const e = edit(ch, i, node, w); e.d = [e.d[0] + dx, e.d[1] + dy]; }
   clean(variant(ch, i));
   if (settle) commit(`Move point ${node + 1} of ${ch}`); else live();
 }
 function setNode(ch, i, node, patch, which = 'both', settle = true) {
-  for (const w of which === 'both' ? ['light', 'black'] : [which]) Object.assign(edit(ch, i, node, w), clone(patch));
+  for (const w of layers(variant(ch, i), node, which)) Object.assign(edit(ch, i, node, w), clone(patch));
   clean(variant(ch, i));
   if (settle) commit(`Change point ${node + 1} of ${ch}`); else live();
 }
 // structural edits: insert a point on a segment / remove a point — both weights alike.
 // Node keys of the nudges shift so they keep pointing at the same points.
 function nodeIndexOfSeg(ch, i, sub, seg) { const subs = E.parsePath(E.outline(ch, 53, i)); let n = 0; for (let k = 0; k < sub; k++) n += subs[k].length; return n + seg; }
-function shiftKeys(v, from, by) { for (const w of ['light', 'black']) { const o = {}; for (const k in v[w]) { const n = +k; o[n >= from ? n + by : n] = v[w][k]; } v[w] = o; } }
+function shiftKeys(v, from, by) { for (const w of LAYERS) { if (!v[w]) continue; const o = {}; for (const k in v[w]) { const n = +k; o[n >= from ? n + by : n] = v[w][k]; } v[w] = o; } }
 function insertNode(ch, i, sub, seg, t) { const v = variant(ch, i); const at = nodeIndexOfSeg(ch, i, sub, seg) + 1; (v.ops || (v.ops = [])).push({ op: 'insert', sub, seg, t }); shiftKeys(v, at, 1); commit(`Add a point to ${ch}`); return at; }
-function deleteNodes(ch, i, nodes) { const v = variant(ch, i); const list = [...new Set(nodes)].sort((a, b) => b - a); for (const n of list) { (v.ops || (v.ops = [])).push({ op: 'delete', node: n }); delete v.light[n]; delete v.black[n]; shiftKeys(v, n + 1, -1); } commit(`Remove ${list.length} point${list.length > 1 ? 's' : ''} from ${ch}`); }
+function deleteNodes(ch, i, nodes) { const v = variant(ch, i); const list = [...new Set(nodes)].sort((a, b) => b - a); for (const n of list) { (v.ops || (v.ops = [])).push({ op: 'delete', node: n }); delete v.light[n]; delete v.black[n]; if (v.regular) delete v.regular[n]; shiftKeys(v, n + 1, -1); } commit(`Remove ${list.length} point${list.length > 1 ? 's' : ''} from ${ch}`); }
 function hasOps(ch, i) { const v = variants(ch)[i]; return !!(v && v.ops && v.ops.length); }
 // move several nodes at once (a drag of a selection, a rotate, a scale)
-function nudgeMany(ch, i, deltas, which = 'both', settle = true, label) { for (const n in deltas) for (const w of which === 'both' ? ['light', 'black'] : [which]) { const e = edit(ch, i, +n, w); e.d = [e.d[0] + deltas[n][0], e.d[1] + deltas[n][1]]; } clean(variant(ch, i)); if (settle) commit(label || `Move ${Object.keys(deltas).length} points of ${ch}`); else live(); }
-function resetNode(ch, i, node) { const v = variant(ch, i); delete v.light[node]; delete v.black[node]; commit(`Reset point ${node + 1} of ${ch}`); }
-function nodeState(ch, i, node) { const v = variants(ch)[i] || variants(ch)[0]; return { light: v.light[node] || null, black: v.black[node] || null }; }
+function nudgeMany(ch, i, deltas, which = 'both', settle = true, label) { for (const n in deltas) for (const w of layers(variant(ch, i), +n, which)) { const e = edit(ch, i, +n, w); e.d = [e.d[0] + deltas[n][0], e.d[1] + deltas[n][1]]; } clean(variant(ch, i)); if (settle) commit(label || `Move ${Object.keys(deltas).length} points of ${ch}`); else live(); }
+function resetNode(ch, i, node) { const v = variant(ch, i); delete v.light[node]; delete v.black[node]; if (v.regular) delete v.regular[node]; commit(`Reset point ${node + 1} of ${ch}`); }
+function nodeState(ch, i, node) { const v = variants(ch)[i] || variants(ch)[0]; return { light: v.light[node] || null, black: v.black[node] || null, regular: (v.regular && v.regular[node]) || null }; }
 // "Apply to all weights": carry one weight's edits onto the other.
-function applyToAll(ch, i, from) { const v = variant(ch, i); const to = from === 'light' ? 'black' : 'light'; v[to] = clone(v[from]); commit(`Apply ${ch}'s ${from === 'light' ? 'Light' : 'Black'} edits to both weights`); }
-function weightsDiffer(ch, i) { const v = variants(ch)[i] || variants(ch)[0]; return JSON.stringify(v.light) !== JSON.stringify(v.black); }
+function applyToAll(ch, i, from) { const v = variant(ch, i); const src = clone(v[from] || {}); v.light = clone(src); v.black = clone(src); if (from === 'regular') v.regular = clone(src); else delete v.regular; commit(`Apply ${ch}'s ${from[0].toUpperCase() + from.slice(1)} edits to every weight`); }
+function weightsDiffer(ch, i) { const v = variants(ch)[i] || variants(ch)[0]; const j = JSON.stringify; return j(v.light) !== j(v.black) || (v.regular && Object.keys(v.regular).length && j(v.regular) !== j(v.light)); }
 function resetGlyph(ch, i) { if (doc.glyphs[ch]) { const k = i == null ? doc.glyphs[ch].use || 0 : i; doc.glyphs[ch].variants[k] = { name: doc.glyphs[ch].variants[k].name, light: {}, black: {}, ops: [] }; } commit(`Start ${ch} over`); }
 
 // ── variations ──
-function addVariant(ch, name, from) { const g = entry(ch, true); const src = g.variants[from ?? g.use ?? 0]; g.variants.push({ name: name || `${ch} · ${g.variants.length + 1}`, light: clone(src.light), black: clone(src.black) }); commit(`New variation of ${ch}`); return g.variants.length - 1; }
+function addVariant(ch, name, from) { const g = entry(ch, true); const src = g.variants[from ?? g.use ?? 0]; g.variants.push({ name: name || `${ch} · ${g.variants.length + 1}`, light: clone(src.light), black: clone(src.black), ...(src.regular ? { regular: clone(src.regular) } : {}) }); commit(`New variation of ${ch}`); return g.variants.length - 1; }
 function useVariant(ch, i) { const g = entry(ch, true); g.use = i; commit(`Use ${g.variants[i].name} in text`); }
 function renameVariant(ch, i, name) { const g = entry(ch, true); g.variants[i].name = name; commit(`Rename variation`); }
 function removeVariant(ch, i) { const g = entry(ch, true); if (g.variants.length < 2 || i === 0) return; g.variants.splice(i, 1); if (g.use >= g.variants.length) g.use = 0; else if (g.use > i) g.use--; commit(`Remove variation of ${ch}`); }
@@ -119,7 +131,7 @@ function importMaster(ch, weight, d) {
   if (!chk.ok) return { ok: false, why: chk.why };
   doc.masters[ch] = { black: weight === 'black' ? d : other, regular: weight === 'regular' ? d : other,
                       source: 'imported', when: new Date().toISOString().slice(0, 10), from: cur.source };
-  const g = doc.glyphs[ch]; if (g) { const v = g.variants[g.use || 0]; v.light = {}; v.black = {}; }
+  const g = doc.glyphs[ch]; if (g) { const v = g.variants[g.use || 0]; v.light = {}; v.black = {}; delete v.regular; }
   return { ok: true };
 }
 function forgetMaster(ch) { delete doc.masters[ch]; commit(`Forget the drawing of ${ch}`); }
@@ -130,7 +142,7 @@ function simplify(ch) {
   const r = E.simplifyPair(ch); if (!r) return { ok: false, why: 'the two weights did not come out with the same points' };
   const cur = E.masterPair(ch);
   doc.masters[ch] = { black: r.black, regular: r.regular, source: 'simplified', when: new Date().toISOString().slice(0, 10), from: cur ? cur.source : 'rules' };
-  const g = doc.glyphs[ch]; if (g) for (const v of g.variants) { v.light = {}; v.black = {}; delete v.ops; }
+  const g = doc.glyphs[ch]; if (g) for (const v of g.variants) { v.light = {}; v.black = {}; delete v.regular; delete v.ops; }
   commit(`Redraw ${ch} with ${r.points} points`);
   return { ok: true, points: r.points };
 }
@@ -143,7 +155,7 @@ function tidy(ch) {
   const ng = E.newGlyphFor(ch), all = E.newGlyphs(), key = ng && Object.keys(all).find(k => all[k] === ng);
   if (ng && ng.kind === 'water' && key) { if (!doc.newGlyphs) doc.newGlyphs = {}; doc.newGlyphs[key] = Object.assign({}, ng, { masters: { black: r.black, light: r.regular } }); delete doc.newGlyphs[key].builtin; }
   else { const cur = E.masterPair(ch); doc.masters[ch] = { black: r.black, regular: r.regular, source: 'tidied', when: new Date().toISOString().slice(0, 10), from: cur ? cur.source : 'rules' }; }
-  const g = doc.glyphs[ch]; if (g) for (const v of g.variants) { v.light = {}; v.black = {}; delete v.ops; }
+  const g = doc.glyphs[ch]; if (g) for (const v of g.variants) { v.light = {}; v.black = {}; delete v.regular; delete v.ops; }
   commit(`Tidy ${ch}: ${before} → ${r.points} points`);
   return { ok: true, before, points: r.points, dev: r.dev };
 }
@@ -205,7 +217,7 @@ function categoryOf(ch) {
 function setCategory(ch, cat) { (doc.category || (doc.category = {}))[ch] = cat; commit(`${ch} is a ${cat.toLowerCase()} glyph`); }
 
 // ── files ──
-function changeCount() { let n = 0; for (const ch in doc.glyphs) for (const v of doc.glyphs[ch].variants) n += Object.keys(v.light).length + Object.keys(v.black).length + (v.ops ? v.ops.length : 0); return n + Object.keys(doc.masters).length + spacingChanges() + Object.keys(doc.newGlyphs || {}).length + (doc.extra || []).length; }
+function changeCount() { let n = 0; for (const ch in doc.glyphs) for (const v of doc.glyphs[ch].variants) n += Object.keys(v.light).length + Object.keys(v.black).length + Object.keys(v.regular || {}).length + (v.ops ? v.ops.length : 0); return n + Object.keys(doc.masters).length + spacingChanges() + Object.keys(doc.newGlyphs || {}).length + (doc.extra || []).length; }
 function toJSON() { doc.saved = new Date().toISOString(); return JSON.stringify(doc, null, 1); }
 function download() {
   const a = document.createElement('a');

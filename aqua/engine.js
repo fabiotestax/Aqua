@@ -2199,7 +2199,7 @@ function nodeEdits(ch, variant) {
   if (!g || !g.variants || !g.variants.length) return null;
   const v = g.variants[variant == null ? (g.use || 0) : variant] || g.variants[0];
   const has = o => o && Object.keys(o).length;
-  return has(v.light) || has(v.black) || (v.ops && v.ops.length) ? v : null;
+  return has(v.light) || has(v.black) || has(v.regular) || (v.ops && v.ops.length) ? v : null;
 }
 // Structural edits shared by both weights: insert a point on a segment (the curve keeps its
 // shape — de Casteljau split) or remove a point (its two segments become one). Applied
@@ -2230,18 +2230,29 @@ function applyOps(subs, ops, t) {
   }
   return subs;
 }
-function applyEdits(d, light, black, t, ops) {
+// Point edits live per master: Light (t = 0), Black (t = 1) and, once a point has been moved
+// there, Regular (stem 78, t = TM). A point Regular has not touched follows the straight
+// blend of Light and Black; one it has touched is blended piecewise Light → Regular → Black,
+// so each of the three drawings can be set on its own, as in a three-master font editor.
+const TM = (78 - 53) / 53;
+function editAt(el, er, eb, t, k, def) {
+  const a = el && el[k] != null ? el[k] : def, c = eb && eb[k] != null ? eb[k] : def;
+  const mix = (x, y, u) => Array.isArray(def) ? [x[0] + (y[0] - x[0]) * u, x[1] + (y[1] - x[1]) * u] : x + (y - x) * u;
+  if (!er) return mix(a, c, t);
+  const m = er[k] != null ? er[k] : mix(a, c, TM);
+  return t <= TM ? mix(a, m, t / TM) : mix(m, c, (t - TM) / (1 - TM));
+}
+function applyEdits(d, light, black, t, ops, mid) {
   const subs = applyOps(parsePath(d), ops, t);
-  const L = light || {}, B = black || {};
+  const L = light || {}, B = black || {}, M = mid || {};
   let i = 0;
   for (const sub of subs) {
     const n = sub.length;
     for (let j = 0; j < n; j++, i++) {
-      const el = L[i], eb = B[i];
-      if (!el && !eb) continue;
-      const dl = (el && el.d) || [0, 0], db = (eb && eb.d) || [0, 0];
-      const dx = dl[0] + (db[0] - dl[0]) * t, dy = dl[1] + (db[1] - dl[1]) * t;
-      const rl = el && el.r != null ? el.r : 1, rb = eb && eb.r != null ? eb.r : 1, r = rl + (rb - rl) * t;
+      const el = L[i], eb = B[i], er = M[i];
+      if (!el && !eb && !er) continue;
+      const [dx, dy] = editAt(el, er, eb, t, 'd', [0, 0]);
+      const r = editAt(el, er, eb, t, 'r', 1);
       const cur = sub[j], prev = sub[(j + n - 1) % n];
       const p = cur[0], np = [p[0] + dx, p[1] + dy];
       cur[0] = np; prev[3] = np;
@@ -2253,9 +2264,8 @@ function applyEdits(d, light, black, t, ops) {
       if (prev[4] === 'L') prev[1] = [prev[0][0] + (np[0] - prev[0][0]) / 3, prev[0][1] + (np[1] - prev[0][1]) / 3];
       // a handle pulled on its own: 'ho' moves the handle leaving this point, 'hi' the one
       // arriving at it. Offsets, not positions, so they ride along with any later change.
-      const hb = (k) => { const a = (el && el[k]) || [0, 0], c = (eb && eb[k]) || [0, 0]; return [a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t]; };
-      if (cur[4] === 'C') { const o = hb('ho'); cur[1] = [cur[1][0] + o[0], cur[1][1] + o[1]]; }
-      if (prev[4] === 'C') { const o = hb('hi'); prev[2] = [prev[2][0] + o[0], prev[2][1] + o[1]]; }
+      if (cur[4] === 'C') { const o = editAt(el, er, eb, t, 'ho', [0, 0]); cur[1] = [cur[1][0] + o[0], cur[1][1] + o[1]]; }
+      if (prev[4] === 'C') { const o = editAt(el, er, eb, t, 'hi', [0, 0]); prev[2] = [prev[2][0] + o[0], prev[2][1] + o[1]]; }
     }
   }
   return serializePath(subs);
@@ -2268,7 +2278,7 @@ function outline(ch, s, variant) {
   if (newGlyphFor(ch)) return d;
   const v = nodeEdits(ch, variant);
   if (!v) return d;
-  return applyEdits(d, v.light, v.black, Math.max(0, Math.min(1, (s - 53) / 53)), v.ops);
+  return applyEdits(d, v.light, v.black, Math.max(0, Math.min(1, (s - 53) / 53)), v.ops, v.regular);
 }
 // Where on the outline a point (font units) falls: the nearest segment and its parameter,
 // plus the distance — for the Add-point tool.
@@ -3414,7 +3424,7 @@ return {
   BUILTIN_GLYPHS, sideOf, setLigatures, ligate, ligatureList, LIGA, tidyPair, tidyGlyph, inTextOf, chooseForms, isArchived, formOf, baseOfForm,
   shapeBody, flattenShapePath, pourSpine, pairFit, loopArea, inPoly, WATER, waterK, waterBodies, waterLoops, waterPath, waterInterpret, waterSpine, waterOutline,
   TILE, strokeDrops, dropsOutline, spinePath, junctions, webs, simplifyPath, simplifyPair, polishPath, POLISH, NONZERO, EXT_DESC, describeGlyph, CAP, newGlyphs, newGlyphFor, allChars, fillRule, spareChars, extraChars,
-  BAKED, setDoc, getDoc, serializePath, masterPair, basePath, applyEdits, applyOps, outline, nearestOnPath,
+  BAKED, setDoc, getDoc, serializePath, masterPair, basePath, applyEdits, editAt, TM, applyOps, outline, nearestOnPath,
   normalizeSVGPath, toFontUnits, translatePath, sameSkeleton, RULES,
   SRC, REF22, REF28, thinRatio, contrastK, CONTRAST, SLANT, SL,
   TUCK, NECK_TABLE, neckComp, inNeck, offsetPath, H_PATH, A_PATH, EXCL_PATH,

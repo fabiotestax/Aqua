@@ -285,8 +285,8 @@ Fabio's verdicts of 7–8 December are in `tools/hand.json`. Record every design
 
 **How editing works.** The Studio never writes to `engine.js`. Its changes live in a
 document (`studio/doc.js`): per glyph, one or more *variations*, each holding point edits
-per master weight — `{ [nodeIndex]: { d: [dx, dy], r: roundness } }` for `light` and
-`black` — plus any drawings brought in from an SVG sheet as replacement masters. The engine
+per master weight — `{ [nodeIndex]: { d: [dx, dy], r: roundness } }` for `light`,
+`black` and (since 8 December) `regular` — plus any drawings brought in from an SVG sheet as replacement masters. The engine
 applies the document at draw time (`setDoc` → `outline(ch, s, variant)`): a node edit moves
 the on-curve point and its two handles, `r` scales those handles, and any weight between the
 masters blends Light and Black. With no document the engine's output is byte-identical to

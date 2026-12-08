@@ -10,7 +10,7 @@ const A = () => window.AquaStudio;
 const GUIDES = [['Tall letters', 751], ['Capitals', 715], ['Small letters', 521], ['Middle', 268], ['Baseline', 0], ['Tails', -230]];
 const guidesFor = ch => GUIDES.map(([n, y]) => n === 'Middle' ? [n, Math.round(0.515 * (ch === 'B' ? 715 : 521))] : [n, y]);
 const SNAP_Y = [751, 715, 528, 521, 7, 0, -7, -230];
-const ed = { tool: 'select', sel: new Set(), linked: true, compare: false, variant: 0, zoom: 1, pan: [0, 0], glyph: null, view: null,
+const ed = { tool: 'select', sel: new Set(), linked: false, compare: false, variant: 0, zoom: 1, pan: [0, 0], glyph: null, view: null,
              space: false, marquee: null, measure: null, ghosts: true, context: 'no', marks: true, preview: false };
 const r1 = v => Math.round(v * 10) / 10, r0 = v => Math.round(v);
 const ICON = {
@@ -28,8 +28,12 @@ const TOOLS = [['select', 'Select', 'V · click, Shift-click, or drag a rectangl
                ['measure', 'Measure', 'R · drag between two places to measure'],
                ['compare', 'Compare', 'C · show the letter before your changes, in red']];
 
-const which = s => ed.linked ? 'both' : (s < 80 ? 'light' : 'black');
-const whichName = s => ed.linked ? 'both weights' : (s < 80 ? 'Light only' : 'Black only');
+// As in a font editor with three masters: you edit the drawing of the weight on screen. Between
+// the masters (a thickness that is none of the three), or with 'all weights' on, a move goes to all.
+const masterAt = s => Math.abs(s - 53) < 0.5 ? 'light' : Math.abs(s - 78) < 0.5 ? 'regular' : Math.abs(s - 106) < 0.5 ? 'black' : null;
+const which = s => ed.linked || !masterAt(s) ? 'all' : masterAt(s);
+const NAMES = { light: 'Light', regular: 'Regular', black: 'Black' };
+const whichName = s => which(s) === 'all' ? 'every weight' : NAMES[which(s)] + ' only';
 function flatNodes(d) { const out = []; E.parsePath(d).forEach((sub, si) => sub.forEach((seg, j) => out.push({ p: seg[0], sub: si, first: j === 0 }))); return out; }
 function outlineNow(ch, s) { return E.outline(ch, s, ed.variant); }
 // Each point's two handles as the outline has them now: 'out' leaves the point along the next
@@ -209,7 +213,7 @@ function canvasSVG(ch, s, d, nodes, g) {
       <path class="skin" id="skin" d="${d}" fill-rule="${E.fillRule(ch)}" style="stroke-width:${r1(1.1 / v.k)}"/>
       <g id="snaps"></g>
       <g id="dark">${dark.map(i => nodes[i] ? `<circle class="darkhalo" cx="${r1(nodes[i].p[0])}" cy="${r1(nodes[i].p[1])}" r="${r1(0.9 * s)}"/>` : '').join('')}</g>
-      <g id="marks">${marks.map(m => nodes[m.node] ? `<g class="mark ${m.code}" data-node="${m.node}"><circle cx="${r1(nodes[m.node].p[0])}" cy="${r1(nodes[m.node].p[1])}" r="${r1(16 / v.k)}" class="markhalo"/><circle cx="${r1(nodes[m.node].p[0])}" cy="${r1(nodes[m.node].p[1])}" r="${r1(4 / v.k)}" class="markdot"/><title>${m.text}</title></g>` : '').join('')}</g>
+      <g id="marks">${marks.map(m => nodes[m.node] ? `<g class="mark ${m.code}" data-node="${m.node}"><circle cx="${r1(nodes[m.node].p[0])}" cy="${r1(nodes[m.node].p[1])}" r="${r1(16 / v.k)}" class="markhalo"/><circle cx="${r1(nodes[m.node].p[0])}" cy="${r1(nodes[m.node].p[1])}" r="${r1(4 / v.k)}" class="markdot"/><title>Health note (not an anchor): ${m.text}</title></g>` : '').join('')}</g>
       <g id="hlines">${handlesSVG(d, v)}</g>
       <g id="nodes">${nodes.map((n, i) => `<circle class="node ${n.first ? 'start' : ''} ${ed.sel.has(i) ? 'sel' : ''}" data-i="${i}" cx="${r1(n.p[0])}" cy="${r1(n.p[1])}" r="${r1(ed.sel.has(i) ? R * 1.2 : R)}" style="stroke-width:${r1(SW)}"/>`).join('')}</g>
       ${mq ? `<rect class="marquee" x="${r1(Math.min(mq.x0, mq.x1))}" y="${r1(Math.min(mq.y0, mq.y1))}" width="${r1(Math.abs(mq.x1 - mq.x0))}" height="${r1(Math.abs(mq.y1 - mq.y0))}" style="stroke-width:${r1(1 / v.k)}"/>` : ''}
@@ -393,16 +397,16 @@ function bindCanvas() {
 
 // ── inspector ──
 function handleText(ch, i) {
-  const st = D.nodeState(ch, ed.variant, i), pulled = ['light', 'black'].some(w => st[w] && (st[w].hi || st[w].ho));
+  const st = D.nodeState(ch, ed.variant, i), pulled = ['light', 'regular', 'black'].some(w => st[w] && (st[w].hi || st[w].ho));
   return pulled ? `pulled by hand · <a href="#" data-act="resethandles">reset</a>` : 'as drawn · drag the small squares';
 }
 function nudgedText(ch, i) {
   const st = D.nodeState(ch, ed.variant, i);
   const one = e => e && (e.d[0] || e.d[1]) ? `${r0(e.d[0])}, ${r0(e.d[1])}` : null;
-  const l = one(st.light), b = one(st.black);
-  if (!l && !b) return 'on the grid';
-  if (JSON.stringify(st.light && st.light.d) === JSON.stringify(st.black && st.black.d)) return `nudged ${l}`;
-  return `Light ${l || '0, 0'} · Black ${b || '0, 0'}`;
+  const l = one(st.light), b = one(st.black), m = one(st.regular);
+  if (!l && !b && !m) return 'on the grid';
+  if (!st.regular && JSON.stringify(st.light && st.light.d) === JSON.stringify(st.black && st.black.d)) return `nudged ${l}`;
+  return 'nudged · ' + [['Light', l, st.light], ['Regular', m, st.regular], ['Black', b, st.black]].filter(x => x[1]).map(x => `${x[0]} ${x[1]}`).join(' · ');
 }
 function transformSel(kind, amount) {
   const { S } = A(); const ch = S.glyph, s = S.stem, nodes = flatNodes(outlineNow(ch, s)), list = selList(); if (!list.length) return;
@@ -422,13 +426,13 @@ function renderInspector() {
   const list = selList().filter(i => nodes[i]);
   const one = list.length === 1 ? nodes[list[0]] : null;
   const st = one ? D.nodeState(ch, ed.variant, list[0]) : null;
-  const rNow = st ? (which(s) === 'black' ? (st.black && st.black.r) : (st.light && st.light.r)) ?? 1 : 1;
+  const rNow = st ? (which(s) === 'all' ? st.light && st.light.r : st[which(s)] && st[which(s)].r) ?? 1 : 1;
   const differ = D.weightsDiffer(ch, ed.variant), edited = D.hasEdits(ch, ed.variant);
   const th = 0.72 * s * E.contrastK(s);
   insp.innerHTML = `
     ${weightPicker()}
-    <label class="check"><input type="checkbox" id="linked" ${ed.linked ? 'checked' : ''}> Light and Black move together</label>
-    ${ed.linked ? '' : `<p class="small sub" style="margin:4px 0 10px">Editing <b>${whichName(s)}</b>. Pick Light or Black above to be sure which drawing you are changing.</p>`}
+    <p class="small sub editing" style="margin:4px 0 6px">Editing <b>${whichName(s)}</b>. ${which(s) === 'all' ? (masterAt(s) ? 'Turn off the box below to edit this weight alone.' : 'This thickness sits between the drawings: pick Light, Regular or Black to edit one of them.') : 'The other weights keep their own points; every thickness in between is blended from the three.'}</p>
+    <label class="check" title="L"><input type="checkbox" id="linked" ${ed.linked ? 'checked' : ''}> Move all weights together</label>
     ${edited || D.hasMaster(ch) ? `<div class="savebar ${D.dirty() ? 'dirty' : ''}"><span>${D.dirty() ? 'Changed · kept in this browser · not yet saved to a file' : 'Changed · saved to a file'}</span>${D.dirty() ? '<b data-act="savefile">Save</b>' : ''}</div>` : ''}
     ${one ? `<div class="card sel">
       <h6>Point ${list[0] + 1} of ${nodes.length}${where(one.p) ? ' · ' + where(one.p) : ''}</h6>
@@ -458,7 +462,7 @@ function renderInspector() {
       <div class="kv"><span>Ink reaches</span><span>${r0(b.ymin)} to ${r0(b.ymax)}</span></div>
     </div>
     <p class="small sub" style="margin:0 0 6px">${KIND_LONG[g.kind]} Click a point to move it.</p>`}
-    <div class="btn pri ${differ ? '' : 'off'}" data-act="applyall" title="${differ ? 'Carry the ' + (s < 80 ? 'Light' : 'Black') + ' edits onto the other weight' : 'Both weights already match'}">Apply to all weights</div>
+    <div class="btn pri ${differ ? '' : 'off'}" data-act="applyall" title="${differ ? 'Carry the ' + NAMES[masterAt(s) || 'light'] + ' edits onto the other weights' : 'The weights already match'}">Apply to all weights</div>
     <div class="btn" data-act="savevar">Save as a variation</div>
     <div class="btn ${edited ? '' : 'off'}" data-act="reset">Start this letter over</div>
     <div class="btn pri" data-act="tidy" title="A point on every outer edge with level or upright handles, corners kept sharp, lines kept straight, crowded points merged, the same in both weights">Tidy up · polish the points (${nodes.length} now)</div>
@@ -485,7 +489,7 @@ function renderInspector() {
       <label class="check"><input type="checkbox" id="marksck" ${ed.marks ? 'checked' : ''}> Mark bumps and overlapping points</label>
     </details>`;
   bindWeightPicker(insp);
-  insp.querySelector('#linked').onchange = e => { ed.linked = e.target.checked; if (!ed.linked && s !== 53 && s !== 106) A().setStem(s < 80 ? 53 : 106); else renderInspector(); };
+  insp.querySelector('#linked').onchange = e => { ed.linked = e.target.checked; renderInspector(); };
   insp.querySelectorAll('details.rules').forEach((dt, i) => dt.ontoggle = () => { if (i === 0) ed.rulesOpen = dt.open; else ed.viewOpen = dt.open; });
   insp.querySelector('#ghosts').onchange = e => { ed.ghosts = e.target.checked; redrawCanvas(); };
   insp.querySelector('#ctx').onchange = e => { ed.context = e.target.value || 'no'; redrawCanvas(); };
@@ -501,12 +505,12 @@ function renderInspector() {
     if (el.classList.contains('off')) return;
     if (act === 'resetnode') D.resetNode(ch, ed.variant, list[0]);
     if (act === 'resethandles') D.resetHandles(ch, ed.variant, list[0]);
-    else if (act === 'resetsel') { for (const i of list) { const v = D.variant(ch, ed.variant); delete v.light[i]; delete v.black[i]; } D.commit(`Reset ${list.length} points of ${ch}`); }
+    else if (act === 'resetsel') { for (const i of list) { const v = D.variant(ch, ed.variant); delete v.light[i]; delete v.black[i]; if (v.regular) delete v.regular[i]; } D.commit(`Reset ${list.length} points of ${ch}`); }
     else if (act === 'delpts') { deleteSelection(); }
     else if (act === 'rotate') transformSel('rotate', +insp.querySelector('#rot').value);
     else if (act === 'scale') transformSel('scale', +insp.querySelector('#scl').value / 100);
     else if (act === 'flipx') transformSel('flipx'); else if (act === 'flipy') transformSel('flipy');
-    else if (act === 'applyall') D.applyToAll(ch, ed.variant, s < 80 ? 'light' : 'black');
+    else if (act === 'applyall') D.applyToAll(ch, ed.variant, masterAt(s) || 'light');
     else if (act === 'savevar') { const name = prompt('Name for the variation', `${shown(ch)} · ${D.variants(ch).length + 1}`); if (name) { const from = ed.variant; ed.variant = D.variants(ch).length; ed.sel = new Set(); D.addVariant(ch, name, from); } }
     else if (act === 'reset') { if (confirm(`Undo every change to ${shown(ch)}${ed.variant ? ' (' + D.variants(ch)[ed.variant].name + ')' : ''}?`)) { ed.sel = new Set(); D.resetGlyph(ch, ed.variant); } }
     else if (act === 'forget') { if (confirm(`Forget this drawing of ${shown(ch)} and go back to the one before?`)) D.forgetMaster(ch); }

@@ -41,8 +41,14 @@ weight: the letter has to belong to it.
 - "Aqua's rules at this weight" in the inspector lists the numbers every letter is built
   from at the current weight: the stem, the horizontals, the cut, the foot, the shoulder,
   the overshoot, the room. They are what make the letters a set.
-- Light and Black move together unless you untick that. Untick it to change one weight only,
-  then "Apply to all weights" carries the change across.
+- **You edit the weight on screen**, as in a font editor with three masters. Pick Light,
+  Regular or Black (1 · 2 · 3) and drag: only that drawing changes, and every thickness in
+  between is blended from the three. Regular follows Light and Black until you move one of
+  its points; from then on that point is Regular's own. At a thickness between the three, or
+  with "Move all weights together" ticked (L), a move goes to every weight.
+  "Apply to all weights" copies the weight on screen onto the others.
+- The amber rings are notes from the health check (two points on top of each other, a bump),
+  not anchors. Hover one to read it.
 - **Redraw with fewer points** appears on a letter made of hundreds of tiny pieces (the s by
   rules has 354). It redraws the letter with a point at every corner and every extreme and
   one curve between them, the same in both weights, so you can edit it by hand. "Forget the
