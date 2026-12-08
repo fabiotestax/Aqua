@@ -79,6 +79,7 @@ function status() {
   const mine = cr.key && D.newGlyphs()[cr.key];
   if (mine) return { kind: 'editing', text: `You are reworking ${mine.name}, poured earlier.` };
   if (isLiga(ch)) return { kind: 'liga', text: `${[...ch].join(' + ')}: a ligature. When ${[...ch].join(' and ')} are typed together, this one glyph takes their place (${ligaName(ch)}).` };
+  if (exists(ch) && reshaping()) return { kind: 'exists', text: `${ch} is here as it stands. Drop, pour or erase where you want it to change: the rest stays exactly as drawn. "Put it back" returns it to its points, at every weight.` };
   if (exists(ch)) return { kind: 'exists', text: `Aqua already has ${ch}. What you pour here becomes ${cr.mode === 'replace' ? `the new ${ch}, in place of the current one` : `a variation of it (${baseName(ch)}.alt${altsOf(ch).length + 1}), kept beside the original`}.` };
   return { kind: 'new', text: `${ch} is new to Aqua. What you pour here becomes it.` };
 }
@@ -142,7 +143,7 @@ function nodesSVG() {
 // Shapes are filled bodies in the same water (engine: shapeBody): they melt with drops and pours
 // and gain weight like a stroke does. The Pen draws Bézier paths: closed, a filled shape; left
 // open, a stroke (a pour along the curve).
-const shapeAt = (x, y) => { const sh = cr.model.shapes || [], s = A().S.stem, slack = 6 * unitPx(); for (let i = sh.length - 1; i >= 0; i--) { const b = E.shapeBody(sh[i], s); if (b && b.f(x, y) < slack) return i; } return -1; };
+const shapeAt = (x, y) => { const sh = cr.model.shapes || [], s = A().S.stem, slack = 6 * unitPx(); for (let i = sh.length - 1; i >= 0; i--) { if (sh[i].type === 'glyph') continue; const b = E.shapeBody(sh[i], s); if (b && b.f(x, y) < slack) return i; } return -1; };
 function objectAt(x, y) { const si = shapeAt(x, y); if (si >= 0) return { t: 'shape', i: si }; const h = hit(x, y); return h ? { t: h.type, i: h.i } : null; }
 function objOf(o) { const m = cr.model; return o && (o.t === 'shape' ? (m.shapes || [])[o.i] : o.t === 'drop' ? m.drops[o.i] : m.pours[o.i]); }
 // an object's frame: centre, half sizes and angle (shapes turn; pours and drops use their bounds)
@@ -861,6 +862,11 @@ function addToAqua() {
     const name = uniqueName(ligaName(cr.ch));
     key = name; D.addNewGlyph(key, Object.assign(rec, { ch: nextAltChar(), name, ligatureOf: cr.ch, liga: cr.liga, category: 'Ligatures' }));
   }
+  else if (st.kind === 'exists' && reshaping()) {
+    // a letter of the set, reshaped in water: its new drawing goes back to it, ready for points
+    const r = D.setWaterMaster(cr.ch, cr.result.black, cr.result.light); if (!r.ok) return;
+    const ch = cr.ch; fresh(); A().S.saved = ch; toPoints(); return;
+  }
   else if (st.kind === 'exists' && cr.mode === 'variation') {
     const alt = nextAltChar(), name = `${baseName(cr.ch)}.alt${altsOf(cr.ch).length + 1}`;
     key = name; D.addNewGlyph(key, Object.assign(rec, { ch: alt, name, alternateOf: cr.ch, category: cat }));
@@ -876,6 +882,20 @@ function open(key) {
   cr.key = key; cr.ch = g.ligatureOf || g.alternateOf || g.ch; cr.mode = g.alternateOf ? 'variation' : 'replace'; cr.liga = g.liga || 'always';
   cr.model = clone(g.water); cr.undo = []; cr.redo = []; cr.result = null; cr.spine = false; persist();
 }
+// A letter of the set brought in as it stands (Glyphs room, Water): its three outlines become the
+// first body in the water, locked, and everything else is poured, dropped or cut around it.
+// A letter that was poured already reopens its own water instead.
+function fromGlyph(ch) {
+  const ng = E.newGlyphFor(ch), all = D.newGlyphs(), key = ng && Object.keys(all).find(k => all[k] === ng);
+  if (ng && ng.kind === 'water' && ng.water && key) { open(key); return true; }
+  if (cr.ch === ch && (cr.model.shapes || []).some(sh => sh.type === 'glyph' && sh.ch === ch)) return true;
+  const light = E.outline(ch, 53), regular = E.outline(ch, 78), black = E.outline(ch, 106); if (!light || !black) return false;
+  Object.assign(cr, { ch, key: null, mode: 'replace', model: { drops: [], pours: [], shapes: [{ type: 'glyph', ch, light, regular, black, grow: 0 }], cuts: [], tension: 0.5 },
+    undo: [], redo: [], result: null, spine: false, sel: [], obj: null, view: null });
+  persist(); return true;
+}
+const reshaping = () => cr.mode !== 'variation' && (cr.model.shapes || []).some(sh => sh.type === 'glyph' && sh.ch === cr.ch);
+function toPoints() { const { S, setGlyph, go } = A(); const ch = cr.ch; if (ch && [...ch].length === 1 && E.glyph(ch, S.stem)) setGlyph(ch); go('Glyphs'); }
 function fresh() { const keep = { size: cr.size, tool: cr.tool, ref: cr.ref }; Object.assign(cr, blank(), keep, { undo: [], redo: [], result: null, spine: false }); persist(); }
 
 // ── the room ──
@@ -905,7 +925,7 @@ function room(root) {
       <div class="hint">${HINT[cr.tool]}</div>
       <div class="cr-zoom"><b data-z="out" title="Zoom out (−)">−</b><span id="cr-zoom" data-z="fit" title="Fit (0)">${Math.round(100 * VB.w / view().w)}%</span><b data-z="in" title="Zoom in (+)">+</b></div>
       <div class="cr-xy" id="cr-xy">Cmd/Ctrl + scroll zooms · Space-drag pans</div>
-      <div class="tools compact" id="tools">${tool('select', 'Select')}${tool('edit', 'Points')}<i class="tsep"></i>${tool('pen', 'Pen')}${tool('pour', 'Pour')}${tool('drop', 'Drop')}${tool('rect', 'Rectangle')}${tool('ellipse', 'Ellipse')}<i class="tsep"></i>${tool('bend', 'Bend')}${tool('refine', 'Refine')}${tool('erase', 'Erase')}<i class="tsep"></i>${tool('hand', 'Hand')}${tool('zoom', 'Zoom')}${tool('measure', 'Measure')}</div>
+      <div class="tools compact" id="tools"><div class="seg s modeseg" title="W · the same letter, edited point by point or in water"><b data-mode="points">Points</b><b class="on">Water</b></div><i class="tsep"></i>${tool('select', 'Select')}${tool('edit', 'Points')}<i class="tsep"></i>${tool('pen', 'Pen')}${tool('pour', 'Pour')}${tool('drop', 'Drop')}${tool('rect', 'Rectangle')}${tool('ellipse', 'Ellipse')}<i class="tsep"></i>${tool('bend', 'Bend')}${tool('refine', 'Refine')}${tool('erase', 'Erase')}<i class="tsep"></i>${tool('hand', 'Hand')}${tool('zoom', 'Zoom')}${tool('measure', 'Measure')}</div>
       ${n ? '' : `<div class="cr-empty">${cr.ch ? 'Tap to drop water.' : 'Say what you are making, on the left.<br>Then tap to drop water.'}</div>`}
     </div>
     <aside class="insp" id="insp">
@@ -931,7 +951,7 @@ function room(root) {
         <p class="small sub" style="margin:0 0 6px">${cr.tidied ? `Tidied${cr.tidied.before ? `: ${cr.tidied.before} points down to ${cr.tidied.after}` : ''}, ` : ''}never more than ${res.dev} units off the water. Points sit on every outer edge with level handles.</p>
         <div class="btn" id="cr-tidy" title="Tries every setting and keeps the calmest drawing that still follows the water">Tidy up · fewer, cleaner points</div>
         <label class="small cr-tog"><input type="checkbox" id="cr-spine" ${cr.spine ? 'checked' : ''}> Show the spine and the points</label>
-        <div class="btn pri ${cr.ch ? '' : 'off'}" id="cr-add">${status().kind === 'editing' ? 'Update in Aqua' : 'Add to Aqua'}</div>
+        <div class="btn pri ${cr.ch ? '' : 'off'}" id="cr-add">${status().kind === 'editing' ? 'Update in Aqua' : reshaping() ? `Put it back into ${esc(cr.ch)}` : 'Add to Aqua'}</div>
         ${cr.ch ? '' : '<p class="small sub">Say what it is first, on the left.</p>'}`
         : `<div class="banner bad cr-res"><span>!</span><span>${A().esc(res.why)}</span></div>`) : '<p class="small sub" style="margin:8px 0 0">Interpret reads the water as a spine with flesh on it, then draws it at Light and at Black with the same points, so every weight between them is a clean blend.</p>'}
       ${A().S.saved && A().S.saved === cr.key && res && res.ok ? `<p class="small sub">In Aqua as <b>${esc(D.newGlyphs()[cr.key] ? D.newGlyphs()[cr.key].name : '')}</b>. It is in every room now: the Glyphs, Test, the font build.</p><div class="btn" id="cr-edit">Edit its points in Glyphs</div>` : ''}
@@ -960,7 +980,7 @@ function room(root) {
   const ref = root.querySelector('#cr-ref'); ref.oninput = () => { cr.ref = +ref.value; ref.nextElementSibling.textContent = Math.round(cr.ref * 250) + '%'; persist(); document.getElementById('ref').innerHTML = refSVG(S.stem); };
   root.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { open(b.dataset.open); A().renderRoom(); });
   root.querySelectorAll('[data-act="fresh"]').forEach(b => b.onclick = () => { fresh(); A().renderRoom(); });
-  root.querySelector('#tools').onclick = e => { const t = e.target.closest('[data-tool]'); if (!t) return; if (cr.pen && t.dataset.tool !== 'pen') penFinish(false); cr.tool = t.dataset.tool; persist(); A().renderRoom(); };
+  root.querySelector('#tools').onclick = e => { if (e.target.closest('[data-mode="points"]')) { toPoints(); return; } const t = e.target.closest('[data-tool]'); if (!t) return; if (cr.pen && t.dataset.tool !== 'pen') penFinish(false); cr.tool = t.dataset.tool; persist(); A().renderRoom(); };
   root.querySelectorAll('#cr-size [data-size]').forEach(b => b.onclick = () => { cr.size = +b.dataset.size; persist(); A().renderRoom(); });
   const ten = root.querySelector('#cr-ten');
   ten.oninput = () => { if (!cr.tenSnap) { snapshot(); cr.tenSnap = true; } cr.model.tension = +ten.value; ten.nextElementSibling.textContent = Math.round(+ten.value * 100); redrawSoon(); };
@@ -991,6 +1011,7 @@ function keydown(e) {
   if (!typing && mod && e.key.toLowerCase() === 'd' && cr.tool === 'select' && cr.obj && objOf(cr.obj)) { snapshot(); const m = cr.model, arr = cr.obj.t === 'shape' ? m.shapes : cr.obj.t === 'drop' ? m.drops : m.pours; const c = clone(objOf(cr.obj)); arr.push(c); cr.obj = { t: cr.obj.t, i: arr.length - 1 }; applyFrame(cr.obj, clone(c), frameOf(cr.obj), { ax: 0, ay: 0, sx: 1, sy: 1, dx: 30, dy: -30, da: 0 }); done(); return true; }
   if (typing || mod) return false;
   const k = e.key.toLowerCase();
+  if (k === 'w') { toPoints(); return true; }
   if (e.key === ' ') { cr.space = true; return true; }
   if (cr.tool === 'edit' && cr.sel.length) {
     const st = e.shiftKey ? 10 : 1, mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, st], ArrowDown: [0, -st] }[e.key];
@@ -1015,7 +1036,7 @@ function keydown(e) {
 }
 let qT = 0;
 function quickStem(v) { cancelAnimationFrame(qT); qT = requestAnimationFrame(() => { const w = document.getElementById('water'); if (w) w.setAttribute('d', liveD(v, 10)); const sp = document.getElementById('spine'); if (sp) sp.innerHTML = ''; }); }
-window.AquaCreate = { calmed, flaws, fixFlaw, strokeAs, shapeUp, quickStem, room, keydown, state: cr, interpret, tidy, addToAqua, open, fresh, undo, redo };
+window.AquaCreate = { fromGlyph, toPoints, calmed, flaws, fixFlaw, strokeAs, shapeUp, quickStem, room, keydown, state: cr, interpret, tidy, addToAqua, open, fresh, undo, redo };
 addEventListener('keyup', e => { if (e.key === ' ') cr.space = false; });
 })();
 

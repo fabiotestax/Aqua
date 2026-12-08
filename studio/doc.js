@@ -159,6 +159,17 @@ function tidy(ch) {
   commit(`Tidy ${ch}: ${before} → ${r.points} points`);
   return { ok: true, before, points: r.points, dev: r.dev };
 }
+// A letter of the set brought back from the water (Glyphs room, Water): its new outlines become
+// its drawn masters, like a tidy, and its point edits are cleared (they are in the drawing now),
+// so it can go on being edited point by point. forgetMaster brings the old drawing back.
+function setWaterMaster(ch, black, light) {
+  const chk = E.sameSkeleton(black, light); if (!chk.ok) return { ok: false, why: chk.why };
+  const cur = E.masterPair(ch);
+  doc.masters[ch] = { black, regular: light, source: 'water', when: new Date().toISOString().slice(0, 10), from: cur ? cur.source : 'rules' };
+  const g = doc.glyphs[ch]; if (g) { const v = g.variants[g.use || 0]; v.light = {}; v.black = {}; delete v.regular; delete v.ops; }
+  commit(`Reshape ${ch} in water`);
+  return { ok: true };
+}
 // which drawing a glyph uses in text: null (as drawn), { mode: 'one', pick }, { mode: 'turns', picks }
 function inText(ch) { return (doc.inText && doc.inText[ch]) || null; }
 function setInText(ch, v, label) { if (!doc.inText) doc.inText = {}; if (v) doc.inText[ch] = v; else delete doc.inText[ch]; commit(label || `${ch}: which drawing in text`); }
@@ -241,5 +252,5 @@ return { init, get, commit, live, undo, redo, canUndo, canRedo, lastLabel, dirty
          setFromInk, setShape, setKern, setSide, resetSpacing, spacingChanges, spacing: spacingDoc,
          newGlyphs, addNewGlyph, updateNewGlyph, setStrokes, removeNewGlyph,
          insertNode, deleteNodes, hasOps, nudgeMany, categories, setCategories, categoryOf, setCategory,
-         extras, addExtra, addExtras, removeExtra, moveHandles, resetHandles, addContours, clip, DEFAULT_CATEGORIES };
+         extras, addExtra, addExtras, removeExtra, setWaterMaster, moveHandles, resetHandles, addContours, clip, DEFAULT_CATEGORIES };
 });

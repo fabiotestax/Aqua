@@ -82,7 +82,7 @@ function renderTop() {
   const drawn = E.allChars().filter(ch => E.kindOf(ch) === 'drawn').length;
   $('#top').innerHTML = `
     <div class="brand">Aqua<span>Studio</span></div>
-    <div class="seg" id="rooms">${ROOMS.map(r => `<b class="${r === S.room ? 'on' : ''}" data-room="${r}">${r}</b>`).join('')}</div>
+    <div class="seg" id="rooms">${ROOMS.filter(r => r !== 'Create').map(r => `<b class="${r === S.room || (r === 'Glyphs' && S.room === 'Create') ? 'on' : ''}" data-room="${r}">${r}</b>`).join('')}</div>
     <div class="meta">
       <span>${E.allChars().length} letters · ${drawn} drawn by you</span>
       <span>offline</span>

@@ -99,7 +99,22 @@ line or with another point's x or y, and a dashed ray with its angle when it sit
 its neighbours or to where the drag started; the point follows the angle. Hold Shift to move
 it freely.
 
-**Create** is an empty canvas for pouring a new glyph out of water. Type what you are making
+**Points and Water** are two ways into the same letter, both in the Glyphs room: the switch
+at the left of the tool bar, or W. **Water** takes the letter on screen *as it stands* (every
+weight, every point edit) into the water canvas. Add a drop to round a tail, pour a stroke,
+erase a notch: then Interpret and **Put it back into q**. Only the stretch of outline the water
+touched is redrawn; everything else keeps exactly its own points and handles, at Light,
+Regular and Black, so the letter goes on interpolating. Back in Points it is a drawn letter
+("reshaped in water") ready for more point work; "Forget the water reshape" undoes it, and the
+History keeps every step. Go back and forth as often as you like: each trip starts from the
+letter as it is now.
+
+The **Grow / shrink** brush (B, in Points) is the quick way to fatten or thin one place, such
+as an oversized tip of the s: click or drag over the outline to push it out, hold Alt to pull it
+in, double-click for a stronger push. Size and push are in the inspector; with "Every weight"
+on (the default) Light, Regular and Black each move in proportion to their own thickness.
+
+**Water on an empty canvas** pours a new glyph from nothing. Type what you are making
 on the left (a character, or U+ and its code). If Aqua already has it, the canvas says so and
 asks whether this is **a variation** (kept beside the original, as at.alt1 for the @, and
 offered in the font as a stylistic alternate) or a **replacement**. Either way a dim copy of it

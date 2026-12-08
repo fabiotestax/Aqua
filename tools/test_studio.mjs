@@ -393,7 +393,7 @@ ok(await p.evaluate(async () => (await window.AquaVersions.list()).length >= 1),
 await p.click('#histbtn'); await p.waitForTimeout(300);
 ok(await p.evaluate(() => document.querySelectorAll('#history .hrow').length >= 1), 'the History panel lists the versions');
 await p.keyboard.press('Escape');
-await p.click('[data-room="Create"]'); await p.waitForTimeout(200);
+await p.evaluate(() => window.AquaStudio.go('Create')); await p.waitForTimeout(200);
 { const before = await p.evaluate(() => window.AquaCreate.state.result && window.AquaCreate.state.result.points);
   await p.evaluate(() => window.AquaCreate.interpret()); await p.click('#cr-tidy'); await p.waitForTimeout(300);
   ok(await p.evaluate(() => { const r = window.AquaCreate.state.result; return r.ok && r.dev <= 6 && window.AquaEngine.sameSkeleton(r.black, r.light).ok; }), 'Tidy up keeps a clean drawing that still follows the water at both weights'); }
@@ -491,6 +491,24 @@ await p.goto('http://localhost:8000/studio/?room=Spacing&theme=light&stem=106', 
   await p.click(`[data-li="${ri}"] .hit`); await p.waitForTimeout(150); await p.click('[data-side="1"][data-d="1"]'); await p.waitForTimeout(150);
   ok(await p.evaluate(() => window.AquaEngine.sideOf('r')[1] === 1 && window.AquaEngine.glyph('r', 106).rsb > 0), 'clicking a letter gives it more room on the right, everywhere'); }
 await p.evaluate(() => { window.AquaDoc.clearAll(); });
+
+// ── Points and Water are one room: a letter of the set reshaped in water (Fabio, 8 Dec: round the q's tail) ──
+{ await p.evaluate(() => { window.AquaStudio.setGlyph('q'); window.AquaStudio.setStem(106); window.AquaStudio.go('Glyphs'); }); await p.waitForTimeout(200);
+  ok(await p.evaluate(() => !document.querySelector('#rooms [data-room="Create"]') && document.querySelector('#rooms .on').dataset.room === 'Glyphs'), 'there is no separate Create tab: Glyphs holds both');
+  await p.click('#tools [data-mode="water"]'); await p.waitForTimeout(900);
+  ok(await p.evaluate(() => window.AquaStudio.S.room === 'Create' && window.AquaCreate.state.ch === 'q' && window.AquaCreate.state.model.shapes.some(s => s.type === 'glyph')), 'Water brings the q in as it stands');
+  const before = await p.evaluate(() => window.AquaEngine.outline('q', 106));
+  await p.evaluate(() => { window.AquaCreate.interpret(); });
+  ok(await p.evaluate(b => { const r = window.AquaCreate.state.result, E = window.AquaEngine; return r.ok && r.spliced && E.parsePath(r.black).flat().length === E.parsePath(b).flat().length; }, before), 'untouched, it comes back with exactly its own points');
+  const tail = await p.evaluate(() => { const bb = window.AquaEngine.bbox(window.AquaEngine.outline('q', 106)); return [bb.xmax - 40, bb.ymin + 14]; });
+  await p.evaluate(([x, y]) => { window.AquaCreate.state.model.drops.push({ x, y, w: 0.62 }); window.AquaCreate.interpret(); window.AquaStudio.renderRoom(); }, tail); await p.waitForTimeout(300);
+  ok(await p.evaluate(b => { const r = window.AquaCreate.state.result, E = window.AquaEngine; if (!r.ok || !r.spliced) return false;
+    // the bowl (above the baseline) is exactly as it was
+    const top = d => E.parsePath(d).flat().map(g => g[0]).filter(q => q[1] > 40).map(q => q.map(v => Math.round(v)).join(',')).sort().join(' ');
+    return top(r.black) === top(b) && E.sameSkeleton(r.black, r.light).ok; }, before), 'a drop on the tail changes the tail only; the rest keeps its points, at both weights');
+  await p.click('#cr-add'); await p.waitForTimeout(500);
+  ok(await p.evaluate(() => window.AquaStudio.S.room === 'Glyphs' && window.AquaEngine.masterPair('q').source === 'water' && !!document.querySelector('#nodes .node')), '"Put it back" returns the q to its points, ready to edit');
+  await p.evaluate(() => { window.AquaDoc.clearAll(); }); }
 
 // ── on a phone: every room fits the width and the page scrolls ──
 { const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); const m = await ctx.newPage();

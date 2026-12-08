@@ -119,10 +119,10 @@ function room(root) {
     </aside>
     <div class="canvas ${ed.space ? 'grab' : ''} ${ed.preview ? 'clean' : ''} tool-${ed.tool}" id="canvas">${canvasSVG(ch, s, d, nodes, g)}
       <button class="previewbtn ${ed.preview ? 'on' : ''}" id="previewbtn" title="See the letter big and clean, without points or guides (P)">${ed.preview ? 'Back to editing' : 'Preview'}</button>
-      <div class="crumb"><b>${shown(ch)}</b>${ed.variant ? ' · ' + esc(vars[ed.variant].name) : ''} &nbsp;·&nbsp; ${E.weightName(s)} &nbsp;·&nbsp; ${nodes.length} points &nbsp;·&nbsp; ${A().KIND[g.kind].toLowerCase()}${D.hasMaster(ch) ? ({ simplified: ' · redrawn with fewer points', tidied: ' · tidied' }[E.masterPair(ch).source] || ' · drawing brought in') : ''}</div>
+      <div class="crumb"><b>${shown(ch)}</b>${ed.variant ? ' · ' + esc(vars[ed.variant].name) : ''} &nbsp;·&nbsp; ${E.weightName(s)} &nbsp;·&nbsp; ${nodes.length} points &nbsp;·&nbsp; ${A().KIND[g.kind].toLowerCase()}${D.hasMaster(ch) ? ({ simplified: ' · redrawn with fewer points', tidied: ' · tidied', water: ' · reshaped in water' }[E.masterPair(ch).source] || ' · drawing brought in') : ''}</div>
       ${guidesFor(ch).map(([n, y]) => `<div class="pill ${n === 'Middle' ? 'faint' : ''}" data-y="${y}">${n}</div>`).join('')}
       <div class="hint" id="hint">${hintFor()}</div>
-      <div class="tools" id="tools">${TOOLS.map(([k, n, t]) => tool(k, n, t)).join('')}</div>
+      <div class="tools" id="tools"><div class="seg s modeseg" title="W · the same letter, edited point by point or in water"><b class="on">Points</b><b data-mode="water">Water</b></div><i class="tsep"></i>${TOOLS.map(([k, n, t]) => tool(k, n, t)).join('')}</div>
       <div class="preview">
         <div class="pv"><div class="box">${glyphSVG(ch, s, { box: 'metrics', d })}</div>Final</div>
         <div class="pv blur"><div class="box">${glyphSVG(ch, s, { box: 'metrics', d })}</div>Squint</div>
@@ -160,7 +160,7 @@ function room(root) {
   root.querySelectorAll('[data-act="delvar"]').forEach(b => b.onclick = () => { if (confirm(`Remove the variation "${vars[ed.variant].name}"?`)) { const i = ed.variant; ed.variant = 0; D.removeVariant(ch, i); } });
   root.querySelector('#cat').onchange = e => D.setCategory(ch, e.target.value);
   root.querySelectorAll('.bottom .wt').forEach(w => w.onclick = () => setStem(+w.dataset.stem));
-  root.querySelector('#tools').onclick = e => { const t = e.target.closest('[data-tool]'); if (!t) return; setTool(t.dataset.tool); };
+  root.querySelector('#tools').onclick = e => { if (e.target.closest('[data-mode="water"]')) { toWater(); return; } const t = e.target.closest('[data-tool]'); if (!t) return; setTool(t.dataset.tool); };
   bindCanvas();
   positionPills();
 }
@@ -169,6 +169,8 @@ function hintFor() {
            addpoint: 'click on the outline to add a point', move: 'drag anywhere to move the whole letter',
            nudge: 'arrow keys move the selection one unit, Shift for ten', measure: 'drag between two places' }[ed.tool] || '';
 }
+// Water: the same letter in the water canvas (Create), brought in as it stands
+function toWater() { const { S, go } = A(); if (window.AquaCreate && window.AquaCreate.fromGlyph(S.glyph)) go('Create'); }
 function setTool(t) {
   if (t === 'compare') ed.compare = !ed.compare; else ed.tool = t;
   ed.measure = null;
@@ -520,7 +522,7 @@ function renderInspector() {
     <div class="btn ${edited ? '' : 'off'}" data-act="reset">Start this letter over</div>
     <div class="btn pri" data-act="tidy" title="A point on every outer edge with level or upright handles, corners kept sharp, lines kept straight, crowded points merged, the same in both weights">Tidy up · polish the points (${nodes.length} now)</div>
     ${ed.flash && ed.flashFor === ch ? `<p class="small sub" style="margin:6px 0 0">${esc(ed.flash)}</p>` : ''}
-    ${D.hasMaster(ch) ? `<div class="btn" data-act="forget" title="Go back to the drawing the Studio had before${E.masterPair(ch).source === 'imported' ? ' you brought this one in' : ' the redraw'}">${{ simplified: 'Forget the redraw', tidied: 'Forget the tidy' }[E.masterPair(ch).source] || 'Forget the imported drawing'}</div>` : ''}
+    ${D.hasMaster(ch) ? `<div class="btn" data-act="forget" title="Go back to the drawing the Studio had before${E.masterPair(ch).source === 'imported' ? ' you brought this one in' : ' the redraw'}">${{ simplified: 'Forget the redraw', tidied: 'Forget the tidy', water: 'Forget the water reshape' }[E.masterPair(ch).source] || 'Forget the imported drawing'}</div>` : ''}
     ${E.extraChars().includes(ch) ? `<div class="btn" data-act="dropx" title="Aqua's rules keep drawing it; it just leaves the set">Take ${shown(ch)} out of the set</div>` : ''}
     ${healthLines(S.health[ch])}
     ${(() => { const r = AU.audit(ch, s); if (!r) return ''; return `<h6 style="margin-top:14px">Optical · at thickness ${s}</h6><div class="health">${r.findings.map(f => `<b class="${f.ok ? '' : 'w'}">${f.ok ? '✓' : '!'}</b>${esc(f.text)}<br>`).join('')}</div>`; })()}
@@ -625,6 +627,7 @@ function keydown(e) {
   if (mod && e.key.toLowerCase() === 'v') { pasteClip(); return true; }
   if (mod) return false;
   const k = e.key.toLowerCase();
+  if (k === 'w') { toWater(); return true; }
   const tools = { v: 'select', a: 'addpoint', m: 'move', n: 'nudge', r: 'measure', c: 'compare', b: 'swell' };
   if (tools[k]) { setTool(tools[k]); return true; }
   if (e.key === '+' || e.key === '=') { zoomBy(1.25); return true; }

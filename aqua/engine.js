@@ -2952,9 +2952,42 @@ function flattenShapePath(sh, K = 12) {
   }
   return P;
 }
+// A letter of the set brought into the water as it stands: its outlines at Light, Regular and
+// Black (taken when it was brought in, so it never reads itself back), blended at the stem like
+// any drawn master, and filled as a body. Drops, pours and cuts then work on it as on the rest.
+function glyphRings(sh, s) {
+  const t = Math.max(0, Math.min(1, (s - 53) / 53)), TMm = (78 - 53) / 53;
+  const nums = d => d.match(/-?[\d.]+(?:e-?\d+)?/g).map(Number), lit = sh.black.split(/-?[\d.]+(?:e-?\d+)?/);
+  const L = nums(sh.light), B = nums(sh.black), M = sh.regular ? nums(sh.regular) : null;
+  let d = sh.black;
+  if (L.length === B.length && (!M || M.length === B.length)) {
+    const v = B.map((b, i) => !M ? L[i] + (b - L[i]) * t : t <= TMm ? L[i] + (M[i] - L[i]) * t / TMm : M[i] + (b - M[i]) * (t - TMm) / (1 - TMm));
+    d = lit.map((x, i) => x + (i < v.length ? Math.round(v[i] * 100) / 100 : '')).join('');
+  } else if (t < 0.5) d = sh.light;
+  const dx = sh.dx || 0, dy = sh.dy || 0;
+  return parsePath(d).map(sub => { const ring = []; for (const [p0, c1, c2, p3] of sub) for (let k = 0; k < 8; k++) { const u = k / 8, w = 1 - u;
+    ring.push([w * w * w * p0[0] + 3 * w * w * u * c1[0] + 3 * w * u * u * c2[0] + u * u * u * p3[0] + dx, w * w * w * p0[1] + 3 * w * w * u * c1[1] + 3 * w * u * u * c2[1] + u * u * u * p3[1] + dy]); } return ring; });
+}
 function shapeBody(sh, s) {
   const g = 0.5 * (s - 78) * (sh.grow == null ? 1 : sh.grow);
   let f, pts = [];
+  if (sh.type === 'glyph') {
+    const R = glyphRings(sh, s); if (!R.length) return null;
+    f = (x, y) => {
+      let d = Infinity, ins = false;
+      for (const ring of R) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const a = ring[i], b = ring[j], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2)), e = Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy); if (e < d) d = e;
+        if ((a[1] > y) !== (b[1] > y) && x < dx * (y - a[1]) / (dy || 1e-9) + a[0]) ins = !ins;
+      }
+      return ins ? -d : d;
+    };
+    // sample points just inside the edge, so the box hugs the letter and threads can find it
+    for (const ring of R) for (let i = 0; i < ring.length; i += 3) { const [x, y] = ring[i], e = 0.7, v = f(x, y), gx = (f(x + e, y) - v) / e, gy = (f(x, y + e) - v) / e, l = Math.hypot(gx, gy) || 1;
+      const q = [x - gx / l * 5, y - gy / l * 5]; if (f(q[0], q[1]) < 0) pts.push([q[0], q[1], 4]); }
+    if (!pts.length) return null;
+    return { kind: 'shape', custom: true, glyph: true, f, pts };
+  }
   if (sh.type === 'path') {
     const P = flattenShapePath(sh); if (P.length < 3) return null;
     const ring = g > 0 || g < 0 ? P : P;
@@ -3246,7 +3279,10 @@ function waterInterpret(m, opts = {}) {
     else if (parts(53) !== parts(106)) why = `The water breaks into ${parts(53)} pieces at Light and ${parts(106)} at Black. Bring the pieces closer, or join them with a pour.`;
     return { ok: false, why, at: { light: at[53].length, black: at[106].length } };
   }
-  const r = pairFit(at[106], at[53], opts);
+  // a letter of the set brought into the water keeps what the water did not touch
+  const gl = (m.shapes || []).filter(x => x.type === 'glyph');
+  let r = gl.length === 1 && opts.splice !== false ? waterSplice(gl[0], at[106], at[53], opts) : null;
+  if (!r) r = pairFit(at[106], at[53], opts);
   if (!r.ok) return r;
   // how far the curves stray from the water, at each weight (the field is a distance)
   const dev = {};
@@ -3257,6 +3293,79 @@ function waterInterpret(m, opts = {}) {
   }
   r.dev = Math.max(dev[53], dev[106]);
   return r;
+}
+// A letter of the set taken back out of the water: every stretch of its outline the water left
+// alone is kept exactly as it was (same points, same handles); only where the water changed it
+// (a drop on a tail, a cut, a pour) are new curves fitted, on the same plan at Black and Light.
+// Loops the letter did not have before (a new blob, a new counter) are fitted as a pair. Returns
+// null when the water changed the letter too much to say which part is which.
+function waterSplice(sh, atB, atL, opts = {}) {
+  const O = { 106: parsePath(sh.black), 53: parsePath(sh.light) }, at = { 106: atB, 53: atL }, tol = opts.tol || 1;
+  if (O[106].length !== O[53].length || O[106].some((x, i) => x.length !== O[53][i].length)) return null;
+  const near = (loops, p, only) => { let best = { d: Infinity, li: -1, i: 0 };
+    loops.forEach((l, li) => { if (only != null && li !== only) return; const P = l.pts, n = P.length;
+      for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)), d = Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); if (d < best.d) best = { d, li, i: i + t }; } });
+    return best; };
+  const area = P => { let a = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
+  const used = { 106: new Set(), 53: new Set() }, outB = [], outL = [];
+  for (let ci = 0; ci < O[106].length; ci++) {
+    const n = O[106][ci].length, kept = new Array(n).fill(true), li = {};
+    for (const w of [106, 53]) {
+      const sub = O[w][ci], votes = new Map();
+      sub.forEach((sg, k) => { const ok = [0, 0.25, 0.5, 0.75, 1].every(t => { const q = bezAt(sg.slice(0, 4), t), r = near(at[w], q); if (r.li >= 0) votes.set(r.li, (votes.get(r.li) || 0) + 1); return r.d < (t === 0 || t === 1 ? 3.5 : 1.2); }); if (!ok) kept[k] = false; });
+      li[w] = [...votes.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? -1;
+    }
+    if (li[106] < 0 || li[53] < 0 || !kept.some(Boolean)) return null;
+    used[106].add(li[106]); used[53].add(li[53]);
+    // the runs of changed segments, as [first, last] (they may wrap round the contour)
+    const runs = []; if (kept.some(k => !k)) { const s0 = kept.indexOf(true); for (let j = 1; j <= n; j++) { const k = (s0 + j) % n; if (!kept[k]) { if (runs.length && runs[runs.length - 1].open) runs[runs.length - 1].last = k; else runs.push({ first: k, last: k, open: true }); } else if (runs.length) runs[runs.length - 1].open = false; } }
+    const newSegs = { 106: new Map(), 53: new Map() };
+    for (const run of runs) {
+      const ends = w => [O[w][ci][run.first][0], O[w][ci][run.last][3]];
+      const pull = w => {
+        const L = at[w][li[w]].pts, m = L.length, [a, b] = ends(w), ra = near(at[w], a, li[w]), rb = near(at[w], b, li[w]);
+        const flat = O[w][ci].flatMap(sg => [0, 0.5].map(t => bezAt(sg.slice(0, 4), t))), fwd = Math.sign(area(flat)) === Math.sign(area(L));
+        const R = [a]; let i = fwd ? Math.ceil(ra.i) : Math.floor(ra.i), stop = fwd ? Math.floor(rb.i) : Math.ceil(rb.i), guard = 0;
+        const step = fwd ? 1 : -1, len = fwd ? ((stop - i) % m + m) % m : ((i - stop) % m + m) % m;
+        for (let k = 0; k <= len && guard++ < m; k++) R.push(L[((i + step * k) % m + m) % m]);
+        R.push(b); return R.filter((q, k) => k === 0 || Math.hypot(q[0] - R[k - 1][0], q[1] - R[k - 1][1]) > 0.3);
+      };
+      const RB = pull(106), RL = pull(53); if (RB.length < 2 || RL.length < 2) return null;
+      const tanOf = (R, k, dir) => { const q = R[Math.max(0, Math.min(R.length - 1, k + 3 * dir))], p = R[k]; return unitV([q[0] - p[0], q[1] - p[1]]); };
+      const pieces = fitRun(RB, tanOf(RB, 0, 1), tanOf(RB, RB.length - 1, -1), tol, 0);
+      const cum = R => { const c = [0]; for (let k = 1; k < R.length; k++) c.push(c[k - 1] + Math.hypot(R[k][0] - R[k - 1][0], R[k][1] - R[k - 1][1])); return c; };
+      const cB = cum(RB), cL = cum(RL), splits = [0, ...pieces.map(pc => pc.to)];
+      const mapL = j => { if (j === 0) return 0; if (j >= RB.length - 1) return RL.length - 1; const f = cB[j] / cB[cB.length - 1] * cL[cL.length - 1]; let k = 1; while (k < RL.length - 1 && cL[k] < f) k++; return k; };
+      const sl = splits.map(mapL); for (let k = 1; k < sl.length; k++) if (sl[k] <= sl[k - 1]) sl[k] = Math.min(RL.length - 1, sl[k - 1] + 1);
+      const tcAt = (R, k) => unitV([R[Math.max(0, k - 1)][0] - R[Math.min(R.length - 1, k + 1)][0], R[Math.max(0, k - 1)][1] - R[Math.min(R.length - 1, k + 1)][1]]);
+      const segsL = pieces.map((pc, j) => { const i0 = sl[j], i1 = sl[j + 1], sub = RL.slice(i0, i1 + 1).length >= 2 ? RL.slice(i0, i1 + 1) : [RL[i0], RL[Math.min(RL.length - 1, i0 + 1)]];
+        const t1 = j === 0 ? tanOf(RL, 0, 1) : (() => { const t = tcAt(RL, i0); return [-t[0], -t[1]]; })(), t2 = j === pieces.length - 1 ? tanOf(RL, RL.length - 1, -1) : tcAt(RL, i1);
+        return fitBest(sub, t1, t2, 4).b; });
+      newSegs[106].set(run.first, { last: run.last, segs: pieces.map(pc => pc.b) }); newSegs[53].set(run.first, { last: run.last, segs: segsL });
+    }
+    for (const [w, out] of [[106, outB], [53, outL]]) {
+      const sub = O[w][ci], res = []; let k = 0, skip = new Set();
+      for (const [f, r] of newSegs[w]) { let j = f; for (;;) { skip.add(j); if (j === r.last) break; j = (j + 1) % n; } }
+      // walk from a kept segment so a run that wraps round stays in one piece
+      const s0 = kept.indexOf(true);
+      for (let j = 0; j < n; j++) { k = (s0 + j) % n; if (newSegs[w].has(k)) newSegs[w].get(k).segs.forEach(b => res.push([b[0], b[1], b[2], b[3], 'C'])); if (!skip.has(k)) res.push(sub[k].map(x => Array.isArray(x) ? x.slice() : x)); }
+      out.push(res);
+    }
+  }
+  // loops the letter did not have: fitted as a pair
+  const restB = atB.filter((_, i) => !used[106].has(i)), restL = atL.filter((_, i) => !used[53].has(i));
+  if (restB.length !== restL.length) return null;
+  let extraB = [], extraL = [];
+  if (restB.length) { const r = pairFit(restB, restL, opts); if (!r.ok) return null; extraB = parsePath(r.black); extraL = parsePath(r.light); }
+  const allB = outB.concat(extraB), allL = outL.concat(extraL);
+  // every contour turned by its nesting (outer anticlockwise, counters clockwise), the same at both weights
+  const flatB = allB.map(sub => sub.flatMap(sg => [0, 0.5].map(t => bezAt(sg.slice(0, 4), t))));
+  const rev = sub => sub.slice().reverse().map(sg => [sg[3], sg[2], sg[1], sg[0], sg[4]]);
+  allB.forEach((sub, i) => { const depth = flatB.filter((f, j) => j !== i && inPoly(flatB[i][0], f)).length, ccw = area(flatB[i]) > 0;
+    if (ccw !== (depth % 2 === 0)) { allB[i] = rev(sub); allL[i] = rev(allL[i]); } });
+  const black = serializePath(allB), light = serializePath(allL), chk = sameSkeleton(black, light);
+  if (!chk.ok) return null;
+  return { ok: true, black, light, neat: opts.neat == null ? 0.4 : opts.neat, dev: 0, spliced: true, points: allB.reduce((k, x) => k + x.length, 0), loops: allB.length, counters: 0 };
 }
 // Two sets of outline loops (Black and Light, same count and nesting, as from waterLoops) into
 // a pair of masters with the same points: loops paired by depth and centre, points paired by
@@ -3428,7 +3537,7 @@ function tidyGlyph(ch) {
 // The spine of a creation, for drawing: every pour's centreline, every drop's centre, the threads.
 function waterSpine(m, s = 106) {
   const bodies = waterBodies(m, s);
-  return bodies.map(b => ({ kind: b.kind, pts: b.pts.map(p => [p[0], p[1], p[2]]) }));
+  return bodies.filter(b => !b.glyph).map(b => ({ kind: b.kind, pts: b.pts.map(p => [p[0], p[1], p[2]]) }));
 }
 const waterFns = {};
 function waterOutline(g, s) {
@@ -3461,7 +3570,7 @@ return {
   BUILTIN_GLYPHS, sideOf, setLigatures, ligate, ligatureList, LIGA, tidyPair, tidyGlyph, inTextOf, chooseForms, isArchived, formOf, baseOfForm,
   shapeBody, flattenShapePath, pourSpine, pairFit, loopArea, inPoly, WATER, waterK, waterBodies, waterLoops, waterPath, waterInterpret, waterSpine, waterOutline,
   TILE, strokeDrops, dropsOutline, spinePath, junctions, webs, simplifyPath, simplifyPair, polishPath, POLISH, NONZERO, EXT_DESC, describeGlyph, CAP, newGlyphs, newGlyphFor, allChars, fillRule, spareChars, extraChars,
-  cutDist, cutContours, fieldContours,
+  cutDist, cutContours, fieldContours, waterSplice,
   BAKED, setDoc, getDoc, serializePath, masterPair, basePath, applyEdits, editAt, TM, applyOps, outline, nearestOnPath,
   normalizeSVGPath, toFontUnits, translatePath, sameSkeleton, RULES,
   SRC, REF22, REF28, thinRatio, contrastK, CONTRAST, SLANT, SL,

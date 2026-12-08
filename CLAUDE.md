@@ -191,6 +191,17 @@ something acts on it; `settleCut` turns it into `{ loops }`, the outline of what
 then smooth those loops (Shape up makes a nearly elliptical hole a true 64-point ellipse). The thickness slider in Create only redraws the
 water roughly while dragging (`quickStem`), other rooms once a frame; the full redraw is on
 release.
+**Points and Water, one room** (8 December): the Create tab is gone from the bar (the room still
+exists as `S.room === 'Create'`, shown under Glyphs); a Points / Water switch (W) sits at the
+start of both tool bars. Water calls `AquaCreate.fromGlyph(ch)`: the letter's outlines at 53 / 78 /
+106 become a locked `{ type: 'glyph' }` shape (engine `glyphRings`, polygon distance, piecewise
+blend). `waterInterpret` then uses `waterSplice`: segments of the original outline that still lie
+on the water's edge at both weights are kept verbatim, only the changed runs are refitted
+(`fitRun` at Black, replayed by arc length at Light), new loops go through `pairFit`, contours are
+turned by nesting. "Put it back" → `D.setWaterMaster` (masters, source 'water', point edits
+cleared) → back to Points. **Grow / shrink** (B, `swellAt` in editor.js) moves points along the
+outward normal with a (1 − r²/R²)² falloff, each master scaled by its stem. **Regular is a third
+edit layer** (`v.regular`, engine `editAt`): the editor edits the master on screen.
 **Tidy anywhere:** `tidyPair(ch, neat)` / `tidyGlyph(ch)` in the engine redraw any glyph with
 `waterFit` (both weights sampled by Black's arc length, straight stretches kept straight);
 `D.tidy(ch)` makes a 'tidied' master pair (or a poured glyph's masters) and clears its point

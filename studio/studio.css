@@ -432,3 +432,5 @@ kbd { font: 11px/1 -apple-system, Inter, Helvetica, sans-serif; background: var(
 .swellcur { fill: color-mix(in srgb, var(--blue) 8%, transparent); stroke: var(--blue); pointer-events: none; }
 .swellcur.shrink { stroke: var(--bad); fill: color-mix(in srgb, var(--bad) 8%, transparent); }
 .canvas.tool-swell { cursor: none; }
+.tools .modeseg { align-self: center; margin: 0 2px; flex: none; }
+.tools .modeseg b { padding: 4px 10px; font-size: 12px; }
