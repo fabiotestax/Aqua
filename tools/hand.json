@@ -1,19 +1,42 @@
 {
   "_about": "Fabio's own verdicts on the set. The health score measures execution; this measures whether a glyph is Aqua yet. A glyph listed under not_aqua is red regardless of its geometry score. Edit this file by hand or from the Studio.",
-  "_updated": "2026-09-19",
+  "_updated": "2026-12-08",
   "not_aqua": {
-    "k": "wrong or still not there",
-    "l": "wrong or still not there",
-    "s": "wrong or still not there",
-    "v": "wrong or still not there",
-    "w": "wrong or still not there",
-    "x": "wrong or still not there",
-    "y": "wrong or still not there",
-    "B.cap": "wrong or still not there",
-    "comma": "wrong or still not there"
+    "e": "wrong or still not there (Fabio, 7 Dec 2026)",
+    "k": "wrong or still not there (Fabio, 7 Dec 2026)",
+    "q": "wrong or still not there (Fabio, 7 Dec 2026)",
+    "v": "wrong or still not there (Fabio, 7 Dec 2026)",
+    "z": "wrong or still not there (Fabio, 7 Dec 2026)",
+    "B.cap": "wrong or still not there (Fabio, 7 Dec 2026)",
+    "comma": "wrong or still not there (Fabio, 7 Dec 2026)"
   },
-  "check": {
-    "o": "counter looked missing on the 2026-09-19 sheet — was a renderer fill-rule bug, outline has its counter; confirm on the corrected sheet"
-  },
-  "approved": {}
+  "check": {},
+  "approved": {
+    "a": "good (Fabio, 7 Dec 2026)",
+    "b": "good (Fabio, 7 Dec 2026)",
+    "c": "good (Fabio, 7 Dec 2026)",
+    "d": "approved reshaped: the o plus a stem, soft foot, round top (8 Dec 2026)",
+    "f": "good (Fabio, 7 Dec 2026)",
+    "g": "good (Fabio, 7 Dec 2026)",
+    "h": "good (Fabio, 7 Dec 2026)",
+    "i": "good (Fabio, 7 Dec 2026)",
+    "j": "good (Fabio, 7 Dec 2026)",
+    "l": "good (Fabio, 7 Dec 2026)",
+    "m": "good (Fabio, 7 Dec 2026)",
+    "n": "good (Fabio, 7 Dec 2026)",
+    "o": "good (Fabio, 7 Dec 2026)",
+    "p": "good (Fabio, 7 Dec 2026)",
+    "r": "good (Fabio, 7 Dec 2026)",
+    "t": "good (Fabio, 7 Dec 2026)",
+    "u": "good (Fabio, 7 Dec 2026)",
+    "w": "good (Fabio, 7 Dec 2026)",
+    "x": "good (Fabio, 7 Dec 2026)",
+    "y": "good (Fabio, 7 Dec 2026)",
+    "s": "approved reshaped: two s taking turns, round top first (7 Dec 2026)",
+    "s.alt": "approved: the second s (7 Dec 2026)",
+    "three": "approved reshaped: after the g, round top, tapered tail (7 Dec 2026)",
+    "at": "approved: the new @ (7 Dec 2026)",
+    "asterisk": "approved: version A (8 Dec 2026)",
+    "ampersand": "okay: version B (8 Dec 2026)"
+  }
 }
