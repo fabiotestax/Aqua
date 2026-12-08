@@ -2204,6 +2204,11 @@ function applyEdits(d, light, black, t, ops) {
       else prev[2] = [prev[0][0] + 2 * (np[0] - prev[0][0]) / 3, prev[0][1] + 2 * (np[1] - prev[0][1]) / 3];
       if (cur[4] === 'L') cur[2] = [np[0] + 2 * (cur[3][0] - np[0]) / 3, np[1] + 2 * (cur[3][1] - np[1]) / 3];
       if (prev[4] === 'L') prev[1] = [prev[0][0] + (np[0] - prev[0][0]) / 3, prev[0][1] + (np[1] - prev[0][1]) / 3];
+      // a handle pulled on its own: 'ho' moves the handle leaving this point, 'hi' the one
+      // arriving at it. Offsets, not positions, so they ride along with any later change.
+      const hb = (k) => { const a = (el && el[k]) || [0, 0], c = (eb && eb[k]) || [0, 0]; return [a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t]; };
+      if (cur[4] === 'C') { const o = hb('ho'); cur[1] = [cur[1][0] + o[0], cur[1][1] + o[1]]; }
+      if (prev[4] === 'C') { const o = hb('hi'); prev[2] = [prev[2][0] + o[0], prev[2][1] + o[1]]; }
     }
   }
   return serializePath(subs);

@@ -63,7 +63,17 @@ function used(ch) { const g = entry(ch); return g ? g.use || 0 : 0; }
 const has = o => o && Object.keys(o).length > 0;
 function hasEdits(ch, i) { const v = i == null ? null : variants(ch)[i]; if (v) return has(v.light) || has(v.black) || !!(v.ops && v.ops.length); return variants(ch).some(x => has(x.light) || has(x.black) || (x.ops && x.ops.length)); }
 function edit(ch, i, node, which) { const v = variant(ch, i); const side = v[which] || (v[which] = {}); return side[node] || (side[node] = { d: [0, 0], r: 1 }); }
-function clean(v) { for (const w of ['light', 'black']) for (const k in v[w]) { const e = v[w][k]; if (Math.abs(e.d[0]) < 1e-9 && Math.abs(e.d[1]) < 1e-9 && Math.abs((e.r ?? 1) - 1) < 1e-9) delete v[w][k]; } }
+const zero2 = a => !a || (Math.abs(a[0]) < 1e-9 && Math.abs(a[1]) < 1e-9);
+function clean(v) { for (const w of ['light', 'black']) for (const k in v[w]) { const e = v[w][k]; if (zero2(e.hi)) delete e.hi; if (zero2(e.ho)) delete e.ho; if (zero2(e.d) && Math.abs((e.r ?? 1) - 1) < 1e-9 && !e.hi && !e.ho) delete v[w][k]; } }
+// Pull one handle of a point (side 'in' or 'out') by (dx, dy), and optionally its partner by
+// (odx, ody) so a smooth point stays smooth. Stored as offsets, so nothing underneath is lost.
+function moveHandles(ch, i, node, moves, which = 'both', settle = true) {
+  for (const w of which === 'both' ? ['light', 'black'] : [which]) { const e = edit(ch, i, node, w);
+    for (const [side, dx, dy] of moves) { const k = side === 'in' ? 'hi' : 'ho', o = e[k] || [0, 0]; e[k] = [o[0] + dx, o[1] + dy]; } }
+  clean(variant(ch, i));
+  if (settle) commit(`Pull a handle of point ${node + 1} of ${ch}`); else live();
+}
+function resetHandles(ch, i, node) { const v = variant(ch, i); for (const w of ['light', 'black']) { const e = v[w][node]; if (e) { delete e.hi; delete e.ho; } } clean(v); commit(`Reset the handles of point ${node + 1} of ${ch}`); }
 // Move a node by (dx, dy) — in both weights, or in one.
 function nudge(ch, i, node, dx, dy, which = 'both', settle = true) {
   for (const w of which === 'both' ? ['light', 'black'] : [which]) { const e = edit(ch, i, node, w); e.d = [e.d[0] + dx, e.d[1] + dy]; }
@@ -201,5 +211,5 @@ return { init, get, commit, live, undo, redo, canUndo, canRedo, lastLabel, dirty
          setFromInk, setShape, setKern, resetSpacing, spacingChanges, spacing: spacingDoc,
          newGlyphs, addNewGlyph, updateNewGlyph, setStrokes, removeNewGlyph,
          insertNode, deleteNodes, hasOps, nudgeMany, categories, setCategories, categoryOf, setCategory,
-         extras, addExtra, addExtras, removeExtra, addContours, clip, DEFAULT_CATEGORIES };
+         extras, addExtra, addExtras, removeExtra, moveHandles, resetHandles, addContours, clip, DEFAULT_CATEGORIES };
 });

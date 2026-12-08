@@ -11,7 +11,7 @@ const GUIDES = [['Tall letters', 751], ['Capitals', 715], ['Small letters', 521]
 const guidesFor = ch => GUIDES.map(([n, y]) => n === 'Middle' ? [n, Math.round(0.515 * (ch === 'B' ? 715 : 521))] : [n, y]);
 const SNAP_Y = [751, 715, 528, 521, 7, 0, -7, -230];
 const ed = { tool: 'select', sel: new Set(), linked: true, compare: false, variant: 0, zoom: 1, pan: [0, 0], glyph: null, view: null,
-             space: false, marquee: null, measure: null, ghosts: true, context: 'no', marks: true };
+             space: false, marquee: null, measure: null, ghosts: true, context: 'no', marks: true, preview: false };
 const r1 = v => Math.round(v * 10) / 10, r0 = v => Math.round(v);
 const ICON = {
   select: '<svg viewBox="0 0 20 20"><path d="M4 3l12 7-5 1-3 5z"/></svg>',
@@ -32,6 +32,21 @@ const which = s => ed.linked ? 'both' : (s < 80 ? 'light' : 'black');
 const whichName = s => ed.linked ? 'both weights' : (s < 80 ? 'Light only' : 'Black only');
 function flatNodes(d) { const out = []; E.parsePath(d).forEach((sub, si) => sub.forEach((seg, j) => out.push({ p: seg[0], sub: si, first: j === 0 }))); return out; }
 function outlineNow(ch, s) { return E.outline(ch, s, ed.variant); }
+// Each point's two handles as the outline has them now: 'out' leaves the point along the next
+// segment, 'in' arrives along the previous one. A straight segment has no handle on that side.
+function handlesOf(d) { const out = []; E.parsePath(d).forEach(sub => { const n = sub.length; sub.forEach((seg, j) => { const prev = sub[(j + n - 1) % n];
+  out.push({ p: seg[0], out: seg[4] === 'C' ? seg[1] : null, in: prev[4] === 'C' ? prev[2] : null }); }); }); return out; }
+function handlesSVG(d, v) {
+  if (ed.preview || !ed.sel.size || ed.sel.size > 12) return '';
+  const H = handlesOf(d), R = 5 / v.k, SW = 1.3 / v.k;
+  return [...ed.sel].map(i => { const h = H[i]; if (!h) return ''; return ['in', 'out'].map(side => h[side] ? `<line class="hline" x1="${r1(h.p[0])}" y1="${r1(h.p[1])}" x2="${r1(h[side][0])}" y2="${r1(h[side][1])}" style="stroke-width:${r1(SW)}"/><rect class="handle" data-i="${i}" data-side="${side}" x="${r1(h[side][0] - R)}" y="${r1(h[side][1] - R)}" width="${r1(2 * R)}" height="${r1(2 * R)}" style="stroke-width:${r1(SW)}"/>` : '').join(''); }).join('');
+}
+function togglePreview() {
+  ed.preview = !ed.preview;
+  const cv = document.getElementById('canvas'); if (cv) cv.classList.toggle('clean', ed.preview);
+  const b = document.getElementById('previewbtn'); if (b) { b.classList.toggle('on', ed.preview); b.innerHTML = ed.preview ? 'Back to editing' : 'Preview'; }
+  redrawCanvas();
+}
 function outlineBefore(ch, s) { const keep = E.getDoc(); E.setDoc(null); const d = E.outline(ch, s); E.setDoc(keep); return d; }
 function where(p) { for (const [n, y] of GUIDES) if (n !== 'Middle' && Math.abs(p[1] - y) <= 12) return 'on ' + n; if (Math.abs(p[1] - 528) <= 12) return 'just over Small letters'; if (Math.abs(p[1] + 7) <= 12) return 'just under the Baseline'; return null; }
 const selList = () => [...ed.sel].sort((a, b) => a - b);
@@ -66,7 +81,8 @@ function room(root) {
       <h6 style="margin-top:18px">Category</h6>
       <select class="sel" id="cat">${cats.map(c => `<option ${D.categoryOf(ch) === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
     </aside>
-    <div class="canvas ${ed.space ? 'grab' : ''} tool-${ed.tool}" id="canvas">${canvasSVG(ch, s, d, nodes, g)}
+    <div class="canvas ${ed.space ? 'grab' : ''} ${ed.preview ? 'clean' : ''} tool-${ed.tool}" id="canvas">${canvasSVG(ch, s, d, nodes, g)}
+      <button class="previewbtn ${ed.preview ? 'on' : ''}" id="previewbtn" title="See the letter big and clean, without points or guides (P)">${ed.preview ? 'Back to editing' : 'Preview'}</button>
       <div class="crumb"><b>${shown(ch)}</b>${ed.variant ? ' · ' + esc(vars[ed.variant].name) : ''} &nbsp;·&nbsp; ${E.weightName(s)} &nbsp;·&nbsp; ${nodes.length} points &nbsp;·&nbsp; ${A().KIND[g.kind].toLowerCase()}${D.hasMaster(ch) ? (E.masterPair(ch).source === 'simplified' ? ' · redrawn with fewer points' : ' · drawing brought in') : ''}</div>
       ${guidesFor(ch).map(([n, y]) => `<div class="pill ${n === 'Middle' ? 'faint' : ''}" data-y="${y}">${n}</div>`).join('')}
       <div class="hint" id="hint">${hintFor()}</div>
@@ -103,7 +119,7 @@ function room(root) {
   positionPills();
 }
 function hintFor() {
-  return { select: ed.sel.size ? `${ed.sel.size} selected · drag to move · arrows nudge · Backspace removes` : 'click a point · Shift adds · drag a rectangle · Space + drag looks around',
+  return { select: ed.sel.size ? `${ed.sel.size} selected · drag to move · drag a small square to pull a handle · P previews` : 'click a point · Shift adds · drag a rectangle · Space + drag looks around',
            addpoint: 'click on the outline to add a point', move: 'drag anywhere to move the whole letter',
            nudge: 'arrow keys move the selection one unit, Shift for ten', measure: 'drag between two places' }[ed.tool] || '';
 }
@@ -144,7 +160,7 @@ function canvasSVG(ch, s, d, nodes, g) {
   return `<svg viewBox="${r1(v.x)} ${r1(-(v.y + v.h))} ${r1(v.w)} ${r1(v.h)}" preserveAspectRatio="xMidYMid meet" id="cv">
     <defs><pattern id="dots" width="40" height="40" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="${r1(1.1 / v.k)}" fill="var(--dots)"/></pattern></defs>
     <g transform="scale(1,-1)" id="flip">
-      <rect x="${r1(v.x - far)}" y="${r1(v.y - far)}" width="${r1(v.w + 2 * far)}" height="${r1(v.h + 2 * far)}" fill="url(#dots)"/>
+      <rect class="dotsbg" x="${r1(v.x - far)}" y="${r1(v.y - far)}" width="${r1(v.w + 2 * far)}" height="${r1(v.h + 2 * far)}" fill="url(#dots)"/>
       ${guidesFor(ch).map(([n, y]) => `<line class="guide ${y === 0 ? 'base' : ''} ${n === 'Middle' ? 'mid' : ''}" x1="${r1(v.x - far)}" x2="${r1(v.x + v.w + far)}" y1="${y}" y2="${y}" style="stroke-width:${r1((y === 0 ? 1.5 : 1) / v.k)}"/>`).join('')}
       <line class="boxline" x1="${r1(-g.lsb)}" x2="${r1(-g.lsb)}" y1="-260" y2="790" style="stroke-width:${r1(1 / v.k)}"/>
       <line class="boxline" x1="${r1(g.w + g.rsb)}" x2="${r1(g.w + g.rsb)}" y1="-260" y2="790" style="stroke-width:${r1(1 / v.k)}"/>
@@ -154,6 +170,7 @@ function canvasSVG(ch, s, d, nodes, g) {
       <g id="snaps"></g>
       <g id="dark">${dark.map(i => nodes[i] ? `<circle class="darkhalo" cx="${r1(nodes[i].p[0])}" cy="${r1(nodes[i].p[1])}" r="${r1(0.9 * s)}"/>` : '').join('')}</g>
       <g id="marks">${marks.map(m => nodes[m.node] ? `<g class="mark ${m.code}" data-node="${m.node}"><circle cx="${r1(nodes[m.node].p[0])}" cy="${r1(nodes[m.node].p[1])}" r="${r1(16 / v.k)}" class="markhalo"/><circle cx="${r1(nodes[m.node].p[0])}" cy="${r1(nodes[m.node].p[1])}" r="${r1(4 / v.k)}" class="markdot"/><title>${m.text}</title></g>` : '').join('')}</g>
+      <g id="hlines">${handlesSVG(d, v)}</g>
       <g id="nodes">${nodes.map((n, i) => `<circle class="node ${n.first ? 'start' : ''} ${ed.sel.has(i) ? 'sel' : ''}" data-i="${i}" cx="${r1(n.p[0])}" cy="${r1(n.p[1])}" r="${r1(ed.sel.has(i) ? R * 1.2 : R)}" style="stroke-width:${r1(SW)}"/>`).join('')}</g>
       ${mq ? `<rect class="marquee" x="${r1(Math.min(mq.x0, mq.x1))}" y="${r1(Math.min(mq.y0, mq.y1))}" width="${r1(Math.abs(mq.x1 - mq.x0))}" height="${r1(Math.abs(mq.y1 - mq.y0))}" style="stroke-width:${r1(1 / v.k)}"/>` : ''}
       ${ed.measure ? measureSVG(v) : ''}
@@ -179,6 +196,7 @@ function updateLive() {
   const d = outlineNow(ch, s), nodes = flatNodes(d);
   const skin = document.getElementById('skin'); if (skin) skin.setAttribute('d', d);
   document.querySelectorAll('#nodes .node').forEach((c, i) => { if (nodes[i]) { c.setAttribute('cx', r1(nodes[i].p[0])); c.setAttribute('cy', r1(nodes[i].p[1])); } });
+  const hl = document.getElementById('hlines'); if (hl && ed.view) hl.innerHTML = handlesSVG(d, ed.view);
   document.querySelectorAll('.preview .box').forEach(box => { box.innerHTML = glyphSVG(ch, s, { box: 'metrics', d }); });
   const pos = document.getElementById('selpos'); if (pos && ed.sel.size === 1) { const n = nodes[selList()[0]]; if (n) pos.textContent = `x ${r0(n.p[0])} · y ${r0(n.p[1])}`; }
   const nd = document.getElementById('selnudge'); if (nd && ed.sel.size === 1) nd.textContent = nudgedText(ch, selList()[0]);
@@ -239,6 +257,7 @@ function showSnaps(lines) {
 function bindCanvas() {
   const svg = document.getElementById('cv'), cv = document.getElementById('canvas'); if (!svg) return;
   const { S } = A();
+  const pb = document.getElementById('previewbtn'); if (pb) pb.onclick = () => togglePreview();
   let drag = null;
   svg.onpointerdown = e => {
     if (e.button === 1) e.preventDefault();
@@ -246,6 +265,15 @@ function bindCanvas() {
     const p = toUnits(e);
     if (ed.space || e.button === 1) { drag = { kind: 'pan', start: [e.clientX, e.clientY], pan: ed.pan.slice() }; svg.setPointerCapture(e.pointerId); return; }
     if (e.button !== 0) return;
+    if (ed.preview) return;
+    const hnd = e.target.closest('.handle');
+    if (hnd) { const i = +hnd.dataset.i, side = hnd.dataset.side, h = handlesOf(outlineNow(ch, s))[i];
+      drag = { kind: 'handle', i, side, start: p, base: h[side].slice(), moved: false };
+      // a smooth point (its two handles in one line) stays smooth: the other handle turns with it; Alt breaks it
+      const other = h[side === 'in' ? 'out' : 'in'];
+      if (other) { const a = [h[side][0] - h.p[0], h[side][1] - h.p[1]], b = [other[0] - h.p[0], other[1] - h.p[1]], la = Math.hypot(...a), lb = Math.hypot(...b);
+        drag.smooth = la > 1e-6 && lb > 1e-6 && (a[0] * b[0] + a[1] * b[1]) / (la * lb) < -0.985; }
+      svg.setPointerCapture(e.pointerId); e.preventDefault(); return; }
     if (mark) { const i = +mark.dataset.node; ed.sel = new Set([i]); redrawCanvas(); renderInspector(); return; }
     if (ed.tool === 'move') { drag = { kind: 'all', start: p, applied: [0, 0], n: flatNodes(outlineNow(ch, s)).length }; }
     else if (ed.tool === 'measure') { drag = { kind: 'measure' }; ed.measure = { a: p, b: p }; }
@@ -259,6 +287,7 @@ function bindCanvas() {
       if (e.shiftKey) { if (ed.sel.has(i)) ed.sel.delete(i); else ed.sel.add(i); }
       else if (!ed.sel.has(i)) ed.sel = new Set([i]);
       document.querySelectorAll('#nodes .node').forEach((c, j) => c.classList.toggle('sel', ed.sel.has(j)));
+      const hl = document.getElementById('hlines'); if (hl) hl.innerHTML = handlesSVG(outlineNow(ch, s), ed.view);
       renderInspector();
       const nodes = flatNodes(outlineNow(ch, s));
       if (ed.sel.has(i)) drag = { kind: 'nodes', i, start: p, base: nodes[i].p.slice(), moved: false, total: [0, 0] };
@@ -273,6 +302,17 @@ function bindCanvas() {
     const ch = S.glyph, s = S.stem, w = which(s);
     if (drag.kind === 'pan') { ed.pan = [drag.pan[0] - (e.clientX - drag.start[0]) / ed.view.k, drag.pan[1] + (e.clientY - drag.start[1]) / ed.view.k]; setView(); return; }
     const p = toUnits(e);
+    if (drag.kind === 'handle') {
+      const h = handlesOf(outlineNow(ch, s))[drag.i]; if (!h || !h[drag.side]) return;
+      const want = [drag.base[0] + (p[0] - drag.start[0]), drag.base[1] + (p[1] - drag.start[1])];
+      if (e.shiftKey) { const dx = want[0] - h.p[0], dy = want[1] - h.p[1]; if (Math.abs(dx) > Math.abs(dy)) want[1] = h.p[1]; else want[0] = h.p[0]; }   // Shift keeps it level or upright
+      const cur = h[drag.side], moves = [[drag.side, want[0] - cur[0], want[1] - cur[1]]];
+      const oside = drag.side === 'in' ? 'out' : 'in', other = h[oside];
+      if (drag.smooth && !e.altKey && other) { const u = [want[0] - h.p[0], want[1] - h.p[1]], lu = Math.hypot(...u), lo = Math.hypot(other[0] - h.p[0], other[1] - h.p[1]);
+        if (lu > 1e-6) { const tgt = [h.p[0] - u[0] / lu * lo, h.p[1] - u[1] / lu * lo]; moves.push([oside, tgt[0] - other[0], tgt[1] - other[1]]); } }
+      if (moves.some(m => Math.abs(m[1]) > 1e-3 || Math.abs(m[2]) > 1e-3)) { D.moveHandles(ch, ed.variant, drag.i, moves, w, false); drag.moved = true; updateLive(); }
+      return;
+    }
     if (drag.kind === 'nodes') {
       const nodes = flatNodes(outlineNow(ch, s));
       const want = [drag.base[0] + (p[0] - drag.start[0]), drag.base[1] + (p[1] - drag.start[1])];
@@ -294,6 +334,7 @@ function bindCanvas() {
     if (!drag) return;
     const ch = S.glyph, s = S.stem; const dr = drag; drag = null; showSnaps([]);
     try { svg.releasePointerCapture(e.pointerId); } catch {}
+    if (dr.kind === 'handle') { if (dr.moved) { D.commit(`Pull a handle of point ${dr.i + 1} of ${ch}`); renderInspector(); } return; }
     if (dr.kind === 'nodes' && dr.moved) D.commit(ed.sel.size > 1 ? `Move ${ed.sel.size} points of ${ch}` : `Move point ${dr.i + 1} of ${ch}`);
     else if (dr.kind === 'all' && (dr.applied[0] || dr.applied[1])) D.commit(`Move ${ch}`);
     else if (dr.kind === 'marquee') {
@@ -311,6 +352,10 @@ function bindCanvas() {
 }
 
 // ── inspector ──
+function handleText(ch, i) {
+  const st = D.nodeState(ch, ed.variant, i), pulled = ['light', 'black'].some(w => st[w] && (st[w].hi || st[w].ho));
+  return pulled ? `pulled by hand · <a href="#" data-act="resethandles">reset</a>` : 'as drawn · drag the small squares';
+}
 function nudgedText(ch, i) {
   const st = D.nodeState(ch, ed.variant, i);
   const one = e => e && (e.d[0] || e.d[1]) ? `${r0(e.d[0])}, ${r0(e.d[1])}` : null;
@@ -349,6 +394,7 @@ function renderInspector() {
       <h6>Point ${list[0] + 1} of ${nodes.length}${where(one.p) ? ' · ' + where(one.p) : ''}</h6>
       <div class="kv"><span>Position</span><span id="selpos">x ${r0(one.p[0])} · y ${r0(one.p[1])}</span></div>
       <div class="kv"><span>Moved</span><span><span id="selnudge">${nudgedText(ch, list[0])}</span> · <a href="#" data-act="resetnode">reset to grid</a></span></div>
+      <div class="kv"><span>Handles</span><span>${handleText(ch, list[0])}</span></div>
       <div class="row" style="margin:8px 0 2px"><label>Roundness</label><input type="range" min="0.5" max="1.6" step="0.02" value="${rNow}" id="round"><div class="v">${(+rNow).toFixed(2)}</div></div>
       ${ed.tool === 'nudge' ? `<div class="pad" id="pad"><b data-n="0,1">↑</b><b data-n="-1,0">←</b><b data-n="0,-1">↓</b><b data-n="1,0">→</b><small>one unit · Shift for ten</small></div>` : '<p class="small sub" style="margin:6px 0 0">Arrows move it, Shift for ten. Backspace removes it. Tab picks the next.</p>'}
       <div class="btn" data-act="delpts" style="margin-top:8px">Remove this point</div>
@@ -413,6 +459,7 @@ function renderInspector() {
     const act = el.dataset.act;
     if (el.classList.contains('off')) return;
     if (act === 'resetnode') D.resetNode(ch, ed.variant, list[0]);
+    if (act === 'resethandles') D.resetHandles(ch, ed.variant, list[0]);
     else if (act === 'resetsel') { for (const i of list) { const v = D.variant(ch, ed.variant); delete v.light[i]; delete v.black[i]; } D.commit(`Reset ${list.length} points of ${ch}`); }
     else if (act === 'delpts') { deleteSelection(); }
     else if (act === 'rotate') transformSel('rotate', +insp.querySelector('#rot').value);
@@ -468,6 +515,7 @@ function keydown(e) {
   if (e.key === ' ' && !e.repeat) { ed.space = true; const cv = document.getElementById('canvas'); if (cv) cv.classList.add('grab'); return true; }
   if (arrows[e.key] && ed.sel.size) { const m = e.shiftKey ? 10 : 1; nudgeSel(arrows[e.key][0] * m, arrows[e.key][1] * m); return true; }
   if (e.key === 'Tab' && n) { const cur = ed.sel.size ? Math.max(...ed.sel) : -1; ed.sel = new Set([((cur + (e.shiftKey ? -1 : 1)) + n) % n]); redrawCanvas(); renderInspector(); return true; }
+  if ((e.key === 'p' || e.key === 'P') && !e.metaKey && !e.ctrlKey) { togglePreview(); return true; }
   if (e.key === 'Escape') { if (ed.sel.size || ed.measure) { ed.sel = new Set(); ed.measure = null; redrawCanvas(); renderInspector(); } return true; }
   if ((e.key === 'Backspace' || e.key === 'Delete') && ed.sel.size) { deleteSelection(); return true; }
   if (mod && e.key.toLowerCase() === 'a') { ed.sel = new Set(Array.from({ length: n }, (_, i) => i)); redrawCanvas(); renderInspector(); return true; }

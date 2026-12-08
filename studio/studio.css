@@ -294,6 +294,21 @@ details.rules .kv { margin: 6px 0 0; }
 .key-cell { white-space: nowrap; width: 1%; }
 kbd { font: 11px/1 -apple-system, Inter, Helvetica, sans-serif; background: var(--tile); border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: 5px; padding: 3px 6px; color: var(--ink); white-space: nowrap; }
 
+/* handles of the selected points */
+.canvas .hline { stroke: var(--blue); stroke-opacity: .55; pointer-events: none; }
+.canvas .handle { fill: var(--panel); stroke: var(--blue); cursor: grab; }
+.canvas .handle:hover { fill: var(--blue); }
+/* Preview: the letter alone, big and clean */
+.canvas .hint { top: 50px; }
+.previewbtn { position: absolute; right: 16px; top: 12px; z-index: 3; border: 1px solid var(--line); background: var(--glass); backdrop-filter: blur(10px); color: var(--ink); border-radius: 9px; padding: 6px 12px; font: inherit; font-size: 12px; cursor: pointer; }
+.previewbtn.on { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.canvas.clean { background: var(--paper); }
+.canvas.clean #nodes, .canvas.clean #hlines, .canvas.clean #marks, .canvas.clean #dark, .canvas.clean #snaps, .canvas.clean #ghosts,
+.canvas.clean .guide, .canvas.clean .boxline, .canvas.clean .dotsbg, .canvas.clean .before, .canvas.clean .measure, .canvas.clean .marquee,
+.canvas.clean .pill, .canvas.clean .crumb, .canvas.clean .hint, .canvas.clean .tools, .canvas.clean .preview { display: none; }
+.canvas.clean .skin { fill: var(--ink); fill-opacity: 1; stroke: none; }
+.canvas.clean svg { cursor: default; }
+
 /* ── phones and narrow windows ─────────────────────────────────────────────
    Below 820px the Studio becomes one column that scrolls: the top bar wraps (the rooms
    become a strip you can swipe), the letter you edit comes first at a fixed height, then
@@ -328,6 +343,7 @@ kbd { font: 11px/1 -apple-system, Inter, Helvetica, sans-serif; background: var(
   .main, .main.wide { padding: 18px 14px 40px; overflow: visible; max-width: none; }
 
   .canvas .hint, .preview { display: none; }
+  .previewbtn { top: auto; bottom: 74px; right: 10px; }
   .crumb { left: 12px; top: 10px; font-size: 12px; right: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pill { left: 10px; font-size: 10px; }
   .tools { left: 50%; bottom: 10px; max-width: calc(100% - 16px); overflow-x: auto; scrollbar-width: none; }
