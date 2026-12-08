@@ -352,3 +352,18 @@ Same day, Fabio: "why did you keep these squared corners on both ends?" The flat
 old cut-end rule and do not belong to the water face. Both ends are now cut across with each
 corner rounded at 0.48 of the stroke's width there (the fluid style's terminal, ST.term), so the
 ends read nearly round; same commands at both weights (38 curves).
+
+## 8 December 2026: the drafts become official
+
+Fabio: "include these latest versions as an official variation of the glyphs… adapt to light
+regular bold, and save everything." The 29 drawings on the plate (e k M, B D G K N P Q R V W Z
+S, ? & £ +, 0–9) are now the glyphs' drawings in text and in the font (`OFFICIAL` in the
+engine); each earlier drawing stays as an archived variation that In text can bring back.
+Fixed on the way: the font build took the fill rule from the base glyph, so the Q's counter
+filled in; the N's diagonal was measured along the cap line and with the drop under it came out
+1.4 stems thick (now its thickness across the stroke, 0.86 of the stem at Light, 0.70 at Black);
+Q and W tidied (moved at most 2 and 1.1 units) to clear the health gate's red. The Spacing room
+froze when a letter was set in another drawing (its text matcher looked for the drawing's own
+character); fixed. The font (Light 300, Regular 400, Black 900) builds with every glyph
+interpolating; the gate stays closed on glyphs outside this set (comma, q, s, v, x/z water,
+asterisk…), so it is a draft build.

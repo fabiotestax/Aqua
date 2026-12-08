@@ -87,7 +87,10 @@ const G = {
   // the stems; each acute crotch kept open
   N: s => { const r = R(s), b = bs(s), W = 540, dw = (0.86 - 0.16 * (s - 53) / 53) * b, hJ = 1.5 * s;
     const lo = nrm([W - b - b, -(CAP - hJ)]);                         // the diagonal's underside, from the left stem down to the right stem's foot
-    const L0 = [b, CAP - hJ], D1 = [W - b, 0], U1 = [b + dw, CAP], U2 = isect(U1, lo, [W - b, 0], [0, 1]);
+    // dw is the diagonal's thickness across the stroke (8 December: it was taken along the cap
+    // line, and with the drop hJ under it the diagonal came out 1.4 stems thick: the dark N)
+    const nl = [-lo[1], lo[0]], nn = nl[0] < 0 ? [-nl[0], -nl[1]] : nl;
+    const L0 = [b, CAP - hJ], D1 = [W - b, 0], U1 = [b + Math.max(0.12 * s, (dw - hJ * nn[1]) / nn[0]), CAP], U2 = isect(U1, lo, [W - b, 0], [0, 1]);
     return poly([[0, 0], [b, 0], L0, D1, [W, 0], [W, CAP], [W - b, CAP], U2, U1, [0, CAP]],
                 [r.foot, r.foot, [0.18 * s, 0], [0.3 * s, 0.3], r.foot, r.cap, r.cap, [0.18 * s, 0], [r.cap, 0.3], r.cap]); },
   // V: two diagonals meeting on a small flat vertex, cut flat at the cap, lighter than stems

@@ -218,7 +218,7 @@ await p.click('input[value="rules"]'); await p.click('#nl-go'); await p.waitForT
 ok(await p.evaluate(() => window.AquaEngine.allChars().includes('A') && window.AquaStudio.S.glyph === 'A' && window.AquaEngine.kindOf('A') === 'parametric' && !!document.querySelector('#nodes .node')), 'the A joins the set, drawn by the rules, open for editing');
 ok(await p.evaluate(() => document.querySelector('#matrix .c[data-ch="A"]') !== null && window.AquaStudio.S.health['A'] !== undefined), 'the matrix and the health know the A');
 await p.goto('http://localhost:8000/studio/?room=Health&theme=light', { waitUntil: 'networkidle' }); await p.waitForFunction(() => window.studioReady === true);
-ok(await p.evaluate(() => document.body.innerText.includes('Glyphs in Aqua') && document.body.innerText.includes('Capitals · 2') && document.body.innerText.includes('Numbers · 10') && document.body.innerText.includes('Letters · 26')), 'the Health room counts the set by category');
+ok(await p.evaluate(() => document.body.innerText.includes('Glyphs in Aqua') && document.body.innerText.includes('Capitals · 14') && document.body.innerText.includes('Numbers · 10') && document.body.innerText.includes('Letters · 26')), 'the Health room counts the set by category');
 await p.locator('#newcat').fill('Arrows'); await p.keyboard.press('Enter'); await p.waitForTimeout(200);
 ok(await p.evaluate(() => window.AquaDoc.categories().includes('Arrows') && document.body.innerText.includes('Arrows · 0')), 'a category can be added');
 await p.click('[data-dropx="A"]'); await p.waitForTimeout(200);

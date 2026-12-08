@@ -205,7 +205,7 @@ function Spacing(root) {
     let ti = 0;
     for (let i = 0; i < L.glyphs.length; i++) {
       const gl = L.glyphs[i], g = E.glyph(gl.key, s), b = E.bbox(g.d), tx = +gl.tf.match(/-?[\d.]+/)[0];
-      let space = false; while (text[ti] !== gl.key) { if (text[ti] === ' ') space = true; ti++; } ti++;
+      let space = false; const want = gl.key === E.S_ALT ? 's' : E.baseOfForm(gl.key); while (ti < text.length && text[ti] !== want && text[ti] !== gl.key) { if (text[ti] === ' ') space = true; ti++; } ti++;   // a letter set in another drawing still matches its own character
       const x0 = tx - g.lsb + g.minX, x1 = tx + g.minX + g.w + g.rsb;
       const inkL = tx + b.xmin, inkR = tx + b.xmax;
       const gap = i ? r0(inkL - cells[i - 1].inkR) : null;

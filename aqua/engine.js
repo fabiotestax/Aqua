@@ -1981,7 +1981,16 @@ function ligate(chars) {
 //   { mode: 'one', pick: 'base' | key }       one drawing everywhere, the others archived
 //   { mode: 'turns', picks: ['base', key…] }  they take turns, in that order, through a line
 // A key names a poured variation (doc.newGlyphs). No entry: the glyph as it is.
-function inTextOf(ch) { const t = DOC.inText && DOC.inText[ch]; return t && (t.mode === 'one' || t.mode === 'turns') ? t : null; }
+// The official drawings (Fabio, 8 December 2026): these drafts stand in for their glyphs in
+// text and in the font at every weight; the earlier drawing stays as an archived variation. A
+// document's own In text choice for the glyph wins (pick 'base' to bring the earlier one back).
+const OFFICIAL = { e: 'e.draft3', k: 'k.draft3', M: 'M.draft1',
+  B: 'B.draft3', D: 'D.draft1', G: 'G.draft1', K: 'K.draft1', N: 'N.draft1', P: 'P.draft1', Q: 'Q.draft1', R: 'R.draft1',
+  V: 'V.draft1', W: 'W.draft1', Z: 'Z.draft1', S: 'S.draft4', '?': 'question.draft1', '&': 'ampersand.draft4', '£': 'sterling.draft1', '+': 'plus.draft1',
+  '2': 'two.draft3', '0': 'zero.draft2', '1': 'one.draft2', '3': 'three.draft2', '4': 'four.draft2', '5': 'five.draft3',
+  '6': 'six.draft3', '7': 'seven.draft2', '8': 'eight.draft2', '9': 'nine.draft2' };
+function inTextOf(ch) { const t = (DOC.inText && DOC.inText[ch]) || (OFFICIAL[ch] && BUILTIN_GLYPHS[OFFICIAL[ch]] ? { mode: 'one', pick: OFFICIAL[ch] } : null);
+  return t && (t.mode === 'one' || t.mode === 'turns') ? t : null; }
 function formOf(ch, id) { if (id === 'base' || id == null) return ch; const g = newGlyphs()[id]; return g && g.use !== false && g.ch ? g.ch : ch; }
 function isArchived(ch) {
   const g = newGlyphFor(ch); if (!g || !g.alternateOf) return false;
@@ -1990,7 +1999,6 @@ function isArchived(ch) {
   return t.mode === 'one' ? t.pick !== key : !(t.picks || []).includes(key);
 }
 function chooseForms(chars) {
-  if (!DOC.inText) return chars;
   const seen = {};
   return chars.map((c, i) => {
     const t = inTextOf(c); if (!t) return c;
@@ -2739,7 +2747,7 @@ function simplifyPair(ch, opts) {
 // Characters the rules can already draw but that are not in the set: the digits. A document
 // switches them on one by one (doc.extra) and they join the set like any other letter.
 function spareChars() { return Object.keys(BUILD).filter(c => !ORDER.includes(c)); }
-function extraChars() { const list = [...new Set([...RESHAPE_SHOWN, ...(DOC.extra || BAKED.extra || [])])]; return list.filter(c => BUILD[c] && !ORDER.includes(c)); }
+function extraChars() { const list = [...new Set([...RESHAPE_SHOWN, ...Object.keys(OFFICIAL), ...(DOC.extra || BAKED.extra || [])])]; return list.filter(c => BUILD[c] && !ORDER.includes(c)); }
 // Every character the set can draw: the thirty, the rules switched on, then the new letters in use.
 function allChars() {
   const out = ORDER.split('');
@@ -3842,7 +3850,7 @@ function nodes(d) {
 return {
   METRICS, WEIGHTS, weightName, bearing, kindOf, glyph, parsePath, bbox, nodes, spacing, shapeOf, kernOf, kernPairs,
   RESHAPE, WIND_AS_DRAWN, S_ALT, alternateS, strokeRound,
-  BUILTIN_GLYPHS, sideOf, setLigatures, ligate, ligatureList, LIGA, tidyPair, tidyGlyph, inTextOf, chooseForms, isArchived, formOf, baseOfForm,
+  BUILTIN_GLYPHS, sideOf, setLigatures, ligate, ligatureList, LIGA, tidyPair, tidyGlyph, inTextOf, chooseForms, isArchived, OFFICIAL, formOf, baseOfForm,
   shapeBody, flattenShapePath, pourSpine, pairFit, loopArea, inPoly, WATER, waterK, waterBodies, waterLoops, waterPath, waterInterpret, waterSpine, waterOutline,
   TILE, strokeDrops, dropsOutline, spinePath, junctions, webs, simplifyPath, simplifyPair, polishPath, POLISH, NONZERO, EXT_DESC, describeGlyph, CAP, newGlyphs, newGlyphFor, allChars, fillRule, spareChars, extraChars,
   cutDist, cutContours, fieldContours, waterSplice, glyphStems, glyphOwnTopology,
