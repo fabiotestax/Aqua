@@ -325,6 +325,20 @@ await p.locator('#nl-ch').fill('X'); await p.locator('#nl-name').fill('wave2'); 
 await p.keyboard.press('Control+v'); await p.waitForTimeout(150);
 ok(await p.evaluate(() => window.AquaDoc.newGlyphs().wave2.strokes.length === 2), 'strokes copy and paste between drops letters');
 await p.evaluate(() => { window.AquaDoc.clearAll(); localStorage.clear(); });
+// ── handles: pulled one at a time, kept as offsets, a smooth point stays smooth; and Preview ──
+await p.goto('http://localhost:8000/studio/?room=Glyphs&theme=light&glyph=o&stem=106', { waitUntil: 'networkidle' }); await p.waitForFunction(() => window.studioReady === true);
+await p.evaluate(() => { window.AquaDoc.clearAll(); });
+await p.locator('#nodes .node').nth(1).click(); await p.waitForTimeout(150);
+ok(await p.locator('#hlines .handle').count() === 2, 'a selected point shows its two handles');
+{ const bb = await p.locator('#hlines .handle').first().boundingBox();
+  await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await p.mouse.down(); await p.mouse.move(bb.x + 40, bb.y - 30, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(150); }
+ok(await p.evaluate(() => { const e = window.AquaEngine.getDoc().glyphs.o.variants[0].black[1]; return !!(e && e.hi && e.ho && e.d[0] === 0 && e.d[1] === 0); }), 'pulling a handle stores it as an offset, the point stays put, and the smooth partner turns with it');
+await p.keyboard.press('Control+z'); await p.waitForTimeout(150);
+ok(await p.evaluate(() => !window.AquaEngine.getDoc().glyphs.o || !Object.keys(window.AquaEngine.getDoc().glyphs.o.variants[0].black).length), 'undo takes the handle back');
+await p.keyboard.press('p'); await p.waitForTimeout(150);
+ok(await p.evaluate(() => document.getElementById('canvas').classList.contains('clean') && getComputedStyle(document.getElementById('nodes')).display === 'none'), 'P shows the letter clean, without points or guides');
+await p.keyboard.press('p'); await p.evaluate(() => { window.AquaDoc.clearAll(); localStorage.clear(); });
+
 // ── on a phone: every room fits the width and the page scrolls ──
 { const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); const m = await ctx.newPage();
   m.on('pageerror', e => errors.push(e.message));

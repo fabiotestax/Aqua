@@ -22,6 +22,13 @@ weight: the letter has to belong to it.
   the gap, in both weights).
 - With several points selected, the inspector offers Rotate, Scale and Flip about their
   centre, and a Roundness slider for all of them.
+- **Handles.** A selected point shows its handles as small squares on thin lines. Drag a
+  square to shape the curve on that side. A smooth point stays smooth (the other handle
+  turns with it); hold Alt to pull one handle alone, Shift to keep it level or upright.
+  Nothing is overwritten: the pull is kept as an edit on top of the drawing, Cmd/Ctrl+Z takes
+  it back, and "reset" in the inspector returns the handles to how they were drawn.
+- **Preview** (the button at the top right of the canvas, or P) shows the letter big and
+  solid, with no points, guides or neighbours. Press P again to go back to editing.
 - The tools under the canvas: **Select** is the normal mode. **Add point** puts a point on
   the outline where you click. **Move** drags the whole letter. **Nudge** shows arrow
   buttons. **Measure** draws a ruler between two places. **Compare** draws the letter before

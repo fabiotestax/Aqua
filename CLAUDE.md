@@ -235,15 +235,20 @@ centre. Space or the middle button pans, scroll / + / − zoom, 0 fits. The heal
 finding puts red ones on dark joins; the neighbours draw as ghosts from `E.layout`; a line
 of the set runs under the canvas; "Aqua's rules at this weight" lists the derived numbers.
 The Save button gets `attn` while the document has unsaved changes and the inspector carries
-a savebar. `?` opens the cheat sheet (`CHEAT` in `studio.js`).
+a savebar. **Handles:** a selected point (up to 12) shows its handles (`handlesOf`,
+`handlesSVG`); dragging one stores an offset, `hi` (arriving) or `ho` (leaving), per weight
+through `D.moveHandles`; the engine's `applyEdits` adds the offsets after the point's own
+move and roundness, blended between the weights. A smooth point's partner handle turns with
+it (Alt breaks, Shift locks level/upright); `D.resetHandles` clears them. **Preview** (P or
+the button on the canvas, `togglePreview`, class `clean`) hides everything but the letter. `?` opens the cheat sheet (`CHEAT` in `studio.js`).
 
 `node tools/test_studio.mjs` drives the running app end to end (drag, undo, nudge, snap,
 multi-select, marquee, pan, add / remove point, measure, cheat sheet, one-weight editing,
 variations, save/open, autosave, import, forget, spacing, the built font, the digits, the
 Health counts and categories, the new-letter dialog, drops letters, the tracer, the skeleton
 library, liquid joins, simplify, Aqua's construction through the dialog and the Health
-room, the polish, copy/paste in both editors, the blob tool, and the phone layout — 99
-checks) and must stay green.
+room, the polish, copy/paste in both editors, the blob tool, the phone layout, handles and Preview —
+103 checks) and must stay green.
 
 **On a phone** (below 820px, the `@media` block at the end of `studio.css`) the Studio is one
 column that scrolls: the top bar wraps and the rooms become a strip you swipe (the open room
