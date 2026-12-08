@@ -191,7 +191,7 @@ own drawing of it.
   creations are listed on the left to open again. Cmd/Ctrl+Z undoes on this canvas.
 - A variation lives inside the glyph it varies: in the Glyphs room it is listed under
   **Variations of** that glyph, and the glyph's tile shows a small count. Click it to edit its
-  points like any other letter. From any letter, **+ Pour a variation in Create** starts one.
+  points like any other letter. From any letter, **+ Pour a variation in Water** starts one.
 - **In text.** Under Variations, a glyph with variations has an **In text** switch: **As
   drawn** (the original in text; variations go into the font as alternates you can switch
   on), **Anchor one** (pick the drawing used everywhere, in the Test room and in the font; the

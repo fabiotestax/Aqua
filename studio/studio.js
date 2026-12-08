@@ -13,7 +13,7 @@ const LABEL = { '!': '!', '.': '.', ',': ',', B: 'B' };
 const shown = ch => { if (LABEL[ch]) return LABEL[ch]; const ng = E.newGlyphFor(ch); return ng && (ng.alternateOf || ng.ligatureOf) ? ng.name : ch; };
 // re-render one tick later, never inside a field's own change/blur handling
 const later = f => setTimeout(f, 0);
-const KIND = { parametric: 'By rules', drawn: 'By you, in two weights', offset: 'From the original g', drops: 'From drops', water: 'Poured in Create' };
+const KIND = { parametric: 'By rules', drawn: 'By you, in two weights', offset: 'From the original g', drops: 'From drops', water: 'Poured in water' };
 const KIND_LONG = {
   parametric: 'This letter is built from rules. Change the thickness and every part of it is redrawn to match.',
   drawn: 'You drew this letter in Light and Black. Every other weight is a blend of those two drawings.',

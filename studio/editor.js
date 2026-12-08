@@ -101,7 +101,7 @@ function room(root) {
         const mark = D.hasEdits(c) || D.hasMaster(c) ? '<i class="edited" title="changed in this session"></i>' : '';
         const poured = E.kindOf(c) === 'water';
         const nv = pouredOf(c).length + Math.max(0, D.variants(c).length - 1);
-        return `<div class="c h-${h} ${c === ch || baseOf(ch) === c ? 'on' : ''} ${hide ? 'hide' : ''} ${poured ? 'poured' : ''}" data-ch="${esc(c)}" title="${esc(shown(c))}${poured ? ' · poured in Create' : ''}${nv ? ` · ${nv + 1} variations` : ''} · ${H.LABEL[h]}">${glyphSVG(c, s, { box: 'metrics', pad: 4 })}${mark}${nv ? `<i class="vbadge">${nv + 1}</i>` : ''}</div>`; }).join('')}
+        return `<div class="c h-${h} ${c === ch || baseOf(ch) === c ? 'on' : ''} ${hide ? 'hide' : ''} ${poured ? 'poured' : ''}" data-ch="${esc(c)}" title="${esc(shown(c))}${poured ? ' · poured in Water' : ''}${nv ? ` · ${nv + 1} variations` : ''} · ${H.LABEL[h]}">${glyphSVG(c, s, { box: 'metrics', pad: 4 })}${mark}${nv ? `<i class="vbadge">${nv + 1}</i>` : ''}</div>`; }).join('')}
         ${Object.keys(D.newGlyphs()).filter(k => D.newGlyphs()[k].kind !== 'water').map(k => { const ng = D.newGlyphs()[k]; return `<div class="c gen" data-new="${esc(k)}" title="${esc(ng.name)} · from drops${ng.use === false ? ' · draft' : ''}">${ng.strokes.length ? glyphSVG(ng.ch, s, { box: 'metrics', pad: 4, d: E.dropsOutline(ng, s), fill: 'nonzero' }) : `<b>${esc(ng.ch || '?')}</b>`}</div>`; }).join('')}
         <div class="c gen plus" data-act="newletter" title="Start a new letter (Cmd/Ctrl+N)">+</div></div>
       <div class="key"><i style="background:var(--ok)"></i>looks good &nbsp; <i style="background:var(--warn)"></i>needs a look &nbsp; <i style="background:var(--bad)"></i>not Aqua &nbsp; <i style="background:var(--blue)"></i>changed &nbsp; <i style="border:1.5px dashed var(--blue)"></i>from drops</div>
@@ -110,7 +110,7 @@ function room(root) {
       ${pouredOf(ch).map(g => `<div class="var poured ${E.isArchived(g.ch) ? 'arch' : ''}" data-goto="${esc(g.ch)}" title="${g.builtin ? 'Part of Aqua: the letter as water' : 'Poured in the Create room'}"><span>${esc(g.name)}</span><span>${E.isArchived(g.ch) ? 'archived · ' : ''}${g.builtin ? 'water' : 'poured'} ›</span></div>`).join('')}
       ${baseOf(ch) ? `<div class="var poured" data-goto="${esc(baseOf(ch))}"><span>‹ back to ${esc(shown(baseOf(ch)))}</span><span>original</span></div>` : ''}
       <div class="var new" data-act="newvar"><span>+ New variation</span><span></span></div>
-      ${E.kindOf(ch) === 'water' && E.newGlyphFor(ch).water ? `<div class="var new" data-act="reopen"><span>Open in Create to pour again</span><span></span></div>` : `<div class="var new" data-act="pourvar"><span>+ Pour a variation in Create</span><span></span></div>`}</div>
+      ${E.kindOf(ch) === 'water' && E.newGlyphFor(ch).water ? `<div class="var new" data-act="reopen"><span>Open in Water to pour again</span><span></span></div>` : `<div class="var new" data-act="pourvar"><span>+ Pour a variation in Water</span><span></span></div>`}</div>
       ${vars.length > 1 && ed.variant !== D.used(ch) ? `<div class="btn" data-act="usevar" style="margin-top:4px">Use this one in text</div>` : ''}
       ${inTextPanel(baseOf(ch) || ch)}
       ${ed.variant > 0 ? `<div class="btn" data-act="delvar" style="margin-top:4px">Remove this variation</div>` : ''}
