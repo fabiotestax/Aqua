@@ -244,3 +244,13 @@ on its bowl are two round ends meeting (a small round tongue), the 4 is one stro
 tightly from the diagonal into the bar, the 6's hook shares the ring's left side so the two
 meet without a bump, the S's spine runs straight from one bowl's tangent into the other's.
 Stored as `S.draft1`, `three.draft1` … `eight.draft1`, archived until picked.
+
+## 8 December 2026 — the figures and S again, constructed (the stroke drafts withdrawn)
+
+Fabio: the stroke figures read as handwriting. `tools/figures2.mjs` builds 0–9 and S the way
+the letters are built: rounded-box bowls (full rounds outside, counters at 0.40 of their width),
+openings cut like the c (the 0.34 slant, corners 0.26 s), flat bars at the horizontal weight
+with ends on 0.30 of it, stems a full stem with the capitals' corners, junctions on 0.22 s, the
+8's waist stepping in with two equal rounds as the B's does. Each figure is one polygon outline
+with a true round at every vertex, plus its counters: no union, the same points at every
+weight (12–36). The 9 is the 6 turned. They replace the stroke drafts as `<name>.draft1`.
