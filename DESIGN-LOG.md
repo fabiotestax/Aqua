@@ -287,3 +287,9 @@ The first 2's top was a tall box with a vertical stub on the left. `two.draft3`:
 true round hook, outside and counter (the rounds may now take up to 0.9 of a side, so they can
 be whole), ending in a round end just below it. `two.draft4`: the same hook ending lower, its
 end cut on a gentle slant. Same sweep and base as before.
+
+## 8 December 2026 — the S takes the 2's round hook
+
+`S.draft3`: both bowls end in the 2's round hook (whole rounds outside and in, the round beside
+each opening allowed most of its side), the openings round just past the curve, the spine flat
+between them. Built by `G.S(s, { hook: true })` in `tools/figures2.mjs`, fluid style.

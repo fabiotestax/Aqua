@@ -154,18 +154,25 @@ const G = {
 
   // S: two rounded-box bowls in one stroke: the upper opened at the lower right, the lower at the
   // upper left, both with the c's cut, the spine a flat bar between them
-  'S': s => { const r = R(s), t = th(s) * 1.04, { ov, SL } = F, W = 440, top = 715, y0 = -ov, y1 = top + ov, yM = 0.52 * top;
-    const ru = outR(W, y1 - yM), rl = outR(W, yM - y0), yUo = yM + 0.36 * (y1 - yM), yLo = y0 + 0.62 * (yM - y0);
-    const ciU = inR(W - 2 * s, y1 - t - yM - t / 2), ciL = inR(W - 2 * s, yM - t / 2 - y0 - t), rs = Math.min(ru, rl) * 0.85;
+  'S': (s, o = {}) => { const r = R(s), t = th(s) * 1.04, { ov, SL } = F, W = 440, top = 715, y0 = -ov, y1 = top + ov, yM = 0.52 * top;
+    const H = !!o.hook;                                                    // the 2's round hook on both bowls
+    const ru = H ? W / 2 : outR(W, y1 - yM), rl = H ? W / 2 : outR(W, yM - y0);
+    const yUo = H ? y1 - (o.open || 0.70) * (y1 - yM) : yM + 0.36 * (y1 - yM), yLo = H ? y0 + (o.open || 0.70) * (yM - y0) : y0 + 0.62 * (yM - y0);
+    const ciU = H ? (W - 2 * s) / 2 : inR(W - 2 * s, y1 - t - yM - t / 2), ciL = H ? (W - 2 * s) / 2 : inR(W - 2 * s, yM - t / 2 - y0 - t);
+    const rs = Math.min(outR(W, y1 - yM), outR(W, yM - y0)) * 0.85;
+    // a hook's rounds are whole: no softening, and the round beside the opening may take most of its side
+    const hk = (v, side) => H ? [v, 0, side ? 0.9 : 0.48] : v;
     return poly([[W, yUo], [W, y1], [0, y1], [0, yM - t / 2], [W - s, yM - t / 2], [W - s, y0 + t], [s, y0 + t], [s, yLo + SL * s],
                  [0, yLo], [0, y0], [W, y0], [W, yM + t / 2], [s, yM + t / 2], [s, y1 - t], [W - s, y1 - t], [W - s, yUo - SL * s]],
-                [r.term, ru, ru, rs, ciL, ciL, ciL, r.term, r.term, rl, rl, rs, ciU, ciU, ciU, r.term]); },
+                [r.term, hk(ru, 1), hk(ru), rs, ciL, hk(ciL), hk(ciL, 1), r.term, r.term, hk(rl, 1), hk(rl), rs, ciU, hk(ciU), hk(ciU, 1), r.term]); },
 };
 // 2, second option: the top a true half round (outside and counter), shorter, turning into the
 // diagonal right under it; the opening lower on the left, at the bowl's middle
 G['2b'] = s => G['2'](s, { turn: 0.56, round: true, open: 0.72 });
 // third option: the same round top, the opening a little lower and cut on a gentle slant
 G['2c'] = s => G['2'](s, { turn: 0.52, round: true, open: 0.80, angled: 0.40 });
+// S with the 2's round hook on both bowls
+G['Sb'] = s => G['S'](s, { hook: true });
 // 9: the 6 turned half round
 G['9'] = s => K.flipPath(G['6'](s), F.W, F.top);
 
