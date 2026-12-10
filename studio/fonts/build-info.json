@@ -1,10 +1,10 @@
 {
- "build": 11,
- "version": "0.11",
+ "build": 12,
+ "version": "0.12",
  "family": "Aqua Draft",
  "draft": true,
- "date": "2026-12-10 16:22 UTC",
- "commit": "aa6d751",
+ "date": "2026-12-10 16:34 UTC",
+ "commit": "26b9b2f",
  "edits": null,
  "masters": [
   {
@@ -23,7 +23,7 @@
    "wght": 900
   }
  ],
- "glyphs": 74,
+ "glyphs": 75,
  "gate": {
   "open": false,
   "red": [
@@ -54,6 +54,7 @@
    "at",
    "b",
    "bell",
+   "dollar",
    "e",
    "eight",
    "five",
@@ -74,5 +75,5 @@
  "interpolatable": true,
  "left_out": [],
  "file": "Aqua-VF.woff2",
- "size_kb": 19
+ "size_kb": 20
 }

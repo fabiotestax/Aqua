@@ -447,3 +447,11 @@ S (Fabio: thick and thin too far apart, sharp corners): S.draft5 is official. Cu
 stems (heavier at Light: 42 against 28 units), the spine's corners softened (0.40) and a little
 larger, and the bowl ends given room so the round ends no longer leave a point at Black.
 (tools/caps.mjs G.S2.)
+
+## 10 December 2026: $ on the grid (dollar.draft1, official)
+
+The official S, and a bar that is not struck through it: it rises out of the S's top and drops out
+of its foot. Each piece is a ring of circles: a round end (half the bar's 0.68 s width), two inside
+rounds (0.42 s) where it leaves the S, touching the S's own surface (fitted as a circle, or as a
+line where the top runs flat), and two tiny rounds just inside the surface so the fillets run on
+along it with no step. The bar reaches 100 units past the cap and the baseline. tools/dollar.mjs.

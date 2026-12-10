@@ -261,7 +261,7 @@ document's new glyphs in `newGlyphs()`): the water k v x z e of 8 December, made
 tol 1). `waterFit` only forces a level or upright handle where that weight really turns.
 **Claude's drafts** (8 December): `node tools/drafts.mjs [chars]` constructs drafts of pending glyphs from the approved letters and `E.KIT` (the construction kit, now exported: `poly`, `corner`, `contour`, lines, `cutTop`, `foot`, `flipPath`, the tangents, `CAPR`...), joins parts in Built water when there are several, cleans with `smoothPair` (grid 2) and writes `aqua/drafts.js` (`SOURCE[key] = { base, black, light, desc }`; `PROOF=out node tools/drafts.mjs kvz` renders a proof to /tmp/proof.svg). The engine merges them into `BUILTIN_GLYPHS` as `<base>.draftN` with `draft: true` (U+EA00 on); `isArchived` holds a draft archived until it is picked in In text, and `export_masters.mjs` leaves archived drafts out. The Studio loads `aqua/drafts.js` before the engine. **Official drawings** (8 December, Fabio): the engine's `OFFICIAL` table (next to `inTextOf`)
 anchors 29 drafts as the glyph's drawing in text and in the font at every weight (e k M B D G K
-N P Q R V W Z S ? & £ + and 0–9); the earlier drawing stays as an archived variation, and a
+N P Q R V W Z S ? & £ + $ and 0–9); the earlier drawing stays as an archived variation, and a
 document's own In text choice wins (pick 'base' to bring it back). Their bases are always in the
 set (`extraChars`). `export_masters.mjs` takes the fill rule and contour direction from the
 picked drawing, not the base (a nonzero draft keeps its directions). **Icons** (10 December): `node tools/icons.mjs` builds pictures on the circle grid (tools/grid.mjs
