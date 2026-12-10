@@ -403,3 +403,9 @@ two-circle counter; at its lower left the valley (an exception circle touching b
 the swelling neck); the link leaves a slit open to the right under the bowl; a wide loop with a
 rounded counter. `touching(A, B, r)` places a circle against two others. In grid.mjs an arc is
 skipped where two circles only touch.
+Same day: Fabio: the grid g lost the g's beauty ("slaves of the grid"); keep today's g and adapt
+it so it is mathematically correct. tools/arcfit.mjs: any glyph's drawing rebuilt as a chain of
+biarcs, each starting and ending on the drawing with the drawing's own tangents (so it never
+drifts), pieces grown while they stay within 1 unit at Light, Regular and Black; the same
+breakpoints at every weight, so the weights still interpolate. The g comes back as 33 biarcs (66
+true arcs) within 1.3 / 1.6 / 1.7 units of today's drawing. `node tools/arcfit.mjs g [tol]`.
