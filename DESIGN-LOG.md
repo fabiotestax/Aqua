@@ -367,3 +367,12 @@ froze when a letter was set in another drawing (its text matcher looked for the 
 character); fixed. The font (Light 300, Regular 400, Black 900) builds with every glyph
 interpolating; the gate stays closed on glyphs outside this set (comma, q, s, v, x/z water,
 asterisk…), so it is a draft build.
+
+## 10 December 2026: grid construction, a first proof (tools/grid.mjs)
+
+Fabio: water drops that always fall on a construction grid, bigger circles for bigger corners,
+smaller for smaller, lines at any angle, so nothing comes out wobbly. Proof on an n: a glyph is a
+ring of circles (centres snapped to a 4-unit grid, radii from a set tied to the stem: foot 0.26 s,
+crotch 0.25 s, head 0.6 s, shoulder 2 s, counter 0.48 of its width); outside corners and inside
+corners (notches, crotches) are both circles; the outline is only straight tangents between
+neighbouring circles and true arcs round them. 16 segments at every weight. Not yet in the Studio.
