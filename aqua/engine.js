@@ -2483,6 +2483,18 @@ Object.keys(DRAFT_SOURCE).forEach((key, i) => {
     strokes: [], shape: 'rr', category: /[A-Z]/.test(d.base) ? 'Capitals' : /[a-z]/.test(d.base) ? 'Letters' : 'Punctuation', desc: d.desc,
     masters: { black: d.black, light: d.light } };
 });
+// Aqua's icons (aqua/icons.js, written by tools/icons.mjs): pictures in the font, typed by a
+// shortcut such as :home:, drawn on the same grid as the letters, with Light and Black masters.
+const ICON_SOURCE = (() => {
+  try { if (typeof module === 'object' && module.exports && typeof require === 'function') return require('./icons.js').SOURCE; } catch (e) { }
+  return (typeof globalThis !== 'undefined' && globalThis.AQUA_ICONS) || {};
+})();
+Object.keys(ICON_SOURCE).forEach((key, i) => {
+  const d = ICON_SOURCE[key];
+  BUILTIN_GLYPHS[key] = { ch: String.fromCharCode(0xE100 + i), name: key, ligatureOf: d.shortcut, liga: 'always', icon: true, kind: 'water', builtin: true, use: true,
+    strokes: [], shape: 'rr', category: 'Icons', desc: d.desc, masters: { black: d.black, light: d.light } };
+});
+const ICON_CHARS = Object.keys(ICON_SOURCE).length ? [...new Set(Object.values(ICON_SOURCE).flatMap(d => [...d.shortcut]))] : [];
 function newGlyphs() { return DOC.newGlyphs ? Object.assign({}, BUILTIN_GLYPHS, DOC.newGlyphs) : BUILTIN_GLYPHS; }
 function newGlyphFor(ch) { const all = newGlyphs(); for (const k in all) if (all[k].ch === ch && all[k].use !== false) return all[k]; return null; }
 // ── Liquid joins ──────────────────────────────────────────────────────────────
@@ -2747,7 +2759,7 @@ function simplifyPair(ch, opts) {
 // Characters the rules can already draw but that are not in the set: the digits. A document
 // switches them on one by one (doc.extra) and they join the set like any other letter.
 function spareChars() { return Object.keys(BUILD).filter(c => !ORDER.includes(c)); }
-function extraChars() { const list = [...new Set([...RESHAPE_SHOWN, ...Object.keys(OFFICIAL), ...(DOC.extra || BAKED.extra || [])])]; return list.filter(c => BUILD[c] && !ORDER.includes(c)); }
+function extraChars() { const list = [...new Set([...RESHAPE_SHOWN, ...Object.keys(OFFICIAL), ...ICON_CHARS.filter(c => !ORDER.includes(c)), ...(DOC.extra || BAKED.extra || [])])]; return list.filter(c => BUILD[c] && !ORDER.includes(c)); }
 // Every character the set can draw: the thirty, the rules switched on, then the new letters in use.
 function allChars() {
   const out = ORDER.split('');

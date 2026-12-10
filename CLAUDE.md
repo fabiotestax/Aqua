@@ -264,7 +264,13 @@ anchors 29 drafts as the glyph's drawing in text and in the font at every weight
 N P Q R V W Z S ? & £ + and 0–9); the earlier drawing stays as an archived variation, and a
 document's own In text choice wins (pick 'base' to bring it back). Their bases are always in the
 set (`extraChars`). `export_masters.mjs` takes the fill rule and contour direction from the
-picked drawing, not the base (a nonzero draft keeps its directions). **Ligatures:** typing 2–4 characters in Create makes `ligatureOf: 'fi'`, `liga: 'always' |
+picked drawing, not the base (a nonzero draft keeps its directions). **Icons** (10 December): `node tools/icons.mjs` builds pictures on the circle grid (tools/grid.mjs
+`belt`, tools/gridset.mjs `poly`) at Light, Regular and Black with matched arc counts, and writes
+`aqua/icons.js` (`SOURCE[name] = { shortcut, desc, w, black, light, regular }`). The engine registers
+each as a builtin glyph at U+E100 on with `ligatureOf: shortcut`, `liga: 'always'`, `icon: true`,
+category Icons; the shortcut's characters (the colon) join the set (`ICON_CHARS`). The font gets a
+liga rule and the private-use codepoint; `export_masters.mjs` keeps an icon's contour directions as
+drawn. First icon: the house, typed `:home:`. The Studio loads `aqua/icons.js` before the engine. **Ligatures:** typing 2–4 characters in Create makes `ligatureOf: 'fi'`, `liga: 'always' |
 'asked'`, name `f_i`; the engine's `ligate()` runs in `layout` before `alternateS` (asked
 ones only with `setLigatures({ asked: true })`, the Test room's switch); the font build
 writes `liga` / `dlig`.

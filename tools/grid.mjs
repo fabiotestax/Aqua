@@ -17,12 +17,13 @@ function tangent(a, b) {
   const th = Math.atan2(dy, dx) - Math.asin(Math.max(-1, Math.min(1, q))), n = [Math.sin(th), -Math.cos(th)];   // right of travel = outside
   return { p: [a.x + ra * n[0], a.y + ra * n[1]], q: [b.x + rb * n[0], b.y + rb * n[1]] };
 }
-function arc(c, p0, p1) {   // round c from p0 to p1: outside corners turn left, inside ones right
-  if (Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) < 0.05) return '';   // the circles only touch here: no arc
+function arc(c, p0, p1, force) {   // round c from p0 to p1: outside corners turn left, inside ones right
+  arc.last = 0;
+  if (Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) < 0.05 && !force) return '';   // the circles only touch here: no arc
   let a0 = Math.atan2(p0[1] - c.y, p0[0] - c.x), a1 = Math.atan2(p1[1] - c.y, p1[0] - c.x), sw = a1 - a0;
   if (!c.cut) { while (sw < 0) sw += 2 * Math.PI; } else { while (sw > 0) sw -= 2 * Math.PI; }
-  if (Math.abs(sw) < 1e-6) return '';
-  const n = Math.ceil(Math.abs(sw) / (Math.PI / 2) - 1e-9), st = sw / n, k = 4 / 3 * Math.tan(st / 4);
+  if (Math.abs(sw) < 1e-6 && !force) return '';
+  const n = Math.max(force || 0, Math.ceil(Math.abs(sw) / (Math.PI / 2) - 1e-9)); arc.last = n; const st = sw / n, k = 4 / 3 * Math.tan(st / 4);
   let out = '';
   for (let i = 0; i < n; i++) {
     const u0 = a0 + st * i, u1 = u0 + st, P = u => [c.x + c.r * Math.cos(u), c.y + c.r * Math.sin(u)];
@@ -31,14 +32,16 @@ function arc(c, p0, p1) {   // round c from p0 to p1: outside corners turn left,
   }
   return out;
 }
-export function belt(ring) {
+export function belt(ring, force) {
+  const counts = [];
   if (globalThis.__rings) globalThis.__rings.push(ring);
   const T = ring.map((c, i) => tangent(c, ring[(i + 1) % ring.length]));
   let d = `M${f2(T[0].p[0])} ${f2(T[0].p[1])}`;
   for (let i = 0; i < ring.length; i++) {
     const t = T[i], next = ring[(i + 1) % ring.length], tn = T[(i + 1) % ring.length];
-    d += `L${f2(t.q[0])} ${f2(t.q[1])}` + arc(next, t.q, tn.p);
+    d += `L${f2(t.q[0])} ${f2(t.q[1])}` + arc(next, t.q, tn.p, force && force[i]); counts.push(arc.last);
   }
+  belt.counts = counts;
   return d + 'Z';
 }
 

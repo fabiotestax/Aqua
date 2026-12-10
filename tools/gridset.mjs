@@ -148,7 +148,7 @@ G['%'] = s => { const t = T(s), W = 560, r = 128, tr = 0.80 * s * t.k + 0.08 * s
   return { w: W, d: ring(r + 12, CAP - r + OV) + ring(W - r - 12, r - OV) + sl, nonzero: true }; };
 
 // ── the plate: today's drawing against the grid's, at Light, Regular and Black ──
-export { G };
+export { G, poly, Ln, off, X, Hz, touching };
 if (!(process.argv[1] || '').endsWith('gridset.mjs')) { } else {
 const CH = (process.argv[2] || 'SHAW7@%').split('');
 const today = (c, s) => { const f = E.chooseForms([c])[0], g = E.glyph(f, s); return { d: g.d, w: g.w + g.lsb + g.rsb, x: g.lsb, nz: E.fillRule(f) === 'nonzero' }; };

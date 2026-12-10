@@ -420,3 +420,15 @@ Points only on extremes, turns and corners broke where a long stretch has none o
 diagonal into its base, the k's junction, the &'s crossing, the a's spur: up to 46 units off), so
 the rule keeps a safety net: a stretch splits in two only if it would stray more than 6 units.
 With it every glyph holds within 1–7 units at all three weights; 28 arcs (o) to 94 (&).
+
+## 10 December 2026: the first icon, the house (:home:)
+
+Fabio: an icon in the font, Wingdings-style, reached by an ASCII shortcut: a house on the
+construction grid that feels like water, to test whether the system can draw a picture. tools/icons.mjs:
+a line drawing (stroke 1.05 s): the outside a pentagon with rounds from the set (floor 0.55 s, eaves
+1.0 s, roof top 2.2 s), the inside the same lines moved in by the stroke; standing in it, a drop:
+one round body and a point, meeting the floor on two small rounds (0.5 s) like water. A window-drop
+in the gable was tried first and crowded the roof at Black; the drop moved to the floor. Typed
+`:home:` (a liga rule; also at U+E100). Checked with HarfBuzz on the built font: "my :home: is aqua"
+sets the house. Fixed on the way: the build oriented the icon as strokes (nonzero) and filled its
+inside; icons now keep their directions as drawn.
