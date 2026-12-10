@@ -191,7 +191,24 @@ export function arcFit(ch, opts = {}) {
     const SS = {}; W.forEach(s => { SS[s] = samplesT(D[s][ci]); });
     const n = SS[106].pts.length, corners = cornersOf(con).map(si => si * M), first = corners.length ? corners[0] : 0;
     // breakpoints: corners always; between them, as far as a biarc stays within tol at every weight
-    const brk = [first]; let i = first;
+    let brk = [first]; let i = first;
+    if (opts.extremes) {
+      // points where the drawing runs level or upright, where it changes its turn, and its corners:
+      // one biarc between each, split in two only where it would stray more than opts.tol
+      const S = SS[106], key = new Set(corners);
+      const cr = k => { const a = S.tout[(k + n - 1) % n], b = S.tout[k % n]; return a[0] * b[1] - a[1] * b[0]; };
+      for (let k = 0; k < n; k++) { const a = S.tout[(k + n - 1) % n], b = S.tout[k];
+        if (Math.sign(a[0]) !== Math.sign(b[0]) || Math.sign(a[1]) !== Math.sign(b[1])) key.add(k);
+        if (opts.inflections && Math.sign(cr(k)) !== Math.sign(cr(k + 1)) && Math.abs(cr(k)) + Math.abs(cr(k + 1)) > 1e-3) key.add(k); }
+      let ks = [...key].map(k => (k - first + n) % n + first).sort((a, b) => a - b).filter((k, idx, arr) => idx === 0 || k - arr[idx - 1] > 2);
+      if (ks[0] !== first) ks.unshift(first);
+      ks.push(first + n);
+      const out = [ks[0]];
+      for (let q = 1; q < ks.length; q++) { const a = out[out.length - 1], z = ks[q];
+        const split = (a, z) => { if (z - a > 3 && W.some(s => biErr(SS[s], a, z, n) > tol)) { const m = Math.round((a + z) / 2); split(a, m); split(m, z); } else out.push(z); };
+        split(a, z); }
+      brk = out; i = first + n;
+    }
     while (i < first + n) {
       let best = i + 1;
       for (let j = i + 2; j <= first + n; j++) {

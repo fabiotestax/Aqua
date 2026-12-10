@@ -409,3 +409,9 @@ biarcs, each starting and ending on the drawing with the drawing's own tangents 
 drifts), pieces grown while they stay within 1 unit at Light, Regular and Black; the same
 breakpoints at every weight, so the weights still interpolate. The g comes back as 33 biarcs (66
 true arcs) within 1.3 / 1.6 / 1.7 units of today's drawing. `node tools/arcfit.mjs g [tol]`.
+Same day: steps back toward simplicity, the g. Loosening the tolerance alone (66 → 42 → 32 → 28 arcs)
+makes it lumpy fast: counters turn to potatoes. Simplifying by a rule works better: `arcFit(ch,
+{ extremes: true, inflections: true })` puts the breaks only where the drawing runs level or
+upright, where it changes its turn, and at corners (the type designer's points-on-extremes rule),
+one biarc between each: 52 arcs, within 7.6 units, the same g, counters a little squarer and more
+technical. `node tools/gladder.mjs` draws the ladder.
