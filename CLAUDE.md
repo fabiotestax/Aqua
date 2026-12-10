@@ -300,6 +300,15 @@ neighbours made to touch, skipped or over-wrapping circles merged and refitted; 
 closest kept) and writes `studio/belt-data.js`. Today: a n o e k s g, every one within 7 units.
 `node tools/build_belt.mjs [out]` inlines the scripts into one standalone page for sharing. Edits are
 kept per letter in localStorage (`aqua-belt-v1`). Not yet wired into the Studio's document or font build.
+Sizes follow `BeltCore.ladder(stem)`: the named sizes with steps of at most ~9% between (54 rungs); Alt
+leaves the ladder. Add to belt (11 December) snaps the tap to the outline (paper.js nearest point), shows
+a dashed preview on hover, and places a bump (outside) or dent (inside) that shows at once (0.6 of its
+size). On a round, the round carries on after it (the same circle twice, linked by `id`); where the new
+circle would overlap the round or the run's neighbours, two small *lips* of the opposite kind go either
+side (on a round they ride it: `ride: { id, a }`), so the outline rolls in and out. A placement is kept
+only if its ring turns the same as before and the outline moves only near the tap. A bump and its lips
+share `grp`: Delete removes them together, Flip re-places the bump as a dent. Blob and Bite are the loose
+circles (booleans, sharp joins).
 
 **History.** Rewritten 2026-09-20 with git-filter-repo at Fabio's request: the source brand's
 files are gone from every commit, his working folder is `refs/fabio-files/`, and the name is

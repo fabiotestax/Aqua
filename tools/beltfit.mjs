@@ -13,7 +13,7 @@ const E = require('../aqua/engine.js');
 const B = require('../studio/beltcore.js');
 paper.setup(new paper.Size(10, 10));
 
-const STEM = 78, SET = [.12, .28, .38, .52, 1.2, 1.34, 1.92, 3, 5, 8].map(k => Math.round(k * STEM * 10) / 10);
+const STEM = 78, SET = B.ladder(STEM).map(l => l.r);
 const CHARS = [...(process.argv[2] || 'anoeksg')];
 const STEP = 2, KFLAT = 1 / 900, MINTURN = 5 * Math.PI / 180;
 const wrap = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
@@ -94,7 +94,7 @@ function fitContour(path, isHole, TOL) {
   const build = () => { const ring = pieces.map(pc => {
     const c = pc.c; let r = c.r; const near = SET.reduce((b, v) => Math.abs(v - r) < Math.abs(b - r) ? v : b, SET[0]);
     let x = c.x, y = c.y;
-    if (Math.abs(near - r) / r < 0.08) {          // snap the size, keep the circle on the drawing
+    if (Math.abs(near - r) / r < 0.05) {          // snap the size to the ladder, keep the circle on the drawing
       const m = P[pc.ids[pc.ids.length >> 1]], dx = m.x - c.x, dy = m.y - c.y, l = Math.hypot(dx, dy) || 1;
       const nx = m.x - dx / l * near, ny = m.y - dy / l * near;
       const err = Math.max(...pc.ids.map(j => Math.abs(Math.hypot(P[j].x - nx, P[j].y - ny) - near)));
@@ -105,7 +105,7 @@ function fitContour(path, isHole, TOL) {
   // neighbours that became the same circle (often after the size snap) are one circle
   for (let i = 0; ring.length > 2 && i < ring.length; i++) {
     const a = ring[i], b = ring[(i + 1) % ring.length];
-    if (a.cut === b.cut && Math.abs(a.r - b.r) < 1 && Math.hypot(a.x - b.x, a.y - b.y) < 0.25 * a.r) {
+    if (a.cut === b.cut && Math.abs(a.r - b.r) < 1 && Math.hypot(a.x - b.x, a.y - b.y) < 0.06 * a.r) {
       a.x = (a.x + b.x) / 2; a.y = (a.y + b.y) / 2; a._ids = a._ids.concat(b._ids); a._pc = { sg: a._pc.sg, ids: a._ids, c: a._pc.c }; ring.splice((i + 1) % ring.length, 1); i--;
     }
   }
@@ -188,6 +188,7 @@ for (const ch of CHARS) {
       .sort((a, b) => (a.hole - b.hole) || b.area - a.area);
     const belt = rings.map(r => B.beltPath(r.ring)).join(''), g = gap(belt, today), count = rings.reduce((s, r) => s + r.ring.length, 0);
     const score = g + 0.15 * count;
+    if (process.env.DEBUG) console.log(ch, tol, g.toFixed(1), count, rings.map((r, i) => r.ring.length + ":" + gap(B.beltPath(r.ring), cons.filter(c => Math.abs(c.area) > 50).sort((a, b) => ((a.area < 0) - (b.area < 0)) || Math.abs(b.area) - Math.abs(a.area))[i].pathData).toFixed(1)).join(" "));
     if (!best || score < best.score) best = { score, g, rings, tol, count };
   }
   const { rings, g } = best;

@@ -54,15 +54,6 @@ function beltPath(ring, o = {}) {
     const T = C.map((c, k) => tangent(c, C[(k + 1) % n]));
     let drop = -1;
     T.forEach((t, k) => { if (!t && drop < 0) { const j = (k + 1) % n; drop = C[k].R < C[j].R ? k : j; } });
-    // a pulley that sits inside the line its two neighbours would make without it is never
-    // reached by the belt (outside corner tucked in, or inside corner standing clear of the ink)
-    if (drop < 0 && n > 2) for (let k = 0; k < n; k++) {
-      const A = C[(k - 1 + n) % n], P = C[k], Z = C[(k + 1) % n], t = tangent(A, Z); if (!t) continue;
-      const dx = t.q[0] - t.p[0], dy = t.q[1] - t.p[1], L2 = dx * dx + dy * dy; if (L2 < 1) continue;
-      const u = ((P.x - t.p[0]) * dx + (P.y - t.p[1]) * dy) / L2; if (u < 0 || u > 1) continue;
-      const h = (P.x - t.p[0]) * t.n[0] + (P.y - t.p[1]) * t.n[1];
-      if (P.cut ? h - P.R > 0.5 : h + P.R < -0.5) { drop = k; break; }
-    }
     if (drop < 0) for (let k = 0; k < n; k++) {
       const j = (k + 1) % n, t = T[k], tn = T[j];
       if (n > 2 && Math.hypot(tn.p[0] - t.q[0], tn.p[1] - t.q[1]) > 1.5 && Math.abs(sweepOf(C[j], t.q, tn.p)) > 1.8 * Math.PI) { drop = j; break; }
@@ -82,6 +73,19 @@ function beltPath(ring, o = {}) {
   return '';
 }
 
-root.BeltCore = { tangent, sweepOf, arc, bowRun, beltPath, f };
+// The size ladder: the named sizes (stem multiples) with even steps between them, each step
+// no more than ~9% bigger than the last, so a circle can grow gently without leaving the system.
+const NAMED = [['XS', .12], ['S', .28], ['M', .38], ['L', .52], ['XL', 1.2], ['2XL', 1.34], ['3XL', 1.92], ['4XL', 3], ['5XL', 5], ['6XL', 8]];
+function ladder(stem = 78) {
+  const out = [], r1 = v => Math.round(v * 10) / 10;
+  NAMED.forEach(([n, k], i) => {
+    const v = r1(k * stem); out.push({ name: n, r: v, named: true });
+    if (i === NAMED.length - 1) return;
+    const w = NAMED[i + 1][1] * stem, m = Math.ceil(Math.log(w / v) / Math.log(1.09));
+    for (let j = 1; j < m; j++) out.push({ name: `${n}+${j}`, r: r1(v * Math.pow(w / v, j / m)), named: false });
+  });
+  return out;
+}
+root.BeltCore = { tangent, sweepOf, arc, bowRun, beltPath, f, ladder, NAMED };
 if (typeof module !== 'undefined') module.exports = root.BeltCore;
 })(typeof window !== 'undefined' ? window : globalThis);

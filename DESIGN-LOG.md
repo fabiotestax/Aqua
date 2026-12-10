@@ -466,3 +466,12 @@ add or cut ink. Rules: centres on a 5-unit grid and sizes from the set (stem mul
 breaks one once; circles off the set show dashed. What it taught: the fitted letters need many sizes off
 the set (g 17 of 24): Aqua's curves are not built from a short list of radii, so the size set is a
 guide, not a law. Nothing in the engine or the font changed.
+
+## 2026-12-11 · Belt editor, finesse round
+
+From Fabio's first session with it: sizes now grow on a ladder (named sizes with small steps between)
+instead of jumping between named sizes; Add to belt snaps to the outline, previews where the circle goes,
+and the bump or dent shows at once; dents into rounds and runs roll in on small lips instead of falling
+back to a sharp-edged cut; Flip turns a bump into a dent in place. Add ink / Cut ink renamed Blob / Bite.
+The fitter now snaps to the ladder and every letter fits within 2.3 units (a 1.9, n 1.4, o 0.9, e 2.3,
+k 1.9, s 1.8, g 2.3). Not in the Studio yet, by decision: the system gets finessed here first.

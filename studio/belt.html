@@ -57,7 +57,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .card h2{font-size:13px;margin:0 0 8px;font-weight:600}
 .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 label.sw{display:flex;align-items:center;gap:8px;min-height:34px;cursor:pointer}
-input[type=checkbox]{width:18px;height:18px;accent-color:var(--blue)}
+input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:var(--blue)}
 input[type=range]{width:100%;accent-color:var(--blue)}
 select{min-height:36px;padding:0 8px;border-radius:9px;border:1px solid var(--line);background:var(--panel);width:100%}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:13px}
@@ -95,8 +95,8 @@ select{min-height:36px;padding:0 8px;border-radius:9px;border:1px solid var(--li
     <div class="seg" id="tools" role="group" aria-label="Tool">
       <button data-tool="move" aria-pressed="true" title="Move (V)">Move</button>
       <button data-tool="belt" aria-pressed="false" title="Add to belt (B)">Add to belt</button>
-      <button data-tool="add" aria-pressed="false" title="Add ink (+)">Add ink</button>
-      <button data-tool="cut" aria-pressed="false" title="Cut ink (−)">Cut ink</button>
+      <button data-tool="add" aria-pressed="false" title="Blob: a loose circle merged into the ink (+)">Blob</button>
+      <button data-tool="cut" aria-pressed="false" title="Bite: a loose circle that takes ink away (−)">Bite</button>
     </div>
   </div>
   <div class="gap"><span id="gapLabel">Gap from today</span><span class="pill ok" id="gap">…</span></div>
@@ -104,7 +104,7 @@ select{min-height:36px;padding:0 8px;border-radius:9px;border:1px solid var(--li
 </header>
 <div class="main">
   <div class="board" id="board">
-    <svg class="main" id="svg"></svg>
+    <svg class="main" id="svg"></svg><svg class="main" id="ovl" style="pointer-events:none"></svg>
     <div class="alert" id="warn"></div>
     <div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Fit the letter" style="font-size:12px">Fit</button></div>
     <div class="hint" id="hint"></div>
@@ -130,7 +130,7 @@ select{min-height:36px;padding:0 8px;border-radius:9px;border:1px solid var(--li
     <section class="card">
       <h2>Rules</h2>
       <label class="sw"><input type="checkbox" id="snapGrid" checked> Centres on the grid (5 units)</label>
-      <label class="sw"><input type="checkbox" id="snapSize" checked> Sizes from the set</label>
+      <label class="sw"><input type="checkbox" id="snapSize" checked> Sizes on the ladder (named sizes, small steps between)</label>
       <label class="sw"><input type="checkbox" id="ghost" checked> Show today's letter behind</label>
       <p class="note" id="excs"></p><p class="note" id="idle"></p>
     </section>
@@ -138,13 +138,13 @@ select{min-height:36px;padding:0 8px;border-radius:9px;border:1px solid var(--li
       <div class="legend">
         <span><i class="dot" style="background:var(--out)"></i>Outside corner: the ink turns round it</span>
         <span><i class="dot" style="background:var(--in)"></i>Inside corner: the ink wraps it</span>
-        <span><i class="dot" style="border:2px solid var(--ink)"></i>Loose circle: adds (+) or cuts (−) ink</span>
+        <span><i class="dot" style="border:2px solid var(--ink)"></i>Blob (+) or Bite (−): loose circles, off the belt</span>
         <span><i class="dot" style="border:2px solid var(--blue);border-radius:2px;transform:rotate(45deg) scale(.8)"></i>Diamond: drag to bow a run</span>
         <span><i class="dot" style="border:2px dotted var(--sub)"></i>Dotted: the belt no longer touches it</span>
-        <span><i class="dot" style="border:2px dashed var(--sub)"></i>Dashed: a size off the set</span>
+        <span><i class="dot" style="border:2px dashed var(--sub)"></i>Dashed: a size off the ladder (Alt)</span>
       </div>
       <div class="row" style="margin-top:10px"><button class="btn" id="copy">Copy SVG path</button><button class="btn" id="copyj">Copy circles</button></div>
-      <ul class="keys"><li>V Move · B Add to belt · + Add ink · − Cut ink · Esc back</li><li>Double-click flips a circle, or straightens a run</li><li>Arrows nudge (Shift 10) · Delete · Cmd/Ctrl+Z · F fits</li><li>Scroll or pinch to zoom; drag the empty canvas to pan</li><li>Alt while dragging breaks a rule once</li></ul>
+      <ul class="keys"><li>V Move · B Add to belt · + Blob · − Bite · Esc back</li><li>Double-click flips a circle, or straightens a run</li><li>Arrows nudge (Shift 10) · Delete · Cmd/Ctrl+Z · F fits</li><li>Scroll or pinch to zoom; drag the empty canvas to pan</li><li>Alt while dragging breaks a rule once</li></ul>
     </section>
   </aside>
 </div>
@@ -154,8 +154,8 @@ select{min-height:36px;padding:0 8px;border-radius:9px;border:1px solid var(--li
 <script src="belt-data.js"></script>
 <script>
 {
-const { beltPath, f } = window.BeltCore, DATA = window.BELT_DATA, CHARS = Object.keys(DATA);
-const STEM = 78, SET = [['XS', .12], ['S', .28], ['M', .38], ['L', .52], ['XL', 1.2], ['2XL', 1.34], ['3XL', 1.92], ['4XL', 3], ['5XL', 5], ['6XL', 8]].map(([n, k]) => [n, Math.round(k * STEM * 10) / 10]);
+const { beltPath, f, ladder } = window.BeltCore, DATA = window.BELT_DATA, CHARS = Object.keys(DATA);
+const STEM = 78, LADDER = ladder(STEM), SET = LADDER.filter(l => l.named).map(l => [l.name, l.r]);
 const GUIDES = [[-230, 'descender'], [0, 'baseline'], [521, 'x-height'], [715, 'cap']];
 const COARSE = matchMedia('(pointer: coarse)').matches;
 const $ = id => document.getElementById(id), svg = $('svg'), mini = $('mini'), board = $('board');
@@ -165,7 +165,7 @@ const fresh = c => ({ rings: JSON.parse(JSON.stringify(DATA[c].rings)), holes: [
 let saved = store.get(KEY) || {}, ch = CHARS.includes(saved._ch) ? saved._ch : CHARS[0];
 let S = saved[ch] || fresh(ch), sel = null, hist = [], weight = 0, tool = 'move', side = 'out', runs = [], lastD = '', drag = null;
 let view = null;                                  // { cx, cy, k }: centre in font units, pixels per unit
-const sizeName = r => { const m = SET.find(([, v]) => Math.abs(v - r) / v < 0.03); return m ? m[0] : null; };
+const sizeName = r => { const m = LADDER.find(l => Math.abs(l.r - r) < 0.15); return m ? m.name : null; };
 const push = () => { hist.push(JSON.stringify(S)); if (hist.length > 100) hist.shift(); };
 const save = () => { saved[ch] = S; saved._ch = ch; store.set(KEY, saved); };
 const Rof = c => Math.max(0.5, c.cut ? c.r - weight : c.r + weight);
@@ -235,10 +235,10 @@ let gapTimer = 0;
 function draw(viewOnly) {
   if (!view) fit();
   const vb = viewBox(), u = vb.w / (board.clientWidth || 600);
-  svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+  svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`); $('ovl').setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
   runs = [];
   const idle = new Set(), belts = S.rings.map((r, ri) => beltPath(r, { Rof, ri, idle, runs })); lastIdle = idle;
-  const d = viewOnly && lastD ? lastD : finalPath(belts); lastD = d;
+  const d = viewOnly && lastD ? lastD : finalPath(belts); if (d !== lastD || !outlineObj) { outlineObj = null; } lastD = d;
   // grid over what is in view
   const step = u > 1.6 ? 50 : 10, x0 = Math.floor(vb.x / step) * step, x1 = vb.x + vb.w, y0 = Math.floor(-(vb.y + vb.h) / step) * step, y1 = -vb.y;
   let g = '';
@@ -268,10 +268,10 @@ function draw(viewOnly) {
   if (c) {
     const n = sizeName(c.r), ring = sel.k === 'r' ? (S.holes[sel.a] ? 'Counter' : 'Outside') : '';
     $('sel').innerHTML = (sel.k === 'r' ? `<b>Kind</b><span>Belt, ${c.cut ? 'inside' : 'outside'} corner${idle.has(c) ? ' · not touching' : ''}</span><b>Ring</b><span>${ring}</span>` : `<b>Kind</b><span>Loose, ${c.cut ? 'cuts ink' : 'adds ink'}</span>`)
-      + `<b>Centre</b><span class="mono">${f(c.x)}, ${f(c.y)}</span><b>Radius</b><span class="mono">${f(c.r)} · ${n || 'off the set'}</span>`;
+      + `<b>Centre</b><span class="mono">${f(c.x)}, ${f(c.y)}</span><b>Radius</b><span class="mono">${f(c.r)} · ${n ? (n.includes('+') ? 'step ' + n : n) : 'off the ladder'}</span>`;
   } else $('sel').innerHTML = '<b>None</b><span>Tap a centre</span>';
   const all = [...S.rings.flat(), ...S.free], nEx = all.filter(c => c.free || !sizeName(c.r)).length;
-  $('excs').textContent = `${all.length - nEx} of ${all.length} circles on the size set; ${nEx} off it (dashed), where today's drawing asks for an exception.`;
+  $('excs').textContent = nEx ? `${all.length - nEx} of ${all.length} circles on the size ladder; ${nEx} off it (dashed).` : `All ${all.length} circles on the size ladder.`;
   clearTimeout(gapTimer); if (!drag) gapTimer = setTimeout(measure, 160);
   save();
 }
@@ -301,13 +301,13 @@ $('letters').onclick = e => { const b = e.target.closest('button'); if (b) setLe
 const SUB = {
   move: 'Drag a centre to move a circle, its rim to resize it. Drag a diamond to bow a run out or in.',
   belt: 'Pick Bump out or Dent in and a size, then tap the blue outline, on a straight run or on a round.',
-  add: 'Tap anywhere to drop a loose circle that adds ink.',
-  cut: 'Tap anywhere to drop a loose circle that cuts ink away.',
+  add: 'Blob: a loose circle, not on the belt, merged into the ink. Where it meets the letter the edge is sharp. Tap anywhere.',
+  cut: 'Bite: a loose circle, not on the belt, that takes ink away like a cookie cutter. Sharp edges. Tap anywhere.',
 };
 function setTool(t, keepHint) {
   tool = t; document.querySelectorAll('#tools button').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === t));
   $('newopts').style.opacity = t === 'move' ? .55 : 1;
-  $('newTitle').textContent = t === 'move' ? 'New circle (pick a tool first)' : t === 'belt' ? 'New circle on the belt: then tap the outline' : t === 'add' ? 'New circle that adds ink' : 'New circle that cuts ink';
+  $('newTitle').textContent = t === 'move' ? 'New circle (pick a tool first)' : t === 'belt' ? 'New circle on the belt: then tap the outline' : t === 'add' ? 'New blob (adds ink)' : 'New bite (takes ink)';
   $('side').style.display = t === 'add' || t === 'cut' ? 'none' : 'flex';
   if (t !== 'move') pickSize(defaultSize[t]);
   board.classList.toggle('adding', t !== 'move');
@@ -320,7 +320,7 @@ $('size').onchange = () => { if (tool !== 'move') defaultSize[tool] = SET[$('siz
 // ── editing ──
 const toFont = e => { const r = board.getBoundingClientRect(); return [view.cx + (e.clientX - r.left - r.width / 2) / view.k, view.cy - (e.clientY - r.top - r.height / 2) / view.k]; };
 const snapXY = (v, free) => free || !$('snapGrid').checked ? v : Math.round(v / 5) * 5;
-const snapR = (r, free) => { if (free || !$('snapSize').checked) return Math.max(2, r); let b = SET[0][1]; SET.forEach(([, v]) => { if (Math.abs(v - r) < Math.abs(b - r)) b = v; }); return b; };
+const snapR = (r, free) => { if (free || !$('snapSize').checked) return Math.max(2, Math.round(r * 10) / 10); let b = LADDER[0].r; LADDER.forEach(l => { if (Math.abs(l.r - r) < Math.abs(b - r)) b = l.r; }); return b; };
 function nearestRun(x, y) {
   let best = null;
   runs.forEach(rn => {
@@ -331,11 +331,107 @@ function nearestRun(x, y) {
   });
   return best;
 }
-let lastIdle = new Set();
-function onOutline(pt) {
-  if (!paperOK || !lastD) return true;
-  try { const P = new paper.CompoundPath({ pathData: lastD, insert: false }); const q = P.getNearestPoint(new paper.Point(pt[0], pt[1])); return q.getDistance(new paper.Point(pt[0], pt[1])) < 3; } catch (e) { return true; }
+
+// ── adding to the belt ──
+// candidates: the run or the round that the outline point belongs to
+function beltCands(pt, tol = 2.5) {
+  const cands = [];
+  runs.forEach(rn => {
+    const dx = rn.q[0] - rn.p[0], dy = rn.q[1] - rn.p[1], L2 = dx * dx + dy * dy; if (L2 < 1 || rn.bow) return;
+    const t = ((pt[0] - rn.p[0]) * dx + (pt[1] - rn.p[1]) * dy) / L2; if (t < 0.02 || t > 0.98) return;
+    const px = rn.p[0] + t * dx, py = rn.p[1] + t * dy, dist = Math.hypot(pt[0] - px, pt[1] - py);
+    if (dist <= tol) cands.push({ ri: rn.ri, after: rn.after, p: [px, py], n: rn.n, dist, arc: false });
+  });
+  S.rings.forEach((ring, ri) => ring.forEach((c, ci) => {
+    if (lastIdle.has(c)) return;
+    const R0 = Rof(c), dx = pt[0] - c.x, dy = pt[1] - c.y, l = Math.hypot(dx, dy) || 1, dist = Math.abs(l - R0);
+    if (dist > tol) return;
+    const u = [dx / l, dy / l];
+    cands.push({ ri, after: ci, p: [c.x + R0 * u[0], c.y + R0 * u[1]], n: c.cut ? [-u[0], -u[1]] : u, u, dist, arc: true });
+  }));
+  return cands.sort((u, v) => u.dist - v.dist);
 }
+const gid = () => 'g' + Math.random().toString(36).slice(2, 8);
+// one way of putting a bump (or dent) at a candidate spot; returns the new ring or null
+function tryAt(at, cut, R, withLips) {
+  const ring = S.rings[at.ri].map(c => ({ ...c })), host = ring[at.after], n = at.n, h = R * 0.6, k = cut ? R - h : h - R, g = gid();
+  const main = { x: at.p[0] + n[0] * k, y: at.p[1] + n[1] * k, r: cut ? R + weight : R - weight, cut, grp: g, main: true, at: at.p };
+  main.x = Math.round(main.x * 10) / 10; main.y = Math.round(main.y * 10) / 10;
+  if (!at.arc) {
+    host.bow = 0;
+    if (!withLips) { ring.splice(at.after + 1, 0, main); return { ring, main }; }
+    // on a straight run: two small lips touching the run either side, of the opposite kind,
+    // so the run rolls into the dent (or over the bump) instead of meeting it at an angle
+    const e = snapR(Math.max(LADDER[0].r, R * 0.55)), dir = [-n[1], n[0]], s2 = cut ? -1 : 1, g2 = main.grp;
+    const lipAt = o => ({ x: at.p[0] + dir[0] * o + s2 * n[0] * e, y: at.p[1] + dir[1] * o + s2 * n[1] * e, r: e, cut: !cut, grp: g2 });
+    let o = 1, l1, l2;
+    for (; o < 400; o += 1) { l1 = lipAt(-o); l2 = lipAt(o); if (Math.hypot(l1.x - main.x, l1.y - main.y) > e + main.r + 1.5 + Math.abs(weight) * 2) break; }
+    if (o >= 400) return null;
+    ring.splice(at.after + 1, 0, l1, main, l2); return { ring, main };
+  }
+  host.id = host.id || 'c' + Math.random().toString(36).slice(2, 8);
+  const twin = { ...host }; delete twin.bow; if (host.bow) { twin.bow = host.bow; host.bow = 0; }
+  if (!withLips || host.cut === cut) { if (withLips) return null; ring.splice(at.after + 1, 0, main, twin); return { ring, main }; }
+  // a dent in an outside round (or a bump on an inside one) would overlap the round itself:
+  // two small lips of the round's own kind, sitting just inside it, let the belt dip in smoothly
+  const e = snapR(Math.max(LADDER[0].r, R * 0.55)), Rh = host.r, sgn = host.cut ? -1 : 1, a0 = Math.atan2(at.u[1], at.u[0]);
+  const lipAt = a => ({ x: host.x + (Rh - e) * Math.cos(a), y: host.y + (Rh - e) * Math.sin(a), r: e, cut: host.cut, grp: g, ride: { id: host.id, a } });
+  let phi = 0.02, lip1, lip2;
+  for (; phi < 1.4; phi += 0.01) {
+    lip1 = lipAt(a0 - sgn * phi); lip2 = lipAt(a0 + sgn * phi);
+    if (Math.hypot(lip1.x - main.x, lip1.y - main.y) > e + main.r + 1.5 + Math.abs(weight) * 2) break;
+  }
+  if (phi >= 1.4) return null;
+  ring.splice(at.after + 1, 0, lip1, main, lip2, twin);
+  return { ring, main };
+}
+function placeOnBelt(x, y, cut, R) {
+  const near = nearestOnOutline([x, y]);
+  if (!near || near.d > 26 / view.k + 4) { $('hint').textContent = 'Tap on (or close to) the blue outline.'; return false; }
+  const cands = beltCands(near.p);
+  if (!cands.length) { $('hint').textContent = 'That spot is where two circles meet; tap a little to one side.'; return false; }
+  const before = JSON.stringify(S), oldD = lastD, oldBelts = S.rings.map((r, ri) => beltPath(r, { Rof, ri }));
+  for (const at of cands) for (const lips of at.arc ? [false, true] : [true, false]) {
+    S = JSON.parse(before);
+    const t = tryAt(at, cut, R, lips); if (!t) continue;
+    S.rings[at.ri] = t.ring;
+    const idle = new Set(), belts = S.rings.map((r, ri) => beltPath(r, { Rof, ri, idle }));
+    if (idle.has(t.main) || belts.some(d => !d) || S.rings[at.ri].some(c => c.grp === t.main.grp && idle.has(c))) continue;
+    if (Math.abs(turning(belts[at.ri]) - turning(oldBelts[at.ri])) > 1) continue;
+    if (localChange(oldD, finalPath(belts), at.p) > R * 1.8 + 10) continue;
+    hist.push(before); if (hist.length > 100) hist.shift();
+    sel = { k: 'r', a: at.ri, b: S.rings[at.ri].indexOf(t.main) };
+    $('hint').textContent = `${cut ? 'A dent' : 'A bump'} on the belt. Drag its centre to move it, its rim to resize (in small steps; Alt for any size). Flip turns it into a ${cut ? 'bump' : 'dent'}.`;
+    return true;
+  }
+  S = JSON.parse(before);
+  $('hint').textContent = 'No smooth way to put that circle there: try a smaller size or a spot a little along the outline.';
+  return false;
+}
+// remove a bump or dent with its lips; the round it sat on joins back up
+function removeGroup(ri, grp) {
+  const ring = S.rings[ri]; for (let i = ring.length - 1; i >= 0; i--) if (ring[i].grp === grp) ring.splice(i, 1);
+  for (let i = 0; i < ring.length && ring.length > 2; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; if (a.id && a.id === b.id) { if (b.bow) a.bow = b.bow; ring.splice((i + 1) % ring.length, 1); i--; } }
+}
+// hover: show where Add to belt would put its circle
+let hoverRaf = 0;
+board.addEventListener('pointermove', e => {
+  if (tool !== 'belt' || drag || e.pointerType === 'touch') { if ($('ovl').innerHTML) $('ovl').innerHTML = ''; return; }
+  cancelAnimationFrame(hoverRaf); hoverRaf = requestAnimationFrame(() => {
+    const near = nearestOnOutline(toFont(e)); const R = +$('size').value, cut = side === 'in';
+    if (!near || near.d > 26 / view.k + 4) { $('ovl').innerHTML = ''; return; }
+    const at = beltCands(near.p)[0]; if (!at) { $('ovl').innerHTML = ''; return; }
+    const h = R * 0.6, k = cut ? R - h : h - R, cx = at.p[0] + at.n[0] * k, cy = at.p[1] + at.n[1] * k;
+    $('ovl').innerHTML = `<g transform="scale(1,-1)"><circle cx="${cx}" cy="${cy}" r="${R}" fill="var(--blue)" fill-opacity=".08" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/><circle cx="${at.p[0]}" cy="${at.p[1]}" r="${4 / view.k}" fill="var(--blue)"/></g>`;
+  });
+});
+board.addEventListener('pointerleave', () => { $('ovl').innerHTML = ''; });
+
+let lastIdle = new Set();
+let outlineObj = null;
+const outline = () => { if (!outlineObj && paperOK && lastD) { try { outlineObj = new paper.CompoundPath({ pathData: lastD, insert: false }); } catch (e) {} } return outlineObj; };
+function nearestOnOutline(pt) { const P = outline(); if (!P) return null; const q = P.getNearestPoint(new paper.Point(pt[0], pt[1])); return { p: [q.x, q.y], d: Math.hypot(q.x - pt[0], q.y - pt[1]) }; }
+function onOutline(pt) { const n = nearestOnOutline(pt); return !n || n.d < 3; }
 // how much a closed outline turns in all: one full turn for a simple ring, two if it loops
 function turning(d) {
   if (!paperOK || !d) return 0;
@@ -354,63 +450,19 @@ function localChange(dA, dB, at) {
   } catch (e) { return 0; }
 }
 // a circle that sits twice in a ring (a round with a bump on it) moves as one
-function syncTwins(c) { if (!c || !c.id) return; S.rings.forEach(r => r.forEach(o => { if (o !== c && o.id === c.id) { o.x = c.x; o.y = c.y; o.r = c.r; o.cut = c.cut; o.free = c.free; } })); }
+function syncTwins(c) {
+  if (!c) return;
+  if (c.ride) delete c.ride;                                   // a lip moved by hand stops riding its round
+  if (!c.id) return;
+  S.rings.forEach(r => r.forEach(o => {
+    if (o !== c && o.id === c.id) { o.x = c.x; o.y = c.y; o.r = c.r; o.cut = c.cut; o.free = c.free; }
+    if (o.ride && o.ride.id === c.id) { o.x = c.x + (c.r - o.r) * Math.cos(o.ride.a); o.y = c.y + (c.r - o.r) * Math.sin(o.ride.a); }
+  }));
+}
 function place(x, y) {
   const R = +$('size').value;
   if (tool === 'belt') {
-    // where on the outline: a run between two circles, or the arc round one
-    const tol = 30 / view.k + 12, cut = side === 'in';
-    const cands = [];
-    runs.forEach(rn => {
-      const dx = rn.q[0] - rn.p[0], dy = rn.q[1] - rn.p[1], L2 = dx * dx + dy * dy; if (L2 < 1) return;
-      const t = Math.max(0.02, Math.min(0.98, ((x - rn.p[0]) * dx + (y - rn.p[1]) * dy) / L2)), px = rn.p[0] + t * dx, py = rn.p[1] + t * dy, dist = Math.hypot(x - px, y - py);
-      if (dist <= tol) cands.push({ ri: rn.ri, after: rn.after, p: [px, py], n: rn.n, dist, arc: false });
-    });
-    S.rings.forEach((ring, ri) => ring.forEach((c, ci) => {
-      if (lastIdle.has(c)) return;
-      const R0 = Rof(c), dx = x - c.x, dy = y - c.y, l = Math.hypot(dx, dy) || 1, dist = Math.abs(l - R0);
-      if (dist > tol) return;
-      const u = [dx / l, dy / l], pp = [c.x + R0 * u[0], c.y + R0 * u[1]];
-      if (!onOutline(pp)) return;                                   // that part of the circle is not on the belt
-      cands.push({ ri, after: ci, p: pp, n: c.cut ? [-u[0], -u[1]] : u, dist, arc: true });
-    }));
-    cands.sort((u, v) => u.dist - v.dist);
-    if (!cands.length) { $('hint').textContent = 'Tap on the blue outline: a straight run or a round.'; return; }
-    // the new circle rises out of the outline (or sinks into it) by about half its size;
-    // each candidate is tried and kept only if the change stays where you tapped
-    const h = R * 0.6, k = cut ? R - h : h - R, before = JSON.stringify(S), oldD = lastD, oldBelts = S.rings.map((r, ri) => beltPath(r, { Rof, ri }));
-    let done = null;
-    for (const at of cands) {
-      S = JSON.parse(before);
-      const n = at.n, nc = { x: Math.round((at.p[0] + n[0] * k) * 10) / 10, y: Math.round((at.p[1] + n[1] * k) * 10) / 10, r: cut ? R + weight : R - weight, cut };
-      const ring = S.rings[at.ri], host = ring[at.after];
-      if (at.arc) {
-        // on a round, the host circle carries on after the new one: the same circle, twice in the ring
-        host.id = host.id || 'c' + Math.random().toString(36).slice(2, 8);
-        const twin = { ...host }; delete twin.bow;
-        ring.splice(at.after + 1, 0, nc, twin);
-        if (host.bow) { twin.bow = host.bow; host.bow = 0; }
-      } else { host.bow = 0; ring.splice(at.after + 1, 0, nc); }
-      const idle = new Set(), belts = S.rings.map((r, ri) => beltPath(r, { Rof, ri, idle }));
-      if (idle.has(nc) || belts.some(d => !d)) continue;
-      if (Math.abs(turning(belts[at.ri]) - turning(oldBelts[at.ri])) > 1) continue;      // a loop crept in
-      if (localChange(oldD, finalPath(belts), at.p) > R * 1.8 + 10) continue;
-      done = at; break;
-    }
-    if (!done) {
-      S = JSON.parse(before);
-      // a dent into an outside round (or a bump on an inside one) would overlap the round's own
-      // circle, and a belt can't run between overlapping circles: the dent becomes a loose circle
-      const at = cands[0], n = at.n;
-      hist.push(before); if (hist.length > 100) hist.shift();
-      S.free.push({ x: Math.round((at.p[0] + n[0] * k) * 10) / 10, y: Math.round((at.p[1] + n[1] * k) * 10) / 10, r: cut ? R + weight : R - weight, cut });
-      sel = { k: 'f', a: S.free.length - 1, b: 0 };
-      $('hint').textContent = `Here the circle would overlap the round it sits on, and a belt can't run between overlapping circles, so it's a loose circle that ${cut ? 'cuts' : 'adds'} ink instead (sharp edges where it meets).`;
-      setTool('move', true); draw(); return;
-    }
-    hist.push(before); if (hist.length > 100) hist.shift();
-    sel = { k: 'r', a: done.ri, b: done.after + 1 };
-    $('hint').textContent = `${cut ? 'A dent' : 'A bump'} on the belt. Drag its centre to move it, its rim to change its size; Flip turns a bump into a dent.`;
+    if (!placeOnBelt(x, y, side === 'in', R)) return;
   } else {
     push(); const cut = tool === 'cut';
     S.free.push({ x: snapXY(x), y: snapXY(y), r: cut ? R + weight : R - weight, cut });
@@ -463,7 +515,16 @@ const up = e => {
 };
 board.addEventListener('pointerup', up); board.addEventListener('pointercancel', up);
 board.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX, e.clientY); }, { passive: false });
-const flip = () => { const c = selected(); if (!c) return; push(); c.cut = !c.cut; syncTwins(c); draw(); };
+const flip = () => {
+  const c = selected(); if (!c) return;
+  if (sel.k === 'r' && c.main && c.grp) {                      // a bump becomes a dent (and back), placed afresh
+    const before = JSON.stringify(S), ri = sel.a, R = Rof(c), at = c.at; removeGroup(ri, c.grp); sel = null; draw();
+    if (!placeOnBelt(at[0], at[1], !c.cut, R)) { S = JSON.parse(before); }
+    else { hist[hist.length - 1] = before; }
+    draw(); return;
+  }
+  push(); c.cut = !c.cut; syncTwins(c); draw();
+};
 board.addEventListener('dblclick', e => {
   const t = e.target.closest('[data-h]'); if (!t) return;
   if (t.dataset.h === 'bow') { const g = t.parentNode; push(); S.rings[+g.dataset.a][+g.dataset.b].bow = 0; draw(); return; }
@@ -473,7 +534,9 @@ $('flip').onclick = flip;
 $('del').onclick = () => {
   if (!sel) return;
   if (sel.k === 'r') {
-    const ring = S.rings[sel.a]; if (ring.length <= 2) return; push(); ring.splice(sel.b, 1);
+    const ring = S.rings[sel.a]; if (ring.length <= 2) return; push();
+    if (ring[sel.b].grp) { removeGroup(sel.a, ring[sel.b].grp); sel = null; draw(); return; }
+    ring.splice(sel.b, 1);
     // a bump taken off a round leaves the round twice in a row: keep one
     for (let i = 0; i < ring.length && ring.length > 2; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; if (a.id && a.id === b.id) { if (b.bow) a.bow = b.bow; ring.splice((i + 1) % ring.length, 1); i--; } }
   }
