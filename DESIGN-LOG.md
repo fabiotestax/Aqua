@@ -415,3 +415,8 @@ makes it lumpy fast: counters turn to potatoes. Simplifying by a rule works bett
 upright, where it changes its turn, and at corners (the type designer's points-on-extremes rule),
 one biarc between each: 52 arcs, within 7.6 units, the same g, counters a little squarer and more
 technical. `node tools/gladder.mjs` draws the ladder.
+Same day: the rule over 15 key glyphs (a e g k n o s y R S G & @ 2 ?), `node tools/gridplate.mjs`.
+Points only on extremes, turns and corners broke where a long stretch has none of them (the 2's
+diagonal into its base, the k's junction, the &'s crossing, the a's spur: up to 46 units off), so
+the rule keeps a safety net: a stretch splits in two only if it would stray more than 6 units.
+With it every glyph holds within 1–7 units at all three weights; 28 arcs (o) to 94 (&).
