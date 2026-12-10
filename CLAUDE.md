@@ -312,6 +312,12 @@ circles (booleans, sharp joins). **The guard:** every drag, nudge, flip, bow and
 only if each ring still turns as much as the fitted letter's (`beltPath`'s `stats.turn`, the summed
 arc sweeps), no ring crosses itself and no two rings cross (paper.js `getCrossings`); otherwise the
 change is undone and the hint says why. A stored state that fails shows a red banner (Undo / Reset).
+**Handling** (third round): circles are drawn as the arc the belt runs on, the rest faint ("Show whole
+circles" brings them back); picking is by distance (`pickAt`: nearest centre, then nearest rim), a
+second click on the same spot steps to the next circle there, Tab / Shift+Tab walk all of them, and
+the circle under the pointer lights up. Lips and a round's second stretch have no handle: a bump keeps
+its host (`host: { kind: 'arc', id }` or `{ kind: 'run', p0, dir, n, s2 }`) and `relayout` slides its
+lips as it moves; dragged off its round, it is seated again on release (`reseat`).
 
 **History.** Rewritten 2026-09-20 with git-filter-repo at Fabio's request: the source brand's
 files are gone from every commit, his working folder is `refs/fabio-files/`, and the name is

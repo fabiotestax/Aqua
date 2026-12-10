@@ -132,6 +132,7 @@ select{min-height:36px;padding:0 8px;border-radius:9px;border:1px solid var(--li
       <label class="sw"><input type="checkbox" id="snapGrid" checked> Centres on the grid (5 units)</label>
       <label class="sw"><input type="checkbox" id="snapSize" checked> Sizes on the ladder (named sizes, small steps between)</label>
       <label class="sw"><input type="checkbox" id="ghost" checked> Show today's letter behind</label>
+      <label class="sw"><input type="checkbox" id="whole"> Show whole circles (otherwise only the arcs the belt uses)</label>
       <p class="note" id="excs"></p><p class="note" id="idle"></p>
     </section>
     <section class="card">
@@ -144,7 +145,7 @@ select{min-height:36px;padding:0 8px;border-radius:9px;border:1px solid var(--li
         <span><i class="dot" style="border:2px dashed var(--sub)"></i>Dashed: a size off the ladder (Alt)</span>
       </div>
       <div class="row" style="margin-top:10px"><button class="btn" id="copy">Copy SVG path</button><button class="btn" id="copyj">Copy circles</button></div>
-      <ul class="keys"><li>V Move · B Add to belt · + Blob · − Bite · Esc back</li><li>Double-click flips a circle, or straightens a run</li><li>Arrows nudge (Shift 10) · Delete · Cmd/Ctrl+Z · F fits</li><li>Scroll or pinch to zoom; drag the empty canvas to pan</li><li>Alt while dragging breaks a rule once</li></ul>
+      <ul class="keys"><li>V Move · B Add to belt · + Blob · − Bite · Esc back</li><li>Double-click flips a circle, or straightens a run</li><li>Many circles in one spot: click again for the next, or Tab through all</li><li>Arrows nudge (Shift 10) · Delete · Cmd/Ctrl+Z · F fits</li><li>Scroll or pinch to zoom; drag the empty canvas to pan</li><li>Alt while dragging breaks a rule once</li></ul>
     </section>
   </aside>
 </div>
@@ -154,7 +155,7 @@ select{min-height:36px;padding:0 8px;border-radius:9px;border:1px solid var(--li
 <script src="belt-data.js"></script>
 <script>
 {
-const { beltPath, f, ladder } = window.BeltCore, DATA = window.BELT_DATA, CHARS = Object.keys(DATA);
+const { beltPath, f, ladder, arc: arcD } = window.BeltCore, DATA = window.BELT_DATA, CHARS = Object.keys(DATA);
 const STEM = 78, LADDER = ladder(STEM), SET = LADDER.filter(l => l.named).map(l => [l.name, l.r]);
 const GUIDES = [[-230, 'descender'], [0, 'baseline'], [521, 'x-height'], [715, 'cap']];
 const COARSE = matchMedia('(pointer: coarse)').matches;
@@ -222,14 +223,19 @@ function zoomAt(factor, sx, sy) {
 
 // ── drawing ──
 const isSel = (k, a, b) => sel && sel.k === k && sel.a === a && sel.b === b;
-function circleSVG(c, k, a, b, col, R, exc, label, faint, u) {
-  const on = isSel(k, a, b), hr = (COARSE ? 14 : 7) * u, rimW = COARSE ? 26 : 12;
-  return `<g data-k="${k}" data-a="${a}" data-b="${b}">
-    <circle cx="${c.x}" cy="${c.y}" r="${R}" fill="${on ? 'var(--blue)' : 'none'}" fill-opacity=".06" stroke="${col}" stroke-opacity="${on || k === 'f' ? 1 : .6}" stroke-width="${on ? 2.4 : k === 'f' ? 1.8 : 1.2}" vector-effect="non-scaling-stroke" ${faint ? 'stroke-dasharray="1 5" stroke-linecap="round"' : exc ? 'stroke-dasharray="5 4"' : ''}/>
-    <circle class="rim" data-h="rim" cx="${c.x}" cy="${c.y}" r="${R}" fill="none" stroke="transparent" stroke-width="${rimW}" vector-effect="non-scaling-stroke"/>
-    ${label ? `<text x="${c.x + 10 * u}" y="${-c.y - 8 * u}" transform="scale(1,-1)" font-size="${16 * u}" font-weight="600" fill="${col}" pointer-events="none">${label}</text>` : ''}
-    <circle cx="${c.x}" cy="${c.y}" r="${(on ? 6.5 : 4.5) * u}" fill="${col}" stroke="var(--paper)" stroke-width="1.5" vector-effect="non-scaling-stroke" pointer-events="none"/>
-    <circle class="hit" data-h="ctr" cx="${c.x}" cy="${c.y}" r="${hr}" fill="transparent"/></g>`;
+// a circle is drawn as the arc the belt actually runs on (solid), the rest of it faint; the
+// whole circle shows when it is selected or under the pointer. Lips have no handle of their own.
+let hoverKey = null;
+const keyOf = (k, a, b) => k + ':' + a + ':' + b;
+function circleSVG(c, k, a, b, col, R, exc, label, faint, u, contact, lip) {
+  const on = isSel(k, a, b), hot = hoverKey === keyOf(k, a, b), whole = $('whole').checked;
+  const ring = on || hot ? .9 : faint ? .5 : whole ? .45 : (k === 'f' ? .9 : .13);
+  let out = `<circle cx="${c.x}" cy="${c.y}" r="${R}" fill="${on ? 'var(--blue)' : hot ? col : 'none'}" fill-opacity="${on ? .07 : .05}" stroke="${col}" stroke-opacity="${ring}" stroke-width="${on ? 2.4 : hot ? 1.8 : k === 'f' ? 1.8 : 1}" vector-effect="non-scaling-stroke" ${faint ? 'stroke-dasharray="1 5" stroke-linecap="round"' : exc ? 'stroke-dasharray="5 4"' : ''}/>`;
+  if (contact && !faint) out += `<path d="${contact}" fill="none" stroke="${col}" stroke-opacity="${lip ? .55 : .95}" stroke-width="${lip ? 1.6 : 2.6}" stroke-linecap="round" vector-effect="non-scaling-stroke" ${exc ? 'stroke-dasharray="6 4"' : ''}/>`;
+  if (label) out += `<text x="${c.x + 10 * u}" y="${-c.y - 8 * u}" transform="scale(1,-1)" font-size="${16 * u}" font-weight="600" fill="${col}">${label}</text>`;
+  if (!lip) out += `<circle cx="${c.x}" cy="${c.y}" r="${(on ? 6.5 : hot ? 6 : 4.2) * u}" fill="${col}" stroke="var(--paper)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
+  else out += `<circle cx="${c.x}" cy="${c.y}" r="${2.2 * u}" fill="${col}" fill-opacity=".6"/>`;
+  return `<g pointer-events="none">${out}</g>`;
 }
 let gapTimer = 0;
 function draw(viewOnly) {
@@ -246,9 +252,16 @@ function draw(viewOnly) {
   for (let y = y0; y <= y1; y += step) g += `<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="var(${y % 100 ? '--grid' : '--grid2'})" stroke-width="${y % 50 ? .6 : 1}" vector-effect="non-scaling-stroke"/>`;
   g += GUIDES.map(([y, n]) => `<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="var(--blue)" stroke-opacity=".35" stroke-dasharray="6 6" vector-effect="non-scaling-stroke"/><text x="${vb.x + 10 * u}" y="${-y - 5 * u}" transform="scale(1,-1)" font-size="${12 * u}" fill="var(--sub)">${n}</text>`).join('');
   let cs = '';
+  const contact = {};
+  runs.forEach(rn => { (contact[rn.ri + ':' + rn.after] = contact[rn.ri + ':' + rn.after] || {}).dep = rn.p; (contact[rn.ri + ':' + rn.to] = contact[rn.ri + ':' + rn.to] || {}).arr = rn.q; });
   S.rings.forEach((ring, ri) => ring.forEach((c, ci) => {
-    const col = idle.has(c) ? 'var(--sub)' : c.cut ? 'var(--in)' : 'var(--out)';
-    cs += circleSVG(c, 'r', ri, ci, col, Rof(c), c.free || !sizeName(c.r), '', idle.has(c), u);
+    if (c.id && ring.findIndex(o => o.id === c.id) !== ci) {       // a round that carries on after a bump: draw its second stretch only
+      const ct = contact[ri + ':' + ci]; if (ct && ct.arr && ct.dep) cs += `<path d="M${ct.arr[0]} ${ct.arr[1]}${arcD({ ...c, R: Rof(c) }, ct.arr, ct.dep)}" fill="none" stroke="${c.cut ? 'var(--in)' : 'var(--out)'}" stroke-width="2.6" stroke-opacity=".95" stroke-linecap="round" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
+      return;
+    }
+    const col = idle.has(c) ? 'var(--sub)' : c.cut ? 'var(--in)' : 'var(--out)', ct = contact[ri + ':' + ci], RR = Rof(c);
+    const cd = ct && ct.arr && ct.dep ? `M${ct.arr[0]} ${ct.arr[1]}${arcD({ ...c, R: RR }, ct.arr, ct.dep)}` : '';
+    cs += circleSVG(c, 'r', ri, ci, col, RR, c.free || !sizeName(c.r), '', idle.has(c), u, cd, c.grp && !c.main);
   }));
   runs.forEach(rn => {
     if (Math.hypot(rn.q[0] - rn.p[0], rn.q[1] - rn.p[1]) < 30 * u) return;
@@ -256,7 +269,7 @@ function draw(viewOnly) {
     const col = !rn.ok ? 'var(--bad)' : rn.bow ? 'var(--blue)' : 'var(--paper)';
     cs += `<g data-k="w" data-a="${rn.ri}" data-b="${rn.after}"><rect class="bow" data-h="bow" x="${mx - h}" y="${my - h}" width="${2 * h}" height="${2 * h}" transform="rotate(45 ${mx} ${my})" fill="${col}" stroke="var(--blue)" stroke-width="1.5" vector-effect="non-scaling-stroke"/></g>`;
   });
-  S.free.forEach((c, i) => cs += circleSVG(c, 'f', i, 0, 'var(--ink)', Rof(c), c.free || !sizeName(c.r), c.cut ? '−' : '+', false, u));
+  S.free.forEach((c, i) => cs += circleSVG(c, 'f', i, 0, 'var(--ink)', Rof(c), c.free || !sizeName(c.r), c.cut ? '−' : '+', false, u, '', false));
   svg.innerHTML = `<g transform="scale(1,-1)">${g}${$('ghost').checked ? `<path d="${DATA[ch].today}" fill="none" stroke="var(--sub)" stroke-width="1.3" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>` : ''}<path d="${d}" fill="var(--fill)" fill-opacity=".85" fill-rule="nonzero"/><path d="${d}" fill="none" stroke="var(--blue)" stroke-width="2" vector-effect="non-scaling-stroke" pointer-events="none"/>${cs}</g>`;
   if (viewOnly) return;
   const w = $('warn'), why = checkState();
@@ -360,6 +373,7 @@ function tryAt(at, cut, R, withLips) {
   const ring = S.rings[at.ri].map(c => ({ ...c })), host = ring[at.after], n = at.n, h = R * 0.6, k = cut ? R - h : h - R, g = gid();
   const main = { x: at.p[0] + n[0] * k, y: at.p[1] + n[1] * k, r: cut ? R + weight : R - weight, cut, grp: g, main: true, at: at.p };
   main.x = Math.round(main.x * 10) / 10; main.y = Math.round(main.y * 10) / 10;
+  if (at.arc) main.host = { kind: 'arc', id: null };
   if (!at.arc) {
     host.bow = 0;
     if (!withLips) { ring.splice(at.after + 1, 0, main); return { ring, main }; }
@@ -370,9 +384,10 @@ function tryAt(at, cut, R, withLips) {
     let o = 1, l1, l2;
     for (; o < 400; o += 1) { l1 = lipAt(-o); l2 = lipAt(o); if (Math.hypot(l1.x - main.x, l1.y - main.y) > e + main.r + 1.5 + Math.abs(weight) * 2) break; }
     if (o >= 400) return null;
+    main.host = { kind: 'run', p0: at.p, dir, n, s2 };
     ring.splice(at.after + 1, 0, l1, main, l2); return { ring, main };
   }
-  host.id = host.id || 'c' + Math.random().toString(36).slice(2, 8);
+  host.id = host.id || 'c' + Math.random().toString(36).slice(2, 8); main.host.id = host.id;
   const twin = { ...host }; delete twin.bow; if (host.bow) { twin.bow = host.bow; host.bow = 0; }
   if (!withLips || host.cut === cut) { if (withLips) return null; ring.splice(at.after + 1, 0, main, twin); return { ring, main }; }
   // a dent in an outside round (or a bump on an inside one) would overlap the round itself:
@@ -412,11 +427,36 @@ function placeOnBelt(x, y, cut, R) {
   $('hint').textContent = 'No smooth way to put that circle there: try a smaller size or a spot a little along the outline.';
   return false;
 }
+// a bump's lips follow it: dragged along the round (or the run), they slide to stay clear of it
+function relayout(ring, main) {
+  const lips = ring.filter(o => o.grp === main.grp && !o.main); if (lips.length !== 2 || !main.host) return;
+  const e = lips[0].r, clear = (L) => Math.hypot(L.x - main.x, L.y - main.y) > e + main.r + 1.5 + Math.abs(weight) * 2;
+  if (main.host.kind === 'arc') {
+    const host = ring.find(o => o.id === main.host.id); if (!host) return;
+    const sgn = host.cut ? -1 : 1, a0 = Math.atan2(main.y - host.y, main.x - host.x);
+    const put = (L, a) => { L.x = host.x + (host.r - e) * Math.cos(a); L.y = host.y + (host.r - e) * Math.sin(a); L.ride = { id: host.id, a }; };
+    for (let phi = 0.02; phi < 1.4; phi += 0.01) { put(lips[0], a0 - sgn * phi); put(lips[1], a0 + sgn * phi); if (clear(lips[0])) break; }
+  } else {
+    const { p0, dir, n, s2 } = main.host, t = (main.x - p0[0]) * dir[0] + (main.y - p0[1]) * dir[1], p = [p0[0] + dir[0] * t, p0[1] + dir[1] * t];
+    const put = (L, o) => { L.x = p[0] + dir[0] * o + s2 * n[0] * e; L.y = p[1] + dir[1] * o + s2 * n[1] * e; };
+    for (let o = 1; o < 400; o += 1) { put(lips[0], -o); put(lips[1], o); if (clear(lips[0])) break; }
+  }
+}
 // remove a bump or dent with its lips; the round it sat on joins back up
 function removeGroup(ri, grp) {
   const ring = S.rings[ri]; for (let i = ring.length - 1; i >= 0; i--) if (ring[i].grp === grp) ring.splice(i, 1);
   for (let i = 0; i < ring.length && ring.length > 2; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; if (a.id && a.id === b.id) { if (b.bow) a.bow = b.bow; ring.splice((i + 1) % ring.length, 1); i--; } }
 }
+// hover in Move: light up the circle a click would pick
+let hovRaf = 0;
+board.addEventListener('pointermove', e => {
+  if (tool !== 'move' || drag || pinch || e.pointerType === 'touch') return;
+  cancelAnimationFrame(hovRaf); hovRaf = requestAnimationFrame(() => {
+    const h = view ? pickAt(e)[0] : null, k = h ? keyOf(h.k, h.a, h.b) : null;
+    board.style.cursor = h ? (h.h === 'rim' ? 'ew-resize' : 'move') : '';
+    if (k !== hoverKey) { hoverKey = k; draw(true); }
+  });
+});
 // hover: show where Add to belt would put its circle
 let hoverRaf = 0;
 board.addEventListener('pointermove', e => {
@@ -509,23 +549,57 @@ function place(x, y) {
   }
   setTool('move', true); draw();
 }
+// ── picking: the nearest centre wins, then the nearest rim; clicking again on the same spot
+// steps to the next circle there, so a crowd of circles can always be reached ──
+function pickables() {
+  const out = [];
+  S.rings.forEach((ring, ri) => ring.forEach((c, ci) => {
+    if (c.grp && !c.main) return;                                  // lips follow their bump
+    if (c.id && ring.findIndex(o => o.id === c.id) !== ci) return;  // the second stretch of a round
+    out.push({ k: 'r', a: ri, b: ci, c });
+  }));
+  S.free.forEach((c, i) => out.push({ k: 'f', a: i, b: 0, c }));
+  return out;
+}
+function pickAt(e) {
+  const [x, y] = toFont(e), cr = (COARSE ? 26 : 13) / view.k, rr = (COARSE ? 14 : 7) / view.k, hits = [];
+  pickables().forEach(p => {
+    const d = Math.hypot(x - p.c.x, y - p.c.y), R0 = Rof(p.c);
+    if (d <= cr) hits.push({ ...p, h: 'ctr', score: d });
+    else if (Math.abs(d - R0) <= rr) hits.push({ ...p, h: 'rim', score: cr + Math.abs(d - R0) + (p.k === 'f' ? 0 : 0.01 * R0) });
+  });
+  return hits.sort((u, v) => u.score - v.score);
+}
+let cyc = null;
 const pts = new Map(); let pinch = null;
 board.addEventListener('pointerdown', e => {
   if (e.target.closest('.zoom,.mini,.hint')) return;
   pts.set(e.pointerId, [e.clientX, e.clientY]);
   if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; drag = null; return; }
-  const t = e.target.closest('[data-h]');
-  if (tool !== 'move' && !(t && t.dataset.h === 'ctr')) { const [x, y] = toFont(e); place(x, y); return; }
+  const t = e.target.closest('[data-h="bow"]');
+  let hits = t ? [] : pickAt(e);
+  if (tool !== 'move' && !(hits[0] && hits[0].h === 'ctr')) { const [x, y] = toFont(e); place(x, y); return; }
   board.setPointerCapture(e.pointerId);
-  if (!t || e.button === 1) { drag = { h: 'pan', sx: e.clientX, sy: e.clientY, cx: view.cx, cy: view.cy, moved: false }; return; }
-  const g = t.parentNode; push();
+  if ((!t && !hits.length) || e.button === 1) { drag = { h: 'pan', sx: e.clientX, sy: e.clientY, cx: view.cx, cy: view.cy, moved: false }; return; }
+  push();
+  if (!t) {
+    // the same spot again: step to the next circle under the pointer
+    let i = 0;
+    const same = cyc && Math.hypot(e.clientX - cyc.x, e.clientY - cyc.y) < 6;
+    if (same && performance.now() - cyc.t < 320) i = cyc.i;                 // a double-click: keep the circle
+    else if (same && hits.length > 1) i = (cyc.i + 1) % hits.length;
+    cyc = { x: e.clientX, y: e.clientY, i, t: performance.now() };
+    const h = hits[i]; sel = { k: h.k, a: h.a, b: h.b };
+    drag = { h: h.h, sx: e.clientX, sy: e.clientY, moved: false };
+    if (hits.length > 1) $('hint').textContent = `${hits.length} circles here: click again on the same spot for the next one (${i + 1} of ${hits.length}), or Tab through them.`;
+    draw(); e.preventDefault(); return;
+  }
+  const g = t.parentNode;
   if (t.dataset.h === 'bow') {
     const ri = +g.dataset.a, after = +g.dataset.b, rn = runs.find(r => r.ri === ri && r.after === after);
     drag = { h: 'bow', ri, after, m: [(rn.p[0] + rn.q[0]) / 2, (rn.p[1] + rn.q[1]) / 2], n: rn.n };
     $('hint').textContent = 'Drag out to bow the run outward, in to hollow it. Double-click the diamond to straighten it.'; e.preventDefault(); return;
   }
-  sel = { k: g.dataset.k, a: +g.dataset.a, b: +g.dataset.b };
-  drag = { h: t.dataset.h }; draw(); e.preventDefault();
 });
 board.addEventListener('pointermove', e => {
   if (pts.has(e.pointerId)) pts.set(e.pointerId, [e.clientX, e.clientY]);
@@ -542,19 +616,37 @@ board.addEventListener('pointermove', e => {
   const [x, y] = toFont(e);
   if (drag.h === 'bow') { const v = (x - drag.m[0]) * drag.n[0] + (y - drag.m[1]) * drag.n[1]; guarded(() => { S.rings[drag.ri][drag.after].bow = Math.abs(v) < 1.5 ? 0 : free ? v : Math.round(v); }); draw(); return; }
   if (!selected()) return;
+  if (!drag.moved) { if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 3) return; drag.moved = true; }
   guarded(() => {
     const c = selected();
     if (drag.h === 'ctr') { c.x = snapXY(x, free); c.y = snapXY(y, free); if (free) c.free = true; }
     else { const R = Math.hypot(x - c.x, y - c.y); c.r = snapR(c.cut ? R + weight : R - weight, free); c.free = free || !$('snapSize').checked; }
     syncTwins(c);
+    if (sel.k === 'r' && c.main) relayout(S.rings[sel.a], c);
   });
   draw();
 });
 const up = e => {
   pts.delete(e.pointerId); if (pts.size < 2) pinch = null;
   if (drag && drag.h === 'pan') { board.classList.remove('panning'); const moved = drag.moved; drag = null; if (!moved) sel = null; draw(); return; }
-  if (drag) { drag = null; draw(); }
+  if (drag) { const d = drag; drag = null; if (d.moved && d.h === 'ctr') reseat(); draw(); }
 };
+// after a bump or dent is dragged somewhere its lips can't follow (onto the next round, say),
+// it is seated again where it now stands: same size, same place, fresh lips
+function reseat() {
+  const c = selected(); if (!c || sel.k !== 'r' || !c.main || !c.grp) return;
+  const ring = S.rings[sel.a], members = ring.filter(o => o.grp === c.grp);
+  if (members.length < 2 || !members.some(o => lastIdle.has(o))) return;
+  const before = JSON.stringify(S), keep = { x: c.x, y: c.y, r: c.r, cut: c.cut }, ri = sel.a;
+  removeGroup(ri, c.grp); sel = null; draw();
+  const near = nearestOnOutline([keep.x, keep.y]);
+  if (near && placeOnBelt(near.p[0], near.p[1], keep.cut, Rof(keep))) {
+    hist[hist.length - 1] = before;
+    const m = selected(); m.x = keep.x; m.y = keep.y; relayout(S.rings[sel.a], m);
+    if (!checkState()) { $('hint').textContent = 'Seated again where you left it, with fresh lips.'; return; }
+  }
+  S = JSON.parse(before); sel = null;
+}
 board.addEventListener('pointerup', up); board.addEventListener('pointercancel', up);
 board.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX, e.clientY); }, { passive: false });
 const flip = () => {
@@ -571,9 +663,9 @@ const flip = () => {
   push(); if (!guarded(() => { const cc = selected(); cc.cut = !cc.cut; syncTwins(cc); })) hist.pop(); draw();
 };
 board.addEventListener('dblclick', e => {
-  const t = e.target.closest('[data-h]'); if (!t) return;
-  if (t.dataset.h === 'bow') { const g = t.parentNode; push(); S.rings[+g.dataset.a][+g.dataset.b].bow = 0; draw(); return; }
-  flip();
+  const t = e.target.closest('[data-h="bow"]');
+  if (t) { const g = t.parentNode; push(); S.rings[+g.dataset.a][+g.dataset.b].bow = 0; draw(); return; }
+  if (tool === 'move' && sel && pickAt(e).length) flip();
 });
 $('flip').onclick = flip;
 $('del').onclick = () => {
@@ -594,7 +686,7 @@ const copy = async (b, text, label) => { try { await navigator.clipboard.writeTe
 $('copy').onclick = () => copy($('copy'), lastD, 'Copy SVG path');
 $('copyj').onclick = () => copy($('copyj'), JSON.stringify({ ch, stem: STEM, weight, ...S }), 'Copy circles');
 $('wt').oninput = e => { weight = +e.target.value; $('wtv').textContent = weight < -4 ? 'Lighter' : weight > 4 ? 'Heavier' : 'Regular'; draw(); };
-['snapGrid', 'snapSize', 'ghost'].forEach(id => $(id).onchange = () => draw());
+['snapGrid', 'snapSize', 'ghost', 'whole'].forEach(id => $(id).onchange = () => draw());
 const centreZoom = k => { const r = board.getBoundingClientRect(); zoomAt(k, r.left + r.width / 2, r.top + r.height / 2); };
 $('zin').onclick = () => centreZoom(1.25); $('zout').onclick = () => centreZoom(0.8); $('zfit').onclick = () => { fit(); draw(true); };
 document.addEventListener('keydown', e => {
@@ -603,9 +695,15 @@ document.addEventListener('keydown', e => {
   if (e.key === 'f' || e.key === 'F') { fit(); draw(true); return; }
   const k = { v: 'move', b: 'belt', '+': 'add', '=': 'add', '-': 'cut', Escape: 'move' }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
   if (k && !e.ctrlKey && !e.metaKey) { setTool(k); return; }
+  if (e.key === 'Tab') {
+    e.preventDefault(); const L = pickables(); if (!L.length) return;
+    let i = sel ? L.findIndex(p => p.k === sel.k && p.a === sel.a && p.b === sel.b) : -1;
+    i = (i + (e.shiftKey ? -1 : 1) + L.length) % L.length; sel = { k: L[i].k, a: L[i].a, b: L[i].b };
+    const c = L[i].c; $('hint').textContent = `Circle ${i + 1} of ${L.length}. Tab for the next, Shift+Tab back.`; draw(); return;
+  }
   const c = selected(); if (!c) return; const st = e.shiftKey ? 10 : 1;
   const mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, st], ArrowDown: [0, -st] }[e.key];
-  if (mv) { e.preventDefault(); push(); if (!guarded(() => { const cc = selected(); cc.x += mv[0]; cc.y += mv[1]; syncTwins(cc); })) hist.pop(); draw(); }
+  if (mv) { e.preventDefault(); push(); if (!guarded(() => { const cc = selected(); cc.x += mv[0]; cc.y += mv[1]; syncTwins(cc); if (sel.k === 'r' && cc.main) relayout(S.rings[sel.a], cc); })) hist.pop(); draw(); }
   if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); $('del').click(); }
 });
 let lastSize = '';

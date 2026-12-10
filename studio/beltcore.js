@@ -69,7 +69,7 @@ function beltPath(ring, o = {}) {
     let d = `M${f(st(0)[0])} ${f(st(0)[1])}`, turn = 0;
     for (let k = 0; k < n; k++) {
       const t = T[k], j = (k + 1) % n, bw = ring[act[k]].bow || 0;
-      runs.push({ ri, after: act[k], p: t.p, q: t.q, n: t.n, bow: bw, ok: !bw || !!B[k] });
+      runs.push({ ri, after: act[k], to: act[j], p: t.p, q: t.q, n: t.n, bow: bw, ok: !bw || !!B[k] });
       d += B[k] ? arc(B[k].circ, B[k].pa, B[k].pb) : `L${f(t.q[0])} ${f(t.q[1])}`;
       d += arc(C[j], en(k), st(j));
       if (B[k]) turn += turnOf(B[k].circ, B[k].pa, B[k].pb);
