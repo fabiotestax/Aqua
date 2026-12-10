@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aqua belt editor</title>
+<meta name="claude:search" content="An interactive construction editor for a letter of the Aqua typeface: the letter A is drawn as rings of circles joined by straight tangent lines, like a serpentine belt drive. Drag a circle's centre to move it or its rim to resize it, flip a circle between outside and inside corners, add or remove circles, and watch the grey letter and a small preview update. A construction-drawing look: fine grid, blue outline, orange and green circles.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a type designer's drawing board, quiet and exact.
+   IDEA: a construction drawing on tracing paper: the letter is a belt run round pulleys.
+   PICTURE: the A, large, with its circles, tangents and grey fill; a proof in the corner.
+   COLOUR and TYPE: paper white / ink night; blue outline, orange outside rounds, green inside rounds; IBM Plex.
+   LAYOUT: the board fills the left, a narrow panel of controls on the right; stacked under 760px. */
+:root{color-scheme:light dark;--bg:light-dark(#f6f7f9,#0f1217);--paper:light-dark(#fff,#151a21);--ink:light-dark(#141821,#e8ebf0);--mute:light-dark(#68707f,#97a0ae);--line:light-dark(#e3e7ee,#232a35);--grid:light-dark(#eef1f6,#1b212b);--grid2:light-dark(#d9dfea,#283141);--blue:light-dark(#1d3f8f,#8fb0ff);--out:light-dark(#d0803a,#f0a35e);--in:light-dark(#2f8f6f,#5cc9a1);--fill:light-dark(#c9cdd5,#3a414d);--bad:#d6453d;--acc:light-dark(#1d3f8f,#8fb0ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;padding:18px max(3vw,16px) 6px}
+.top h1{font-size:22px;line-height:1.1;margin:0;font-weight:600}
+.top p{margin:0;color:var(--mute);font-size:14px}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;padding:10px max(3vw,16px) 24px}
+@media(max-width:760px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.board{position:relative;background:var(--paper);border:1px solid var(--line);border-radius:14px;overflow:hidden;min-height:520px;height:min(78vh,860px);touch-action:none}
+.board svg.main{position:absolute;inset:0;width:100%;height:100%;display:block}
+.mini{position:absolute;right:12px;bottom:12px;background:light-dark(#fff,#0b0e12);border:1px solid var(--line);border-radius:10px;padding:8px 10px 6px;box-shadow:0 6px 20px light-dark(#0000001a,#0006)}
+.mini svg{display:block;color:var(--ink)}
+.mini small{display:block;color:var(--mute);font-size:12px;text-align:center}
+.warn{position:absolute;left:12px;top:12px;background:var(--bad);color:#fff;font-size:13px;padding:6px 10px;border-radius:8px;display:none}
+.hit{cursor:move}.rim{cursor:ew-resize}
+</style>
+<header class="top"><h1>Belt editor · A</h1><p>The letter is a belt round pulleys. Drag a centre to move a circle, its rim to resize it.</p></header>
+<main class="wrap">
+<div class="board" id="board">
+  <svg class="main" id="svg" viewBox="-140 -880 800 1000" preserveAspectRatio="xMidYMid meet"></svg>
+  <div class="warn" id="warn">Two circles overlap: the belt can't run between them (red).</div>
+  <div class="mini"><svg id="mini" width="210" height="96" viewBox="0 0 210 96"></svg><small>at size</small></div>
+</div>
+<style>
+.panel{display:flex;flex-direction:column;gap:12px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h2{font-size:14px;margin:0 0 8px;font-weight:600}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+label.sw{display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
+input[type=range]{width:100%;accent-color:var(--acc)}
+button{font:inherit;font-size:14px;min-height:40px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:light-dark(#f2f4f8,#1d232c);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--acc)}button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:14px}
+.kv b{font-weight:500;color:var(--mute)}
+.mono{font-family:"IBM Plex Mono",monospace;font-size:13px}
+.legend{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.exc{font-size:13px;color:var(--mute)}
+.keys{font-size:13px;color:var(--mute);margin:0;padding-left:18px}
+</style>
+<aside class="panel">
+  <section class="card">
+    <h2>Rules</h2>
+    <label class="sw"><input type="checkbox" id="snapGrid" checked> Centres on the grid (5 units)</label>
+    <label class="sw"><input type="checkbox" id="snapSize" checked> Sizes from the set</label>
+    <p class="exc" id="excs">Hold Alt while dragging to break a rule once. Every rule broken shows as a dashed circle.</p>
+  </section>
+  <section class="card">
+    <h2>Weight</h2>
+    <input type="range" id="wt" min="-14" max="16" step="1" value="0" aria-label="Weight">
+    <div class="row" style="justify-content:space-between;font-size:13px;color:var(--mute)"><span>Light</span><span id="wtv">Regular</span><span>Black</span></div>
+  </section>
+  <section class="card">
+    <h2>Selected circle</h2>
+    <div class="kv" id="sel"><b>None</b><span>Click a centre</span></div>
+    <div class="row" style="margin-top:10px">
+      <button id="flip">Flip in / out</button><button id="add">Add after</button><button id="del">Delete</button>
+    </div>
+  </section>
+  <section class="card">
+    <div class="legend">
+      <span><i class="dot" style="background:var(--out)"></i>Outside corner: the ink turns round it</span>
+      <span><i class="dot" style="background:var(--in)"></i>Inside corner: the ink wraps it</span>
+      <span><i class="dot" style="background:var(--blue)"></i>The belt: arcs and straight tangents</span>
+    </div>
+    <div class="row" style="margin-top:12px"><button id="undo">Undo</button><button id="reset">Reset</button><button id="copy">Copy SVG path</button></div>
+    <ul class="keys"><li>Double-click a circle to flip it</li><li>Arrows nudge, Shift for 10</li><li>Delete removes, Ctrl/Cmd+Z undoes</li></ul>
+  </section>
+</aside>
+</main>
+<script>
+{
+const START = {"outer":[{"x":31.9,"y":23.4,"r":23.4,"cut":false},{"x":67.8,"y":23.4,"r":23.4,"cut":false},{"x":161.8,"y":150.7,"r":28.1,"cut":true},{"x":358.2,"y":150.7,"r":28.1,"cut":true},{"x":452.2,"y":23.4,"r":23.4,"cut":false},{"x":488.1,"y":23.4,"r":23.4,"cut":false},{"x":260,"y":666.6,"r":48.4,"cut":false}],"hole":[{"x":178.7,"y":241,"r":17.2,"cut":true},{"x":260,"y":526,"r":9.4,"cut":true},{"x":341.3,"y":241,"r":17.2,"cut":true}]};
+const STEM = 78, SET = [['XS', .12], ['S', .22], ['M', .30], ['M+', .36], ['L', .62], ['XL', 1.2], ['XXL', 2.0]].map(([n, k]) => [n, k * STEM]);
+const W = 520, GUIDES = [[0, 'baseline'], [521, 'x-height'], [715, 'cap']];
+let rings = JSON.parse(JSON.stringify([START.outer, START.hole]));
+let sel = null, hist = [], weight = 0;
+const $ = id => document.getElementById(id), svg = $('svg'), mini = $('mini');
+const f = v => Math.round(v * 100) / 100;
+const sizeName = r => { const m = SET.find(([, v]) => Math.abs(v - r) / v < 0.03); return m ? m[0] : null; };
+const push = () => { hist.push(JSON.stringify(rings)); if (hist.length > 80) hist.shift(); };
+
+// ── the belt: tangent from each circle to the next, an arc round each ──
+function tangent(a, b) {
+  const ra = a.cut ? -a.R : a.R, rb = b.cut ? -b.R : b.R, dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy), q = (rb - ra) / L;
+  if (!(Math.abs(q) <= 1)) return null;
+  const th = Math.atan2(dy, dx) - Math.asin(q), n = [Math.sin(th), -Math.cos(th)];
+  return { p: [a.x + ra * n[0], a.y + ra * n[1]], q: [b.x + rb * n[0], b.y + rb * n[1]] };
+}
+function arc(c, p0, p1) {
+  if (Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) < 0.05) return '';
+  const a0 = Math.atan2(p0[1] - c.y, p0[0] - c.x), a1 = Math.atan2(p1[1] - c.y, p1[0] - c.x); let sw = a1 - a0;
+  if (!c.cut) { while (sw < 0) sw += 2 * Math.PI; } else { while (sw > 0) sw -= 2 * Math.PI; }
+  return `A${f(c.R)} ${f(c.R)} 0 ${Math.abs(sw) > Math.PI ? 1 : 0} ${c.cut ? 0 : 1} ${f(p1[0])} ${f(p1[1])}`;
+}
+// the weight moves the whole edge outward: outside rounds grow, inside rounds shrink
+const sized = ring => ring.map(c => ({ ...c, R: Math.max(0.5, c.cut ? c.r - weight : c.r + weight) }));
+function beltPath(ring, bad) {
+  const C = sized(ring), T = C.map((c, i) => tangent(c, C[(i + 1) % C.length]));
+  T.forEach((t, i) => { if (!t) { bad.add(ring[i]); bad.add(ring[(i + 1) % ring.length]); } });
+  if (T.some(t => !t)) return '';
+  let d = `M${f(T[0].p[0])} ${f(T[0].p[1])}`;
+  for (let i = 0; i < C.length; i++) { const t = T[i], nx = C[(i + 1) % C.length], tn = T[(i + 1) % C.length]; d += `L${f(t.q[0])} ${f(t.q[1])}` + arc(nx, t.q, tn.p); }
+  return d + 'Z';
+}
+
+// ── drawing ──
+function draw() {
+  const bad = new Set(), paths = rings.map(r => beltPath(r, bad)), d = paths.join('');
+  let g = '';
+  for (let x = -400; x <= 960; x += 10) g += `<line x1="${x}" y1="-200" x2="${x}" y2="1000" stroke="var(${x % 100 ? '--grid' : '--grid2'})" stroke-width="${x % 50 ? 0.6 : 1.1}"/>`;
+  for (let y = -200; y <= 1000; y += 10) g += `<line x1="-400" y1="${y}" x2="960" y2="${y}" stroke="var(${y % 100 ? '--grid' : '--grid2'})" stroke-width="${y % 50 ? 0.6 : 1.1}"/>`;
+  g += GUIDES.map(([y, n]) => `<line x1="-120" y1="${y}" x2="640" y2="${y}" stroke="var(--blue)" stroke-opacity=".35" stroke-dasharray="6 6"/><text x="-112" y="${-y - 6}" transform="scale(1,-1)" font-size="15" fill="var(--mute)">${n}</text>`).join('');
+  let cs = '';
+  rings.forEach((ring, ri) => ring.forEach((c, ci) => {
+    const R = Math.max(0.5, c.cut ? c.r - weight : c.r + weight), col = bad.has(c) ? 'var(--bad)' : c.cut ? 'var(--in)' : 'var(--out)';
+    const exc = c.free || !sizeName(c.r), on = sel && sel[0] === ri && sel[1] === ci;
+    cs += `<g data-r="${ri}" data-c="${ci}">
+      <circle cx="${c.x}" cy="${c.y}" r="${R}" fill="${on ? 'var(--acc)' : 'none'}" fill-opacity=".07" stroke="${col}" stroke-width="${on ? 2.6 : 1.6}" ${exc ? 'stroke-dasharray="5 4"' : ''}/>
+      <circle class="rim" data-k="rim" cx="${c.x}" cy="${c.y}" r="${R}" fill="none" stroke="transparent" stroke-width="12"/>
+      <circle class="hit" data-k="ctr" cx="${c.x}" cy="${c.y}" r="${on ? 7 : 5.5}" fill="${col}" stroke="var(--paper)" stroke-width="2"/></g>`;
+  }));
+  svg.innerHTML = `<g transform="scale(1,-1)">${g}<path d="${d}" fill="var(--fill)" fill-opacity=".75" fill-rule="nonzero"/>${cs}<path d="${d}" fill="none" stroke="var(--blue)" stroke-width="2.2" pointer-events="none"/></g>`;
+  $('warn').style.display = bad.size ? 'block' : 'none';
+  // the proof in the corner: black on paper at three sizes
+  mini.innerHTML = [[78, 8], [40, 112], [20, 176]].map(([h, x]) => { const k = h / 715; return `<g transform="translate(${x},${86}) scale(${k},${-k})"><path d="${d}" fill="currentColor" fill-rule="nonzero"/></g>`; }).join('');
+  // readouts
+  if (sel) { const c = rings[sel[0]][sel[1]], n = sizeName(c.r);
+    $('sel').innerHTML = `<b>Ring</b><span>${sel[0] ? 'Inside (the counter)' : 'Outside'}</span><b>Corner</b><span>${c.cut ? 'Inside' : 'Outside'}</span><b>Centre</b><span class="mono">${f(c.x)}, ${f(c.y)}</span><b>Radius</b><span class="mono">${f(c.r)} · ${n ? n + ' from the set' : 'exception'}</span>`;
+  } else $('sel').innerHTML = '<b>None</b><span>Click a centre</span>';
+  const nEx = rings.flat().filter(c => c.free || !sizeName(c.r)).length;
+  $('excs').textContent = nEx ? `${nEx} rule${nEx > 1 ? 's' : ''} broken, shown dashed. Hold Alt while dragging to break one; switch a rule off above to work freely.` : 'Every circle sits on the rules. Hold Alt while dragging to break one; each broken rule shows as a dashed circle.';
+  window.__d = d;
+}
+
+// ── editing ──
+const toFont = e => { const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const m = svg.querySelector('g').getScreenCTM().inverse(); const q = pt.matrixTransform(m); return [q.x, q.y]; };
+const snapXY = (v, free) => free || !$('snapGrid').checked ? v : Math.round(v / 5) * 5;
+const snapR = (r, free) => { if (free || !$('snapSize').checked) return Math.max(2, r); let b = SET[0][1]; SET.forEach(([, v]) => { if (Math.abs(v - r) < Math.abs(b - r)) b = v; }); return b; };
+let drag = null;
+svg.addEventListener('pointerdown', e => {
+  const t = e.target.closest('[data-k]'); if (!t) { sel = null; draw(); return; }
+  const g = t.parentNode, ri = +g.dataset.r, ci = +g.dataset.c; sel = [ri, ci]; push();
+  drag = { kind: t.dataset.k, ri, ci }; svg.setPointerCapture(e.pointerId); draw(); e.preventDefault();
+});
+svg.addEventListener('pointermove', e => {
+  if (!drag) return; const [x, y] = toFont(e), c = rings[drag.ri][drag.ci], free = e.altKey;
+  if (drag.kind === 'ctr') { c.x = snapXY(x, free); c.y = snapXY(y, free); }
+  else { const R = Math.hypot(x - c.x, y - c.y), r = c.cut ? R + weight : R - weight; c.r = snapR(r, free); }
+  c.free = free || (drag.kind === 'ctr' ? !$('snapGrid').checked : !$('snapSize').checked);
+  draw();
+});
+svg.addEventListener('pointerup', () => { drag = null; });
+svg.addEventListener('dblclick', e => { const t = e.target.closest('[data-k]'); if (!t) return; const g = t.parentNode; push(); const c = rings[+g.dataset.r][+g.dataset.c]; c.cut = !c.cut; draw(); });
+$('flip').onclick = () => { if (!sel) return; push(); const c = rings[sel[0]][sel[1]]; c.cut = !c.cut; draw(); };
+$('del').onclick = () => { if (!sel || rings[sel[0]].length <= 2) return; push(); rings[sel[0]].splice(sel[1], 1); sel = null; draw(); };
+$('add').onclick = () => { if (!sel) return; push(); const r = rings[sel[0]], a = r[sel[1]], b = r[(sel[1] + 1) % r.length];
+  r.splice(sel[1] + 1, 0, { x: snapXY((a.x + b.x) / 2), y: snapXY((a.y + b.y) / 2), r: SET[2][1], cut: false }); sel = [sel[0], sel[1] + 1]; draw(); };
+$('undo').onclick = () => { if (!hist.length) return; rings = JSON.parse(hist.pop()); sel = null; draw(); };
+$('reset').onclick = () => { push(); rings = JSON.parse(JSON.stringify([START.outer, START.hole])); sel = null; $('wt').value = 0; weight = 0; $('wtv').textContent = 'Regular'; draw(); };
+$('copy').onclick = async () => { const b = $('copy'); try { await navigator.clipboard.writeText(window.__d); b.textContent = 'Copied'; } catch (err) { b.textContent = 'Copy blocked'; } setTimeout(() => b.textContent = 'Copy SVG path', 1400); };
+$('wt').oninput = e => { weight = +e.target.value; $('wtv').textContent = weight < -4 ? 'Lighter' : weight > 4 ? 'Heavier' : 'Regular'; draw(); };
+['snapGrid', 'snapSize'].forEach(id => $(id).onchange = draw);
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); $('undo').click(); return; }
+  if (!sel || e.target.tagName === 'INPUT') return; const c = rings[sel[0]][sel[1]], st = e.shiftKey ? 10 : 1;
+  const mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, st], ArrowDown: [0, -st] }[e.key];
+  if (mv) { e.preventDefault(); push(); c.x += mv[0]; c.y += mv[1]; draw(); }
+  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); $('del').click(); }
+});
+draw();
+}
+</script>
+</body>
+</html>
