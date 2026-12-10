@@ -18,6 +18,7 @@ function tangent(a, b) {
   return { p: [a.x + ra * n[0], a.y + ra * n[1]], q: [b.x + rb * n[0], b.y + rb * n[1]] };
 }
 function arc(c, p0, p1) {   // round c from p0 to p1: outside corners turn left, inside ones right
+  if (Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) < 0.05) return '';   // the circles only touch here: no arc
   let a0 = Math.atan2(p0[1] - c.y, p0[0] - c.x), a1 = Math.atan2(p1[1] - c.y, p1[0] - c.x), sw = a1 - a0;
   if (!c.cut) { while (sw < 0) sw += 2 * Math.PI; } else { while (sw > 0) sw -= 2 * Math.PI; }
   if (Math.abs(sw) < 1e-6) return '';
@@ -31,6 +32,7 @@ function arc(c, p0, p1) {   // round c from p0 to p1: outside corners turn left,
   return out;
 }
 export function belt(ring) {
+  if (globalThis.__rings) globalThis.__rings.push(ring);
   const T = ring.map((c, i) => tangent(c, ring[(i + 1) % ring.length]));
   let d = `M${f2(T[0].p[0])} ${f2(T[0].p[1])}`;
   for (let i = 0; i < ring.length; i++) {

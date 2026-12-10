@@ -394,3 +394,12 @@ one per counter, point-symmetric, its shoulder found so the spine is 0.96 s acro
 weight. The @ is a closed ring with an a whose stem stands on it: the space between is one hole,
 filleted where the stem meets ring and bowl. The % is two round rings and a capsule.
 Not in the Studio or the font: a test to judge.
+Same day: Fabio wants charm, not a generic grid: the @'s a should not drop a descender onto the
+ring but end in a curved serif that sweeps into it, like a Q's tail; and an interpretation of the
+g, the glyph with most personality. @: a closed ring, the a's stem ending in a tail whose two
+sides run into the ring on fillets that touch the ring's inside (the space round the a is one
+hole); the a sized from the ring's inside so it holds at Black. g: one round upper bowl with a
+two-circle counter; at its lower left the valley (an exception circle touching both the bowl and
+the swelling neck); the link leaves a slit open to the right under the bowl; a wide loop with a
+rounded counter. `touching(A, B, r)` places a circle against two others. In grid.mjs an arc is
+skipped where two circles only touch.

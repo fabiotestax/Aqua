@@ -85,21 +85,61 @@ G.S = s => { const t = T(s), W = 440, top = CAP + OV, bot = -OV, h = t.hk, v = 1
 const circlePath = (x, y, r, cw) => { const k = 0.5523 * r, f = v => Math.round(v * 100) / 100; return cw
   ? `M${f(x)} ${f(y + r)}C${f(x + k)} ${f(y + r)} ${f(x + r)} ${f(y + k)} ${f(x + r)} ${f(y)}C${f(x + r)} ${f(y - k)} ${f(x + k)} ${f(y - r)} ${f(x)} ${f(y - r)}C${f(x - k)} ${f(y - r)} ${f(x - r)} ${f(y - k)} ${f(x - r)} ${f(y)}C${f(x - r)} ${f(y + k)} ${f(x - k)} ${f(y + r)} ${f(x)} ${f(y + r)}Z`
   : `M${f(x)} ${f(y + r)}C${f(x - k)} ${f(y + r)} ${f(x - r)} ${f(y + k)} ${f(x - r)} ${f(y)}C${f(x - r)} ${f(y - k)} ${f(x - k)} ${f(y - r)} ${f(x)} ${f(y - r)}C${f(x + k)} ${f(y - r)} ${f(x + r)} ${f(y - k)} ${f(x + r)} ${f(y)}C${f(x + r)} ${f(y + k)} ${f(x + k)} ${f(y + r)} ${f(x)} ${f(y + r)}Z`; };
-G['@'] = s => { const t = T(s), W = 704, O = [352, 262], Ro = 352, tr = 0.78 * s * t.k + 0.12 * s, Ri = Ro - tr;
-  const ra = 165, A = [O[0] - 40, O[1] + 8], ta = 0.92 * s, stem = 1.0 * s;
-  const sx = A[0] + ra + 0.12 * s - stem, sr = sx + stem, top = A[1] + ra, rf = 0.30 * s, rc = 0.26 * s;
-  const onRing = x => O[1] - Math.sqrt((Ri - rf) ** 2 - (x - O[0]) ** 2);
-  const onBowl = (x, up) => A[1] + (up ? 1 : -1) * Math.sqrt((ra + rf) ** 2 - (x - A[0]) ** 2);
+G['@'] = s => { const t = T(s), W = 704, O = [352, 262], Ro = 352, tr = 0.64 * s * t.k + 0.10 * s, Ri = Ro - tr;
+  // a closed ring, and an a inside it whose stem ends in a curved tail, a serif that sweeps out
+  // and runs into the ring like a Q's tail. The space round the a is one hole; every turn of it
+  // is a circle: where the tail meets the ring the fillets touch the ring's own inside.
+  const pol = (r, a) => ({ x: O[0] + r * Math.cos(a), y: O[1] + r * Math.sin(a) });
+  const stem = 1.0 * s, sr = O[0] + 0.375 * Ri, sx = sr - stem, aTop = O[1] + 0.64 * Ri, aBase = O[1] - 0.56 * Ri, h = 0.74 * s * t.k;
+  const rfi = 0.30 * s, th1 = -0.50, th2 = th1 - (1.05 * s + 2 * rfi) / Ri;   // where the tail's two sides meet the ring
+  const rc = 1.15 * s, fr = Math.min(0.9 * s, 66);
+  const Rsh = 1.15 * s, xt = sx - 1.3 * s - 30, rtt = 0.40 * h, rca = 0.28 * s;
   const hole = belt([
-    { x: O[0], y: O[1], r: Ri, cut: true },                              // the ring's inside
-    { x: sr + rf, y: onRing(sr + rf), r: rf, cut: true },               // where the stem stands on the ring, right
-    { x: sr - rc, y: top - rc, r: rc }, { x: sx + rc, y: top - rc, r: rc },   // the stem's top
-    { x: sx - rf, y: onBowl(sx - rf, 1), r: rf, cut: true },            // the stem leaving the bowl, above
-    { x: A[0], y: A[1], r: ra },                                         // the bowl
-    { x: sx - rf, y: onBowl(sx - rf, 0), r: rf, cut: true },            // and below
-    { x: sx - rf, y: onRing(sx - rf), r: rf, cut: true },               // the stem standing on the ring, left
+    { x: O[0], y: O[1], r: Ri, cut: true },                                       // the ring's inside
+    { ...pol(Ri - rfi, th1), r: rfi, cut: true },                                  // the tail's top runs into the ring
+    { x: sr + rc, y: aBase + 0.25 * s + rc, r: rc, cut: true },                    // the curl: the tail leaving the stem
+    { x: sr - Rsh, y: aTop - Rsh, r: Rsh },                                        // the a's shoulder
+    { x: xt + rtt, y: aTop - rtt - 0.06 * s, r: rtt }, { x: xt + rtt, y: aTop - h + rtt - 0.10 * s, r: rtt },   // its top terminal
+    { x: sx - rca, y: aTop - h - rca, r: rca, cut: true },                         // under the arch, into the stem
+    { x: sx + fr, y: aBase + fr - 0.30 * s, r: fr },                               // the stem's foot, rounding into the tail
+    { ...pol(Ri - rfi, th2), r: rfi, cut: true },                                  // the tail's underside runs into the ring
   ]);
-  return { w: W, d: circlePath(O[0], O[1], Ro, false) + hole + circlePath(A[0], A[1], ra - ta, true) }; };
+  // the a's bowl: a rounded box tucked into the stem, its counter clear of it
+  const bl = O[0] - 0.62 * Ri, bt = O[1] + 0.12 * Ri, wall = 0.80 * s, hb = 0.62 * s * t.k, ht = 0.52 * s * t.k;
+  const bowl = poly([[bl, aBase], [sr - 6, aBase], [sr - 6, bt], [bl, bt]], [0.46 * (bt - aBase), 4, 4, 0.40 * (bt - aBase)]);
+  const ci = [bl + wall, aBase + hb, sx - 0.10 * s, bt - ht];
+  const cr = Math.min(0.48 * (ci[3] - ci[1]), 0.48 * (ci[2] - ci[0]));
+  const counter = poly([[ci[0], ci[1]], [ci[0], ci[3]], [ci[2], ci[3]], [ci[2], ci[1]]], [cr, cr, 0.6 * cr, 0.6 * cr]);
+  return { w: W, d: circlePath(O[0], O[1], Ro, false) + hole + bowl + counter, nonzero: true }; };
+// a circle of radius r touching circles A and B from outside, on the side away from the ink (left)
+const touching = (A, B, r) => { const a = A.r + r, b = B.r + r, dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy);
+  const x = (a * a - b * b + d * d) / (2 * d), h = Math.sqrt(Math.max(0, a * a - x * x)), ux = dx / d, uy = dy / d;
+  const p1 = { x: A.x + ux * x - uy * h, y: A.y + uy * x + ux * h }, p2 = { x: A.x + ux * x + uy * h, y: A.y + uy * x - ux * h };
+  return p1.x < p2.x ? p1 : p2; };
+const xy = p => ({ x: p[0], y: p[1] });
+
+// g: Aqua's double-storey g. Its charm is the waist: where the upper bowl lets go of the neck on
+// the left there is a valley on the smallest circle, then the neck swells out before the loop.
+G.g = s => { const t = T(s), k = t.k, side = 0.92 * s, top = XH + OV - 10, D = -164, Wd = 405;
+  const R = 170, U = { x: 199, y: top - R, r: R };                      // the upper bowl: one round
+  const ru = R - side, dv = Math.max(0, side - 0.80 * s * k);           // its counter: two rounds, thinner top and bottom
+  const cu = belt([{ x: U.x, y: U.y - dv, r: ru, cut: true }, { x: U.x, y: U.y + dv + 1e-3, r: ru, cut: true }]);
+  const hl = 0.60 * s * k, lt = 70 + 0.2 * s, hb = 0.52 * s * k + 0.08 * s;   // the link's thickness and top, the loop's floor
+  const rv = Math.max(4, 0.10 * s);                          // the valley: the exception circle
+  const rn = Math.min(0.62 * s, 48), rr = Math.min(0.90 * s, 70), rb = 112, rcr = Math.min(0.62 * s, 50);
+  const N = { x: 30 + rn, y: lt + 0.30 * s + 14, r: rn };
+  const outer = belt([
+    U,
+    { ...touching(U, N, rv), r: rv, cut: true },                          // the valley where the bowl lets go: touches both
+    N,                                                                    // the neck swells out
+    { x: rb, y: D + rb, r: rb },                                          // the loop's bottom, left
+    { x: Wd - rb, y: D + rb, r: rb },                                     // and right
+    { x: Wd - rr, y: lt - rr, r: rr },                                    // the loop's top right
+    { x: U.x - 0.40 * R, y: U.y - Math.sqrt((R + rcr + 2) ** 2 - (0.40 * R) ** 2), r: rcr, cut: true },   // the link meets the bowl
+  ]);
+  const yi = lt - hl, yb = D + hb, xl = 1.0 * s + 8, xr = Wd - 0.95 * s, rq = 0.46 * (yi - yb);
+  const cl = poly([[xl, yi], [xr, yi], [xr, yb], [xl, yb]], [rq, rq, rq, rq]);
+  return { w: Wd, d: outer + cu + cl, nonzero: true }; };
 
 // %: two small rounded rings on the grid, and a capsule between them
 G['%'] = s => { const t = T(s), W = 560, r = 128, tr = 0.80 * s * t.k + 0.08 * s;
