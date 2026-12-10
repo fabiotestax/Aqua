@@ -113,7 +113,7 @@ select{min-height:36px;padding:0 8px;border-radius:9px;border:1px solid var(--li
   <aside class="side">
     <section class="card" id="newopts">
       <h2 id="newTitle">New circle</h2>
-      <div class="seg" id="side" style="margin-bottom:8px"><button data-side="out" aria-pressed="true" style="flex:1">Outside</button><button data-side="in" aria-pressed="false" style="flex:1">Inside</button></div>
+      <div class="seg" id="side" style="margin-bottom:8px"><button data-side="out" aria-pressed="true" style="flex:1">Bump out</button><button data-side="in" aria-pressed="false" style="flex:1">Dent in</button></div>
       <label class="note" for="size" style="display:block;margin:0 0 4px">Size</label>
       <select id="size"></select>
     </section>
@@ -170,7 +170,7 @@ const push = () => { hist.push(JSON.stringify(S)); if (hist.length > 100) hist.s
 const save = () => { saved[ch] = S; saved._ch = ch; store.set(KEY, saved); };
 const Rof = c => Math.max(0.5, c.cut ? c.r - weight : c.r + weight);
 $('size').innerHTML = SET.map(([n, v]) => `<option value="${v}">${n} · ${v} units</option>`).join('');
-const defaultSize = { belt: 'M', add: 'L', cut: 'L' };
+const defaultSize = { belt: 'L', add: 'L', cut: 'L' };
 const pickSize = n => { $('size').selectedIndex = SET.findIndex(([m]) => m === n); };
 $('letters').innerHTML = CHARS.map(c => `<button data-ch="${c}" aria-pressed="false" title="Today's ${c}, fitted within ${DATA[c].gap} units">${c}</button>`).join('');
 
@@ -237,7 +237,7 @@ function draw(viewOnly) {
   const vb = viewBox(), u = vb.w / (board.clientWidth || 600);
   svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
   runs = [];
-  const idle = new Set(), belts = S.rings.map((r, ri) => beltPath(r, { Rof, ri, idle, runs }));
+  const idle = new Set(), belts = S.rings.map((r, ri) => beltPath(r, { Rof, ri, idle, runs })); lastIdle = idle;
   const d = viewOnly && lastD ? lastD : finalPath(belts); lastD = d;
   // grid over what is in view
   const step = u > 1.6 ? 50 : 10, x0 = Math.floor(vb.x / step) * step, x1 = vb.x + vb.w, y0 = Math.floor(-(vb.y + vb.h) / step) * step, y1 = -vb.y;
@@ -300,14 +300,14 @@ function setLetter(c) {
 $('letters').onclick = e => { const b = e.target.closest('button'); if (b) setLetter(b.dataset.ch); };
 const SUB = {
   move: 'Drag a centre to move a circle, its rim to resize it. Drag a diamond to bow a run out or in.',
-  belt: 'Tap a run between two circles. The new circle joins the belt there, touching it, so nothing moves until you drag it.',
+  belt: 'Pick Bump out or Dent in and a size, then tap the blue outline, on a straight run or on a round.',
   add: 'Tap anywhere to drop a loose circle that adds ink.',
   cut: 'Tap anywhere to drop a loose circle that cuts ink away.',
 };
 function setTool(t, keepHint) {
   tool = t; document.querySelectorAll('#tools button').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === t));
   $('newopts').style.opacity = t === 'move' ? .55 : 1;
-  $('newTitle').textContent = t === 'move' ? 'New circle (pick a tool first)' : t === 'belt' ? 'New circle on the belt' : t === 'add' ? 'New circle that adds ink' : 'New circle that cuts ink';
+  $('newTitle').textContent = t === 'move' ? 'New circle (pick a tool first)' : t === 'belt' ? 'New circle on the belt: then tap the outline' : t === 'add' ? 'New circle that adds ink' : 'New circle that cuts ink';
   $('side').style.display = t === 'add' || t === 'cut' ? 'none' : 'flex';
   if (t !== 'move') pickSize(defaultSize[t]);
   board.classList.toggle('adding', t !== 'move');
@@ -331,18 +331,86 @@ function nearestRun(x, y) {
   });
   return best;
 }
+let lastIdle = new Set();
+function onOutline(pt) {
+  if (!paperOK || !lastD) return true;
+  try { const P = new paper.CompoundPath({ pathData: lastD, insert: false }); const q = P.getNearestPoint(new paper.Point(pt[0], pt[1])); return q.getDistance(new paper.Point(pt[0], pt[1])) < 3; } catch (e) { return true; }
+}
+// how much a closed outline turns in all: one full turn for a simple ring, two if it loops
+function turning(d) {
+  if (!paperOK || !d) return 0;
+  try { const P = new paper.Path({ pathData: d, insert: false }), L = P.length; let tot = 0, prev = null;
+    for (let o = 0; o <= L; o += 2) { const t = P.getTangentAt(Math.min(o, L - 0.01)), a = Math.atan2(t.y, t.x); if (prev !== null) { let da = a - prev; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI; tot += da; } prev = a; }
+    return tot; } catch (e) { return 0; }
+}
+// how far the outline moved, measured away from the spot that was tapped (should be ~0)
+function localChange(dA, dB, at) {
+  if (!paperOK) return 0;
+  try {
+    const A = new paper.CompoundPath({ pathData: dA, insert: false }), B = new paper.CompoundPath({ pathData: dB, insert: false });
+    const kids = x => x.children && x.children.length ? [...x.children] : [x]; let worst = 0;
+    for (const [X, Y] of [[A, B], [B, A]]) kids(X).forEach(c => { const L = c.length; for (let o = 0; o < L; o += 8) { const p = c.getPointAt(o); if (Math.hypot(p.x - at[0], p.y - at[1]) < 160) continue; worst = Math.max(worst, p.getDistance(Y.getNearestPoint(p))); } });
+    return worst;
+  } catch (e) { return 0; }
+}
+// a circle that sits twice in a ring (a round with a bump on it) moves as one
+function syncTwins(c) { if (!c || !c.id) return; S.rings.forEach(r => r.forEach(o => { if (o !== c && o.id === c.id) { o.x = c.x; o.y = c.y; o.r = c.r; o.cut = c.cut; o.free = c.free; } })); }
 function place(x, y) {
   const R = +$('size').value;
   if (tool === 'belt') {
-    const b = nearestRun(x, y);
-    if (!b || b.dist > 30 / view.k + 20) { $('hint').textContent = 'Tap on a run between two circles (where the diamonds are). On a round, drop a loose circle with Add ink or Cut ink instead.'; return; }
-    push();
-    const cut = side === 'in', n = b.rn.n;
-    const cx = cut ? b.px + R * n[0] : b.px - R * n[0], cy = cut ? b.py + R * n[1] : b.py - R * n[1];
-    S.rings[b.rn.ri][b.rn.after].bow = 0;
-    S.rings[b.rn.ri].splice(b.rn.after + 1, 0, { x: cx, y: cy, r: cut ? R + weight : R - weight, cut });
-    sel = { k: 'r', a: b.rn.ri, b: b.rn.after + 1 };
-    $('hint').textContent = `Placed on the belt. Drag its centre to ${cut ? 'carve the outline in' : 'push the outline out'}, its rim to resize.`;
+    // where on the outline: a run between two circles, or the arc round one
+    const tol = 30 / view.k + 12, cut = side === 'in';
+    const cands = [];
+    runs.forEach(rn => {
+      const dx = rn.q[0] - rn.p[0], dy = rn.q[1] - rn.p[1], L2 = dx * dx + dy * dy; if (L2 < 1) return;
+      const t = Math.max(0.02, Math.min(0.98, ((x - rn.p[0]) * dx + (y - rn.p[1]) * dy) / L2)), px = rn.p[0] + t * dx, py = rn.p[1] + t * dy, dist = Math.hypot(x - px, y - py);
+      if (dist <= tol) cands.push({ ri: rn.ri, after: rn.after, p: [px, py], n: rn.n, dist, arc: false });
+    });
+    S.rings.forEach((ring, ri) => ring.forEach((c, ci) => {
+      if (lastIdle.has(c)) return;
+      const R0 = Rof(c), dx = x - c.x, dy = y - c.y, l = Math.hypot(dx, dy) || 1, dist = Math.abs(l - R0);
+      if (dist > tol) return;
+      const u = [dx / l, dy / l], pp = [c.x + R0 * u[0], c.y + R0 * u[1]];
+      if (!onOutline(pp)) return;                                   // that part of the circle is not on the belt
+      cands.push({ ri, after: ci, p: pp, n: c.cut ? [-u[0], -u[1]] : u, dist, arc: true });
+    }));
+    cands.sort((u, v) => u.dist - v.dist);
+    if (!cands.length) { $('hint').textContent = 'Tap on the blue outline: a straight run or a round.'; return; }
+    // the new circle rises out of the outline (or sinks into it) by about half its size;
+    // each candidate is tried and kept only if the change stays where you tapped
+    const h = R * 0.6, k = cut ? R - h : h - R, before = JSON.stringify(S), oldD = lastD, oldBelts = S.rings.map((r, ri) => beltPath(r, { Rof, ri }));
+    let done = null;
+    for (const at of cands) {
+      S = JSON.parse(before);
+      const n = at.n, nc = { x: Math.round((at.p[0] + n[0] * k) * 10) / 10, y: Math.round((at.p[1] + n[1] * k) * 10) / 10, r: cut ? R + weight : R - weight, cut };
+      const ring = S.rings[at.ri], host = ring[at.after];
+      if (at.arc) {
+        // on a round, the host circle carries on after the new one: the same circle, twice in the ring
+        host.id = host.id || 'c' + Math.random().toString(36).slice(2, 8);
+        const twin = { ...host }; delete twin.bow;
+        ring.splice(at.after + 1, 0, nc, twin);
+        if (host.bow) { twin.bow = host.bow; host.bow = 0; }
+      } else { host.bow = 0; ring.splice(at.after + 1, 0, nc); }
+      const idle = new Set(), belts = S.rings.map((r, ri) => beltPath(r, { Rof, ri, idle }));
+      if (idle.has(nc) || belts.some(d => !d)) continue;
+      if (Math.abs(turning(belts[at.ri]) - turning(oldBelts[at.ri])) > 1) continue;      // a loop crept in
+      if (localChange(oldD, finalPath(belts), at.p) > R * 1.8 + 10) continue;
+      done = at; break;
+    }
+    if (!done) {
+      S = JSON.parse(before);
+      // a dent into an outside round (or a bump on an inside one) would overlap the round's own
+      // circle, and a belt can't run between overlapping circles: the dent becomes a loose circle
+      const at = cands[0], n = at.n;
+      hist.push(before); if (hist.length > 100) hist.shift();
+      S.free.push({ x: Math.round((at.p[0] + n[0] * k) * 10) / 10, y: Math.round((at.p[1] + n[1] * k) * 10) / 10, r: cut ? R + weight : R - weight, cut });
+      sel = { k: 'f', a: S.free.length - 1, b: 0 };
+      $('hint').textContent = `Here the circle would overlap the round it sits on, and a belt can't run between overlapping circles, so it's a loose circle that ${cut ? 'cuts' : 'adds'} ink instead (sharp edges where it meets).`;
+      setTool('move', true); draw(); return;
+    }
+    hist.push(before); if (hist.length > 100) hist.shift();
+    sel = { k: 'r', a: done.ri, b: done.after + 1 };
+    $('hint').textContent = `${cut ? 'A dent' : 'A bump'} on the belt. Drag its centre to move it, its rim to change its size; Flip turns a bump into a dent.`;
   } else {
     push(); const cut = tool === 'cut';
     S.free.push({ x: snapXY(x), y: snapXY(y), r: cut ? R + weight : R - weight, cut });
@@ -386,7 +454,7 @@ board.addEventListener('pointermove', e => {
   const c = selected(); if (!c) return;
   if (drag.h === 'ctr') { c.x = snapXY(x, free); c.y = snapXY(y, free); if (free) c.free = true; }
   else { const R = Math.hypot(x - c.x, y - c.y); c.r = snapR(c.cut ? R + weight : R - weight, free); c.free = free || !$('snapSize').checked; }
-  draw();
+  syncTwins(c); draw();
 });
 const up = e => {
   pts.delete(e.pointerId); if (pts.size < 2) pinch = null;
@@ -395,7 +463,7 @@ const up = e => {
 };
 board.addEventListener('pointerup', up); board.addEventListener('pointercancel', up);
 board.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX, e.clientY); }, { passive: false });
-const flip = () => { const c = selected(); if (!c) return; push(); c.cut = !c.cut; draw(); };
+const flip = () => { const c = selected(); if (!c) return; push(); c.cut = !c.cut; syncTwins(c); draw(); };
 board.addEventListener('dblclick', e => {
   const t = e.target.closest('[data-h]'); if (!t) return;
   if (t.dataset.h === 'bow') { const g = t.parentNode; push(); S.rings[+g.dataset.a][+g.dataset.b].bow = 0; draw(); return; }
@@ -404,7 +472,11 @@ board.addEventListener('dblclick', e => {
 $('flip').onclick = flip;
 $('del').onclick = () => {
   if (!sel) return;
-  if (sel.k === 'r') { if (S.rings[sel.a].length <= 2) return; push(); S.rings[sel.a].splice(sel.b, 1); }
+  if (sel.k === 'r') {
+    const ring = S.rings[sel.a]; if (ring.length <= 2) return; push(); ring.splice(sel.b, 1);
+    // a bump taken off a round leaves the round twice in a row: keep one
+    for (let i = 0; i < ring.length && ring.length > 2; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; if (a.id && a.id === b.id) { if (b.bow) a.bow = b.bow; ring.splice((i + 1) % ring.length, 1); i--; } }
+  }
   else { push(); S.free.splice(sel.a, 1); }
   sel = null; draw();
 };
@@ -425,7 +497,7 @@ document.addEventListener('keydown', e => {
   if (k && !e.ctrlKey && !e.metaKey) { setTool(k); return; }
   const c = selected(); if (!c) return; const st = e.shiftKey ? 10 : 1;
   const mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, st], ArrowDown: [0, -st] }[e.key];
-  if (mv) { e.preventDefault(); push(); c.x += mv[0]; c.y += mv[1]; draw(); }
+  if (mv) { e.preventDefault(); push(); c.x += mv[0]; c.y += mv[1]; syncTwins(c); draw(); }
   if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); $('del').click(); }
 });
 let lastSize = '';
