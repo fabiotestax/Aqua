@@ -17,6 +17,11 @@ function sweepOf(c, p0, p1) {
   if (!c.cut) { while (sw < 0) sw += 2 * Math.PI; } else { while (sw > 0) sw -= 2 * Math.PI; }
   return sw;
 }
+// how much the outline turns going round an arc, as arc() draws it (0 where it draws none)
+function turnOf(c, p0, p1) {
+  const L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]); if (L < 0.05) return 0;
+  const sw = sweepOf(c, p0, p1); return Math.abs(sw) > 1.8 * Math.PI && L < 1.5 ? 0 : sw;
+}
 function arc(c, p0, p1) {
   if (Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) < 0.05) return '';
   const sw = sweepOf(c, p0, p1);
@@ -61,13 +66,16 @@ function beltPath(ring, o = {}) {
     if (drop >= 0) { idle.add(ring[act[drop]]); act.splice(drop, 1); continue; }
     const B = T.map((t, k) => ring[act[k]].bow ? bowRun(C[k], C[(k + 1) % n], t, ring[act[k]].bow) : null);
     const st = k => B[k] ? B[k].pa : T[k].p, en = k => B[k] ? B[k].pb : T[k].q;
-    let d = `M${f(st(0)[0])} ${f(st(0)[1])}`;
+    let d = `M${f(st(0)[0])} ${f(st(0)[1])}`, turn = 0;
     for (let k = 0; k < n; k++) {
       const t = T[k], j = (k + 1) % n, bw = ring[act[k]].bow || 0;
       runs.push({ ri, after: act[k], p: t.p, q: t.q, n: t.n, bow: bw, ok: !bw || !!B[k] });
       d += B[k] ? arc(B[k].circ, B[k].pa, B[k].pb) : `L${f(t.q[0])} ${f(t.q[1])}`;
       d += arc(C[j], en(k), st(j));
+      if (B[k]) turn += turnOf(B[k].circ, B[k].pa, B[k].pb);
+      turn += turnOf(C[j], en(k), st(j));
     }
+    if (o.stats) o.stats.turn = turn;
     return d + 'Z';
   }
   return '';

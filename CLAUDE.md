@@ -308,7 +308,10 @@ circle would overlap the round or the run's neighbours, two small *lips* of the 
 side (on a round they ride it: `ride: { id, a }`), so the outline rolls in and out. A placement is kept
 only if its ring turns the same as before and the outline moves only near the tap. A bump and its lips
 share `grp`: Delete removes them together, Flip re-places the bump as a dent. Blob and Bite are the loose
-circles (booleans, sharp joins).
+circles (booleans, sharp joins). **The guard:** every drag, nudge, flip, bow and placement is kept
+only if each ring still turns as much as the fitted letter's (`beltPath`'s `stats.turn`, the summed
+arc sweeps), no ring crosses itself and no two rings cross (paper.js `getCrossings`); otherwise the
+change is undone and the hint says why. A stored state that fails shows a red banner (Undo / Reset).
 
 **History.** Rewritten 2026-09-20 with git-filter-repo at Fabio's request: the source brand's
 files are gone from every commit, his working folder is `refs/fabio-files/`, and the name is

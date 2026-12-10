@@ -43,7 +43,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .main{display:grid;grid-template-columns:minmax(0,1fr) 300px;min-height:0}
 .board{position:relative;background:var(--paper);overflow:hidden;touch-action:none;min-height:0}
 .board svg.main{position:absolute;inset:0;width:100%;height:100%;display:block}
-.board.adding{cursor:crosshair}.board.panning{cursor:grabbing}
+.board.adding{cursor:crosshair}.board.stopped .hit{cursor:not-allowed}.board.panning{cursor:grabbing}
 .hit{cursor:move}.rim{cursor:ew-resize}.bow{cursor:grab}
 .mini{position:absolute;right:12px;bottom:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px 4px;box-shadow:var(--sh)}
 .mini svg{display:block;color:var(--ink)}
@@ -259,7 +259,9 @@ function draw(viewOnly) {
   S.free.forEach((c, i) => cs += circleSVG(c, 'f', i, 0, 'var(--ink)', Rof(c), c.free || !sizeName(c.r), c.cut ? '−' : '+', false, u));
   svg.innerHTML = `<g transform="scale(1,-1)">${g}${$('ghost').checked ? `<path d="${DATA[ch].today}" fill="none" stroke="var(--sub)" stroke-width="1.3" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>` : ''}<path d="${d}" fill="var(--fill)" fill-opacity=".85" fill-rule="nonzero"/><path d="${d}" fill="none" stroke="var(--blue)" stroke-width="2" vector-effect="non-scaling-stroke" pointer-events="none"/>${cs}</g>`;
   if (viewOnly) return;
-  const w = $('warn'); w.style.display = belts[0] ? 'none' : 'block'; w.textContent = 'The outside belt has fewer than two circles touching it.';
+  const w = $('warn'), why = checkState();
+  w.style.display = why ? 'block' : 'none'; w.textContent = why ? `This outline is broken: ${why.replace('would ', '')}. Undo, or Reset this letter.` : '';
+  board.classList.toggle('stopped', !!blocked);
   $('idle').textContent = idle.size ? `${idle.size} circle${idle.size > 1 ? 's' : ''} not touching the belt (dotted): swallowed by a neighbour or pushed through. The belt runs past until you move ${idle.size > 1 ? 'them' : 'it'} back.` : '';
   // the preview: three sizes on one baseline
   const b = bbox(), mk = 80 / 950; let x = 8;
@@ -291,6 +293,7 @@ const selected = () => !sel ? null : sel.k === 'r' ? (S.rings[sel.a] || [])[sel.
 
 // ── letters and tools ──
 function setLetter(c) {
+  if (!expectTurn[c]) expectTurn[c] = (() => { const keep = S; S = fresh(c); const t = S.rings.map((r, ri) => { const st = {}; return beltPath(r, { Rof: x => x.r, ri, stats: st }) ? st.turn : null; }); S = keep; return t; })();
   if (S) saved[ch] = S;
   ch = c; S = saved[ch] || fresh(ch); sel = null; hist = []; view = null;
   document.querySelectorAll('#letters button').forEach(b => b.setAttribute('aria-pressed', b.dataset.ch === ch));
@@ -399,6 +402,7 @@ function placeOnBelt(x, y, cut, R) {
     if (idle.has(t.main) || belts.some(d => !d) || S.rings[at.ri].some(c => c.grp === t.main.grp && idle.has(c))) continue;
     if (Math.abs(turning(belts[at.ri]) - turning(oldBelts[at.ri])) > 1) continue;
     if (localChange(oldD, finalPath(belts), at.p) > R * 1.8 + 10) continue;
+    if (checkState()) continue;
     hist.push(before); if (hist.length > 100) hist.shift();
     sel = { k: 'r', a: at.ri, b: S.rings[at.ri].indexOf(t.main) };
     $('hint').textContent = `${cut ? 'A dent' : 'A bump'} on the belt. Drag its centre to move it, its rim to resize (in small steps; Alt for any size). Flip turns it into a ${cut ? 'bump' : 'dent'}.`;
@@ -427,6 +431,40 @@ board.addEventListener('pointermove', e => {
 });
 board.addEventListener('pointerleave', () => { $('ovl').innerHTML = ''; });
 
+// ── the guard: an outline that knots, loops or runs through a counter is never accepted ──
+// each ring must turn the same way and as much as the letter it was fitted from, must not cross
+// itself, and must not cross another ring
+let expectTurn = {};
+function checkState() {
+  const paths = [];
+  for (let ri = 0; ri < S.rings.length; ri++) {
+    const st = {}, d = beltPath(S.rings[ri], { Rof, ri, stats: st });
+    if (!d) return `the ${S.holes[ri] ? 'counter' : 'outline'} would lose its belt`;
+    const want = expectTurn[ch] && expectTurn[ch][ri];
+    if (want != null && Math.abs(st.turn - want) > 0.6) return 'the outline would loop over itself';
+    paths.push(d);
+  }
+  if (!paperOK) return null;
+  try {
+    const P = paths.map(d => new paper.Path({ pathData: d, insert: false }));
+    for (let i = 0; i < P.length; i++) {
+      if (P[i].getCrossings().length) return 'the outline would cross itself';
+      for (let j = i + 1; j < P.length; j++) if (P[i].getCrossings(P[j]).length) return `the outline would run into the ${S.holes[i] || S.holes[j] ? 'counter' : 'other part'}`;
+    }
+  } catch (e) {}
+  return null;
+}
+// apply a change; keep it only if the outline stays whole
+function guarded(fn, quiet) {
+  const before = JSON.stringify(S);
+  fn();
+  const why = checkState();
+  if (!why) { blocked = null; return true; }
+  S = JSON.parse(before); blocked = why;
+  if (!quiet) $('hint').textContent = `Stopped: ${why}. The circle stays where the outline is still whole.`;
+  return false;
+}
+let blocked = null;
 let lastIdle = new Set();
 let outlineObj = null;
 const outline = () => { if (!outlineObj && paperOK && lastD) { try { outlineObj = new paper.CompoundPath({ pathData: lastD, insert: false }); } catch (e) {} } return outlineObj; };
@@ -483,7 +521,7 @@ board.addEventListener('pointerdown', e => {
   const g = t.parentNode; push();
   if (t.dataset.h === 'bow') {
     const ri = +g.dataset.a, after = +g.dataset.b, rn = runs.find(r => r.ri === ri && r.after === after);
-    drag = { h: 'bow', c: S.rings[ri][after], m: [(rn.p[0] + rn.q[0]) / 2, (rn.p[1] + rn.q[1]) / 2], n: rn.n };
+    drag = { h: 'bow', ri, after, m: [(rn.p[0] + rn.q[0]) / 2, (rn.p[1] + rn.q[1]) / 2], n: rn.n };
     $('hint').textContent = 'Drag out to bow the run outward, in to hollow it. Double-click the diamond to straighten it.'; e.preventDefault(); return;
   }
   sel = { k: g.dataset.k, a: +g.dataset.a, b: +g.dataset.b };
@@ -502,11 +540,15 @@ board.addEventListener('pointermove', e => {
     view.cx = drag.cx - (e.clientX - drag.sx) / view.k; view.cy = drag.cy + (e.clientY - drag.sy) / view.k; draw(true); return;
   }
   const [x, y] = toFont(e);
-  if (drag.h === 'bow') { const v = (x - drag.m[0]) * drag.n[0] + (y - drag.m[1]) * drag.n[1]; drag.c.bow = Math.abs(v) < 1.5 ? 0 : free ? v : Math.round(v); draw(); return; }
-  const c = selected(); if (!c) return;
-  if (drag.h === 'ctr') { c.x = snapXY(x, free); c.y = snapXY(y, free); if (free) c.free = true; }
-  else { const R = Math.hypot(x - c.x, y - c.y); c.r = snapR(c.cut ? R + weight : R - weight, free); c.free = free || !$('snapSize').checked; }
-  syncTwins(c); draw();
+  if (drag.h === 'bow') { const v = (x - drag.m[0]) * drag.n[0] + (y - drag.m[1]) * drag.n[1]; guarded(() => { S.rings[drag.ri][drag.after].bow = Math.abs(v) < 1.5 ? 0 : free ? v : Math.round(v); }); draw(); return; }
+  if (!selected()) return;
+  guarded(() => {
+    const c = selected();
+    if (drag.h === 'ctr') { c.x = snapXY(x, free); c.y = snapXY(y, free); if (free) c.free = true; }
+    else { const R = Math.hypot(x - c.x, y - c.y); c.r = snapR(c.cut ? R + weight : R - weight, free); c.free = free || !$('snapSize').checked; }
+    syncTwins(c);
+  });
+  draw();
 });
 const up = e => {
   pts.delete(e.pointerId); if (pts.size < 2) pinch = null;
@@ -518,12 +560,15 @@ board.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(-e.de
 const flip = () => {
   const c = selected(); if (!c) return;
   if (sel.k === 'r' && c.main && c.grp) {                      // a bump becomes a dent (and back), placed afresh
-    const before = JSON.stringify(S), ri = sel.a, R = Rof(c), at = c.at; removeGroup(ri, c.grp); sel = null; draw();
-    if (!placeOnBelt(at[0], at[1], !c.cut, R)) { S = JSON.parse(before); }
-    else { hist[hist.length - 1] = before; }
+    const before = JSON.stringify(S), selSave = { ...sel }, ri = sel.a, R = Rof(c), at = c.at; removeGroup(ri, c.grp); sel = null; draw();
+    if (placeOnBelt(at[0], at[1], !c.cut, R)) { hist[hist.length - 1] = before; draw(); return; }
+    S = JSON.parse(before); sel = selSave;
+    // no smooth spot for the opposite: turn the circle itself over, if the outline stays whole
+    push(); if (!guarded(() => { const cc = selected(); cc.cut = !cc.cut; delete cc.main; })) hist.pop();
+    else $('hint').textContent = `Turned ${c.cut ? 'out' : 'in'} where it stands. Drag it to shape the ${c.cut ? 'bump' : 'dent'}.`;
     draw(); return;
   }
-  push(); c.cut = !c.cut; syncTwins(c); draw();
+  push(); if (!guarded(() => { const cc = selected(); cc.cut = !cc.cut; syncTwins(cc); })) hist.pop(); draw();
 };
 board.addEventListener('dblclick', e => {
   const t = e.target.closest('[data-h]'); if (!t) return;
@@ -560,7 +605,7 @@ document.addEventListener('keydown', e => {
   if (k && !e.ctrlKey && !e.metaKey) { setTool(k); return; }
   const c = selected(); if (!c) return; const st = e.shiftKey ? 10 : 1;
   const mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, st], ArrowDown: [0, -st] }[e.key];
-  if (mv) { e.preventDefault(); push(); c.x += mv[0]; c.y += mv[1]; syncTwins(c); draw(); }
+  if (mv) { e.preventDefault(); push(); if (!guarded(() => { const cc = selected(); cc.x += mv[0]; cc.y += mv[1]; syncTwins(cc); })) hist.pop(); draw(); }
   if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); $('del').click(); }
 });
 let lastSize = '';
