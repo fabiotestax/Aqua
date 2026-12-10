@@ -74,3 +74,40 @@ if (process.argv[1].endsWith('grid.mjs')) {
   fs.writeFileSync('/tmp/grid.svg', `<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="700"><rect width="100%" height="100%" fill="#fff"/>${view}${w}</svg>`);
   console.log(d.length, 'chars;', (d.match(/[LC]/g) || []).length, 'segments at every weight');
 }
+
+// ── the n as Aqua draws it, rebuilt on the grid: a round counter, and at the top-left the
+// valley where the arch leaves the stem (an ink trap, big, that thins the arch at the join) ──
+export function nAqua(s, o = {}) {
+  // the stems' edges are the grid lines here (0, s, W − s, W); every circle hangs off them
+  const W = 301 + s, k = 0.62 + 0.10 * (s - 53) / 53, top = XH + OV, inner = top - k * s;
+  const cw = W - 2 * s, c = (x, y, r, cut = false) => ({ x, y, r, cut });
+  const R = { foot: 0.30 * s, shoulder: 1.72 * s, lip: (o.lip ?? 1.4) * s, valley: (o.vr ?? 0.10) * s, head: 0.32 * s };
+  const ring = [
+    c(R.foot, R.foot, R.foot), c(s - R.foot, R.foot, R.foot),
+    c(W / 2, inner - cw / 2, cw / 2, true),                 // the counter: one round, wall to wall
+    c(W - s + R.foot, R.foot, R.foot), c(W - R.foot, R.foot, R.foot),
+    c(W - R.shoulder, top - R.shoulder, R.shoulder),        // the shoulder, big
+    c((o.lipAt ?? 1.15) * s + R.lip * 0.55, top - R.lip, R.lip),   // the top rolls down off the flat
+  ];
+  if (o.valley) ring.push(c(o.at * s, top - o.valley * s + R.valley, R.valley, true));   // the ink trap's floor
+  ring.push(c(R.head, top - (o.drop ?? 0.24) * s - R.head, R.head));   // the stem's head, under the arch
+  return ring;
+}
+if (process.argv[1].endsWith('grid.mjs') && process.argv[2] === 'n') {
+  const E = (await import('module')).createRequire(import.meta.url)('../aqua/engine.js');
+  const TRAP = { valley: 0.44, at: 1.02, vr: 0.08, lip: 1.0, lipAt: 1.45, drop: 0.05 };
+  const ring = nAqua(78, TRAP), d = belt(ring);
+  let g = '';
+  for (let x = -40; x <= 460; x += 20) g += `<line x1="${x}" y1="-60" x2="${x}" y2="600" stroke="${x % 100 ? '#e4e8f4' : '#c9d0e6'}" stroke-width="${x % 100 ? 0.6 : 1}"/>`;
+  for (let y = -60; y <= 600; y += 20) g += `<line x1="-40" y1="${y}" x2="460" y2="${y}" stroke="${y % 100 ? '#e4e8f4' : '#c9d0e6'}" stroke-width="${y % 100 ? 0.6 : 1}"/>`;
+  const circ = ring.map(c => `<circle cx="${c.x}" cy="${c.y}" r="${c.r}" fill="none" stroke="${c.cut ? '#2f8f6f' : '#d0803a'}" stroke-width="1.6"/><circle cx="${c.x}" cy="${c.y}" r="2.2" fill="${c.cut ? '#2f8f6f' : '#d0803a'}"/>`).join('');
+  const view = `<g transform="translate(70,640) scale(1,-1)">${g}<path d="${d}" fill="#f6d55c" fill-opacity="0.55" stroke="#2a4fa0" stroke-width="1.6"/>${circ}</g>`;
+  let w = '';
+  [53, 78, 106].forEach((s, i) => {
+    w += `<g transform="translate(${640 + i * 300},330) scale(0.5,-0.5)"><path d="${E.glyph('n', s).d}" fill="#bbb"/></g>`;
+    w += `<g transform="translate(${640 + i * 300},640) scale(0.5,-0.5)"><path d="${belt(nAqua(s, TRAP))}" fill="#111"/></g>`;
+    w += `<text x="${640 + i * 300}" y="680" font-family="sans-serif" font-size="18" fill="#888">${['Light', 'Regular', 'Black'][i]}</text>`; });
+  w += `<text x="640" y="40" font-family="sans-serif" font-size="18" fill="#888">today's n</text><text x="640" y="355" font-family="sans-serif" font-size="18" fill="#888">on the grid</text>`;
+  fs.writeFileSync('/tmp/grid-n2.svg', `<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="700"><rect width="100%" height="100%" fill="#fff"/>${view}${w}</svg>`);
+  console.log((d.match(/[LC]/g) || []).length, 'segments');
+}

@@ -376,3 +376,9 @@ ring of circles (centres snapped to a 4-unit grid, radii from a set tied to the 
 crotch 0.25 s, head 0.6 s, shoulder 2 s, counter 0.48 of its width); outside corners and inside
 corners (notches, crotches) are both circles; the outline is only straight tangents between
 neighbouring circles and true arcs round them. 16 segments at every weight. Not yet in the Studio.
+Same day: Fabio, on the n: the valley at the top-left where the arch leaves the stem (a big ink
+trap that thins the arch) is the personality, and the grid must allow such exceptions, with a
+circle smaller than the usual set. `nAqua(s, TRAP)` in tools/grid.mjs: the stems' edges are the
+grid lines, one counter circle wall to wall, the shoulder 1.72 s, the top rolling off the flat on
+a 1.0 s circle, the valley floor on a 0.08 s circle (the exception), the stem's head 0.32 s.
+20 segments at every weight. `node tools/grid.mjs n` draws it beside today's n.
