@@ -467,7 +467,7 @@ breaks one once; circles off the set show dashed. What it taught: the fitted let
 the set (g 17 of 24): Aqua's curves are not built from a short list of radii, so the size set is a
 guide, not a law. Nothing in the engine or the font changed.
 
-## 2026-12-11 · Belt editor, finesse round
+## 2026-12-10 · Belt editor, finesse round
 
 From Fabio's first session with it: sizes now grow on a ladder (named sizes with small steps between)
 instead of jumping between named sizes; Add to belt snaps to the outline, previews where the circle goes,
