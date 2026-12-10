@@ -287,6 +287,20 @@ drag started, drawn dashed with the angle. **Blob** (default tool in the drops r
 touches at both ends, or starts a branch off the middle of one; on its own it is a round
 blob. S is the Stroke tool (taps continue the stroke, however far apart).
 
+**The belt editor** (10 December, `studio/belt.html`, live at `/studio/belt.html`): a glyph as rings of
+circles joined by tangents, like a serpentine belt drive. `studio/beltcore.js` (`BeltCore`: `tangent`,
+`sweepOf`, `bowRun`, `beltPath`) is the geometry, shared by the page and `tools/beltfit.mjs`; signed
+radii (outside corner +r, inside −r), ink on the left of travel. A pulley the belt cannot reach
+(swallowed, tucked inside its neighbours' line, or pushed through) goes idle and the belt runs past. A
+run can carry `bow` (rise at mid-run): an arc tangent to both pulleys. Loose circles add or cut ink in
+order through paper.js booleans (`studio/vendor/paper-core.min.js`, MIT). `node tools/beltfit.mjs [chars]`
+fits belts to today's drawing (turns grouped by curvature sign, one circle per turn within a tolerance,
+split where it misses, sizes snapped to the set only when the snapped circle still sits on the drawing,
+neighbours made to touch, skipped or over-wrapping circles merged and refitted; six tolerances tried, the
+closest kept) and writes `studio/belt-data.js`. Today: a n o e k s g, every one within 7 units.
+`node tools/build_belt.mjs [out]` inlines the scripts into one standalone page for sharing. Edits are
+kept per letter in localStorage (`aqua-belt-v1`). Not yet wired into the Studio's document or font build.
+
 **History.** Rewritten 2026-09-20 with git-filter-repo at Fabio's request: the source brand's
 files are gone from every commit, his working folder is `refs/fabio-files/`, and the name is
 replaced in every file and message. All three branches were force-pushed. Clones and forks

@@ -455,3 +455,14 @@ of its foot. Each piece is a ring of circles: a round end (half the bar's 0.68 s
 rounds (0.42 s) where it leaves the S, touching the S's own surface (fitted as a circle, or as a
 line where the top runs flat), and two tiny rounds just inside the surface so the fillets run on
 along it with no step. The bar reaches 100 units past the cap and the baseline. tools/dollar.mjs.
+
+## 2026-12-10 · The belt editor, seven letters
+
+A glyph drawn as belts round circles: drag a circle and the outline follows, as a belt follows its
+pulleys. Started as a test on the A, moved to the a, then to a n o e k s g, each fitted automatically to
+today's drawing by `tools/beltfit.mjs`. Closest gap to today: a 1.7, n 0.4, o 1.9, e 6.8, k 1.2, s 4.7,
+g 2.5 units. Tools: bow a run (diamond), add a circle to the belt (outside or inside), loose circles that
+add or cut ink. Rules: centres on a 5-unit grid and sizes from the set (stem multiples) by default; Alt
+breaks one once; circles off the set show dashed. What it taught: the fitted letters need many sizes off
+the set (g 17 of 24): Aqua's curves are not built from a short list of radii, so the size set is a
+guide, not a law. Nothing in the engine or the font changed.

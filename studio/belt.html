@@ -2,299 +2,323 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Aqua belt editor</title>
-<meta name="claude:search" content="An interactive construction editor for a letter of the Aqua typeface: the lowercase a is drawn as rings of circles joined by straight tangent lines, like a serpentine belt drive. Drag a circle's centre to move it or its rim to resize it, flip a circle between outside and inside corners, add or remove circles, and watch the grey letter and a small preview update. A construction-drawing look: fine grid, blue outline, orange and green circles.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<meta name="claude:search" content="An interactive construction editor for letters of the Aqua typeface. Each letter (a n o e k s g) is drawn as rings of circles joined by tangents, like a serpentine belt drive, fitted to today's drawing. Drag circles to reshape, bow the straight runs, add circles to the belt, or drop loose circles that add or cut ink. Shows how far the result is from today's letter. Studio look: light grey chrome, white canvas, blue outline, orange and green circles.">
 <style>
-/* VOICE: a type designer's drawing board, quiet and exact.
-   IDEA: a construction drawing on tracing paper: the letter is a belt run round pulleys.
-   PICTURE: the A, large, with its circles, tangents and grey fill; a proof in the corner.
-   COLOUR and TYPE: paper white / ink night; blue outline, orange outside rounds, green inside rounds; IBM Plex.
-   LAYOUT: the board fills the left, a narrow panel of controls on the right; stacked under 760px. */
-:root{color-scheme:light dark;--bg:light-dark(#f6f7f9,#0f1217);--paper:light-dark(#fff,#151a21);--ink:light-dark(#141821,#e8ebf0);--mute:light-dark(#68707f,#97a0ae);--line:light-dark(#e3e7ee,#232a35);--grid:light-dark(#eef1f6,#1b212b);--grid2:light-dark(#d9dfea,#283141);--blue:light-dark(#1d3f8f,#8fb0ff);--out:light-dark(#d0803a,#f0a35e);--in:light-dark(#2f8f6f,#5cc9a1);--fill:light-dark(#c9cdd5,#3a414d);--bad:#d6453d;--acc:light-dark(#1d3f8f,#8fb0ff)}
+/* VOICE: a type designer's drawing board inside Aqua Studio, quiet and exact.
+   IDEA: a construction drawing: each letter is a belt run round pulleys.
+   PICTURE: the letter, large, with its circles and tangents over a dashed ghost of today's drawing.
+   COLOUR and TYPE: Aqua Studio's own tokens (grey chrome, white canvas, Studio blue); orange outside rounds, green inside rounds; the system face, as in the Studio.
+   LAYOUT: Studio frame: a top bar (letters, tools, gap), the canvas, an inspector on the right; one scrolling column on a phone. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#f5f5f7,#1c1c1e);--panel:light-dark(#fff,#2c2c2e);--panel2:light-dark(#fafafc,#262628);--line:light-dark(#e5e5ea,#3a3a3c);--line2:light-dark(#d1d1d8,#48484a);
+  --ink:light-dark(#1d1d1f,#f5f5f7);--sub:light-dark(#6e6e73,#98989d);--faint:light-dark(#c7c7cc,#636366);
+  --blue:light-dark(#0071e3,#0a84ff);--blue2:light-dark(#e8f1fd,#1c2f47);--ok:light-dark(#248a3d,#30d158);--warn:light-dark(#b25000,#ffd60a);--bad:light-dark(#d93025,#ff453a);
+  --grid:light-dark(#f0f0f4,#313134);--grid2:light-dark(#e2e2e8,#3d3d41);--paper:light-dark(#fff,#2c2c2e);--fill:light-dark(#d9dbe1,#4a4c53);
+  --out:light-dark(#c9731f,#ff9f45);--in:light-dark(#1f8a62,#3fd39a);--sh:0 8px 24px light-dark(#0000000f,#00000059)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <style>
-.top{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;padding:18px max(3vw,16px) 6px}
-.top h1{font-size:22px;line-height:1.1;margin:0;font-weight:600}
-.top p{margin:0;color:var(--mute);font-size:14px}
-.wrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;padding:10px max(3vw,16px) 24px}
-@media(max-width:760px){.wrap{grid-template-columns:minmax(0,1fr)}}
-.board{position:relative;background:var(--paper);border:1px solid var(--line);border-radius:14px;overflow:hidden;min-height:520px;height:min(78vh,860px);touch-action:none}
+.app{display:grid;grid-template-rows:auto minmax(0,1fr);height:100dvh}
+.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+.bar h1{font-size:15px;font-weight:600;margin:0 6px 0 0;white-space:nowrap}
+.seg{display:flex;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:2px;flex:none}
+.seg button{border:0;background:none;border-radius:8px;min-height:34px;min-width:34px;padding:0 10px;cursor:pointer;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--panel);box-shadow:0 1px 3px #0002;color:var(--blue);font-weight:600}
+.letters button{font-size:18px;padding:0 9px}
+.gap{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);white-space:nowrap}
+.pill{padding:3px 10px;border-radius:99px;font-weight:600;font-variant-numeric:tabular-nums}
+.pill.ok{background:light-dark(#e6f4ea,#1f3a2a);color:var(--ok)}.pill.warn{background:light-dark(#fdf3d8,#3d3520);color:var(--warn)}.pill.bad{background:light-dark(#fbe9e7,#3f2523);color:var(--bad)}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:9px;min-height:36px;padding:0 12px;cursor:pointer}
+.btn:hover,.seg button:hover{color:var(--blue)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 300px;min-height:0}
+.board{position:relative;background:var(--paper);overflow:hidden;touch-action:none;min-height:0}
 .board svg.main{position:absolute;inset:0;width:100%;height:100%;display:block}
-.mini{position:absolute;right:12px;bottom:12px;background:light-dark(#fff,#0b0e12);border:1px solid var(--line);border-radius:10px;padding:8px 10px 6px;box-shadow:0 6px 20px light-dark(#0000001a,#0006)}
+.board.adding{cursor:crosshair}.board.panning{cursor:grabbing}
+.hit{cursor:move}.rim{cursor:ew-resize}.bow{cursor:grab}
+.mini{position:absolute;right:12px;bottom:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px 4px;box-shadow:var(--sh)}
 .mini svg{display:block;color:var(--ink)}
-.mini small{display:block;color:var(--mute);font-size:12px;text-align:center}
-.warn{position:absolute;left:12px;top:12px;background:var(--bad);color:#fff;font-size:13px;padding:6px 10px;border-radius:8px;display:none}
-.hit{cursor:move}.rim{cursor:ew-resize}
-</style>
-<header class="top"><h1>Belt editor · a</h1><p>The letter is a belt round pulleys. Drag a centre to move a circle, its rim to resize it.</p></header>
-<main class="wrap">
-<div class="board" id="board">
-  <svg class="main" id="svg" viewBox="-160 -720 760 800" preserveAspectRatio="xMidYMid meet"></svg>
-  <div class="warn" id="warn"></div><div class="hint" id="hint"></div>
-  <div class="mini"><svg id="mini" width="210" height="96" viewBox="0 0 210 96"></svg><small>at size</small></div>
-</div>
-<style>
-.panel{display:flex;flex-direction:column;gap:12px}
-.card{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:14px}
-.card h2{font-size:14px;margin:0 0 8px;font-weight:600}
-.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-label.sw{display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer}
-input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
-input[type=range]{width:100%;accent-color:var(--acc)}
-button{font:inherit;font-size:14px;min-height:40px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:light-dark(#f2f4f8,#1d232c);color:var(--ink);cursor:pointer}
-button:hover{border-color:var(--acc)}button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:14px}
-.kv b{font-weight:500;color:var(--mute)}
-.mono{font-family:"IBM Plex Mono",monospace;font-size:13px}
-.legend{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+.mini small{display:block;color:var(--sub);font-size:11px;text-align:center}
+.hint{position:absolute;left:12px;bottom:12px;max-width:min(520px,calc(100% - 270px));background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 11px;font-size:13px;color:var(--sub);box-shadow:var(--sh)}
+.alert{position:absolute;left:12px;top:12px;background:var(--bad);color:#fff;font-size:13px;padding:6px 10px;border-radius:8px;display:none}
+.zoom{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px}
+.zoom button{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-size:16px;box-shadow:var(--sh)}
+.side{background:var(--panel2);border-left:1px solid var(--line);overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.card h2{font-size:13px;margin:0 0 8px;font-weight:600}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+label.sw{display:flex;align-items:center;gap:8px;min-height:34px;cursor:pointer}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--blue)}
+input[type=range]{width:100%;accent-color:var(--blue)}
+select{min-height:36px;padding:0 8px;border-radius:9px;border:1px solid var(--line);background:var(--panel);width:100%}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:13px}
+.kv b{font-weight:500;color:var(--sub)}
+.mono{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:12px}
+.note{font-size:12.5px;color:var(--sub);margin:6px 0 0}
+.legend{display:grid;gap:4px;font-size:12.5px;color:var(--sub)}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
-.exc{font-size:13px;color:var(--mute)}
-.keys{font-size:13px;color:var(--mute);margin:0;padding-left:18px}
+.keys{font-size:12.5px;color:var(--sub);margin:8px 0 0;padding-left:16px}
+@media (max-width:820px){
+  body{overflow:auto}
+  .app{display:block;height:auto}
+  .bar{position:sticky;top:0;z-index:5;padding:8px 10px;gap:8px}
+  .bar h1{display:none}
+  .strip{display:flex;gap:8px;overflow-x:auto;width:100%;scrollbar-width:none;padding-bottom:2px}
+  .strip::-webkit-scrollbar{display:none}
+  .gap{margin-left:0;flex:1}
+  .main{display:block}
+  .board{height:62dvh;border-bottom:1px solid var(--line)}
+  .side{border-left:0;overflow:visible}
+  .hint{left:8px;right:8px;bottom:auto;top:8px;max-width:none;font-size:12.5px;padding:6px 10px}
+  .zoom{top:auto;bottom:10px;left:10px;right:auto;flex-direction:row}
+  .mini{right:8px;bottom:8px;padding:5px 6px 0}
+  .mini svg{width:118px;height:54px}
+  .mini small{display:none}
+  .keys{display:none}
+}
+@media (min-width:821px){.strip{display:contents}}
 </style>
-<style>
-.tools{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.tools button[aria-pressed=true],.seg button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--paper)}
-.seg{display:flex;gap:6px;flex-wrap:wrap}
-.seg button{flex:1}
-select{font:inherit;font-size:14px;min-height:40px;padding:0 8px;border-radius:9px;border:1px solid var(--line);background:light-dark(#fff,#1d232c);color:var(--ink);width:100%}
-.hint{position:absolute;left:12px;bottom:12px;max-width:calc(100% - 260px);background:light-dark(#fffd,#0b0e12dd);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;color:var(--mute)}
-.board.adding{cursor:crosshair}.bow{cursor:grab}
-.sub{font-size:13px;color:var(--mute);margin:6px 0 0}
-</style>
-<aside class="panel">
-  <section class="card">
-    <h2>Tool</h2>
-    <div class="tools" id="tools">
-      <button data-tool="move" aria-pressed="true">Move (V)</button>
-      <button data-tool="belt" aria-pressed="false">Add to belt (B)</button>
-      <button data-tool="add" aria-pressed="false">Add ink (+)</button>
-      <button data-tool="cut" aria-pressed="false">Cut ink (−)</button>
+<div class="app">
+<header class="bar">
+  <h1>Belt editor</h1>
+  <div class="strip">
+    <div class="seg letters" id="letters" role="group" aria-label="Letter"></div>
+    <div class="seg" id="tools" role="group" aria-label="Tool">
+      <button data-tool="move" aria-pressed="true" title="Move (V)">Move</button>
+      <button data-tool="belt" aria-pressed="false" title="Add to belt (B)">Add to belt</button>
+      <button data-tool="add" aria-pressed="false" title="Add ink (+)">Add ink</button>
+      <button data-tool="cut" aria-pressed="false" title="Cut ink (−)">Cut ink</button>
     </div>
-    <p class="sub" id="toolsub">Drag a centre to move a circle, its rim to resize it.</p>
-    <div id="newopts" style="margin-top:10px">
-      <div class="seg" id="side" style="margin-bottom:8px"><button data-side="out" aria-pressed="true">Outside</button><button data-side="in" aria-pressed="false">Inside</button></div>
-      <label class="sub" for="size">Size of the new circle</label>
+  </div>
+  <div class="gap"><span id="gapLabel">Gap from today</span><span class="pill ok" id="gap">…</span></div>
+  <button class="btn" id="undo">Undo</button><button class="btn" id="reset">Reset</button>
+</header>
+<div class="main">
+  <div class="board" id="board">
+    <svg class="main" id="svg"></svg>
+    <div class="alert" id="warn"></div>
+    <div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Fit the letter" style="font-size:12px">Fit</button></div>
+    <div class="hint" id="hint"></div>
+    <div class="mini"><svg id="mini" width="210" height="96" viewBox="0 0 210 96"></svg><small>at size</small></div>
+  </div>
+  <aside class="side">
+    <section class="card" id="newopts">
+      <h2 id="newTitle">New circle</h2>
+      <div class="seg" id="side" style="margin-bottom:8px"><button data-side="out" aria-pressed="true" style="flex:1">Outside</button><button data-side="in" aria-pressed="false" style="flex:1">Inside</button></div>
+      <label class="note" for="size" style="display:block;margin:0 0 4px">Size</label>
       <select id="size"></select>
-    </div>
-  </section>
-  <section class="card">
-    <h2>Selected circle</h2>
-    <div class="kv" id="sel"><b>None</b><span>Click a centre</span></div>
-    <div class="row" style="margin-top:10px">
-      <button id="flip">Flip</button><button id="del">Delete</button>
-    </div>
-  </section>
-  <section class="card">
-    <h2>Rules</h2>
-    <label class="sw"><input type="checkbox" id="snapGrid" checked> Centres on the grid (5 units)</label>
-    <label class="sw"><input type="checkbox" id="snapSize" checked> Sizes from the set</label>
-    <label class="sw"><input type="checkbox" id="ghost" checked> Show today's a behind</label>
-    <p class="exc" id="excs"></p><p class="exc" id="idle"></p>
-  </section>
-  <section class="card">
-    <h2>Weight</h2>
-    <input type="range" id="wt" min="-14" max="16" step="1" value="0" aria-label="Weight">
-    <div class="row" style="justify-content:space-between;font-size:13px;color:var(--mute)"><span>Light</span><span id="wtv">Regular</span><span>Black</span></div>
-  </section>
-  <section class="card">
-    <div class="legend">
-      <span><i class="dot" style="background:var(--out)"></i>Belt, outside: the ink turns round it</span>
-      <span><i class="dot" style="background:var(--in)"></i>Belt, inside: the ink wraps it</span>
-      <span><i class="dot" style="border:2px solid var(--ink)"></i>Loose circle: adds ink (+) or cuts it (−)</span>
-      <span><i class="dot" style="border:2px solid var(--blue);border-radius:2px;transform:rotate(45deg) scale(.8)"></i>Diamond: drag to bow a run (filled when bowed)</span>
-      <span><i class="dot" style="border:2px dotted var(--mute)"></i>Dotted: a belt circle the belt no longer touches</span>
-    </div>
-    <div class="row" style="margin-top:12px"><button id="undo">Undo</button><button id="reset">Reset</button><button id="copy">Copy SVG path</button></div>
-    <ul class="keys"><li>Double-click a circle to flip it, a diamond to straighten its run</li><li>Arrows nudge, Shift for 10</li><li>Delete removes, Ctrl/Cmd+Z undoes, Esc back to Move</li></ul>
-  </section>
-</aside>
-</main>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/paper.js/0.12.18/paper-core.min.js"></script>
+    </section>
+    <section class="card">
+      <h2>Selected</h2>
+      <div class="kv" id="sel"><b>None</b><span>Tap a centre</span></div>
+      <div class="row" style="margin-top:10px"><button class="btn" id="flip">Flip in / out</button><button class="btn" id="del">Delete</button></div>
+    </section>
+    <section class="card">
+      <h2>Weight</h2>
+      <input type="range" id="wt" min="-14" max="16" step="1" value="0" aria-label="Weight">
+      <div class="row" style="justify-content:space-between;font-size:12px;color:var(--sub)"><span>Lighter</span><span id="wtv">Regular</span><span>Heavier</span></div>
+    </section>
+    <section class="card">
+      <h2>Rules</h2>
+      <label class="sw"><input type="checkbox" id="snapGrid" checked> Centres on the grid (5 units)</label>
+      <label class="sw"><input type="checkbox" id="snapSize" checked> Sizes from the set</label>
+      <label class="sw"><input type="checkbox" id="ghost" checked> Show today's letter behind</label>
+      <p class="note" id="excs"></p><p class="note" id="idle"></p>
+    </section>
+    <section class="card">
+      <div class="legend">
+        <span><i class="dot" style="background:var(--out)"></i>Outside corner: the ink turns round it</span>
+        <span><i class="dot" style="background:var(--in)"></i>Inside corner: the ink wraps it</span>
+        <span><i class="dot" style="border:2px solid var(--ink)"></i>Loose circle: adds (+) or cuts (−) ink</span>
+        <span><i class="dot" style="border:2px solid var(--blue);border-radius:2px;transform:rotate(45deg) scale(.8)"></i>Diamond: drag to bow a run</span>
+        <span><i class="dot" style="border:2px dotted var(--sub)"></i>Dotted: the belt no longer touches it</span>
+        <span><i class="dot" style="border:2px dashed var(--sub)"></i>Dashed: a size off the set</span>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="btn" id="copy">Copy SVG path</button><button class="btn" id="copyj">Copy circles</button></div>
+      <ul class="keys"><li>V Move · B Add to belt · + Add ink · − Cut ink · Esc back</li><li>Double-click flips a circle, or straightens a run</li><li>Arrows nudge (Shift 10) · Delete · Cmd/Ctrl+Z · F fits</li><li>Scroll or pinch to zoom; drag the empty canvas to pan</li><li>Alt while dragging breaks a rule once</li></ul>
+    </section>
+  </aside>
+</div>
+</div>
+<script src="vendor/paper-core.min.js"></script>
+<script src="beltcore.js"></script>
+<script src="belt-data.js"></script>
 <script>
 {
-const START = {"outer": [{"x": 150, "y": 145, "r": 149.8, "cut": false}, {"x": 290, "y": 25, "r": 21.8, "cut": false}, {"x": 340, "y": 70, "r": 29.6, "cut": false}, {"x": 275, "y": 435, "r": 93.6, "cut": false, "bow": 8}, {"x": 82, "y": 472, "r": 21.8, "cut": false}, {"x": 200, "y": 372, "r": 93.6, "cut": true}, {"x": 260, "y": 330, "r": 29.6, "cut": true, "bow": -12}], "hole": [{"x": 185, "y": 143, "r": 104.5, "cut": true}, {"x": 195, "y": 143, "r": 104.5, "cut": true}]};
-const TODAY = "M77.3 492.9C177.9 530.2 191.3 528 279.4 528C329.4 528 370 487.4 370 437.4C370 319.6 370 201.8 370 84C370 61.9 352.1 44 330 44C305.8 44 305 11.7 286 6C243.5 -6.8 214.2 -7 155.4 -7C69.6 -7 0 63.3 0 150C0 224.6 52.8 285 118 285C214.1 285 292 303.2 292 334.4C292 347 292 359.6 292 372.1C292 423.9 250 465.8 198.3 465.8C160.1 465.8 126.3 460.8 89.3 451.1C77.8 447.8 65.7 454.5 62.4 466C59.1 477.5 66.3 488.2 77.3 492.9ZM80.8 142.6C80.8 84.9 129.2 38.1 188.9 38.1C248.7 38.1 297.1 84.9 297.1 142.6C297.1 200.4 248.7 247.2 188.9 247.2C129.2 247.2 80.8 200.4 80.8 142.6Z";
+const { beltPath, f } = window.BeltCore, DATA = window.BELT_DATA, CHARS = Object.keys(DATA);
 const STEM = 78, SET = [['XS', .12], ['S', .28], ['M', .38], ['L', .52], ['XL', 1.2], ['2XL', 1.34], ['3XL', 1.92], ['4XL', 3], ['5XL', 5], ['6XL', 8]].map(([n, k]) => [n, Math.round(k * STEM * 10) / 10]);
-const GUIDES = [[0, 'baseline'], [521, 'x-height'], [715, 'cap']];
-const fresh = () => ({ rings: JSON.parse(JSON.stringify([START.outer, START.hole])), free: [] });
-let lastIdle = new Set(), S = fresh(), sel = null, hist = [], weight = 0, tool = 'move', side = 'out', runs = [], lastD = '';
-const $ = id => document.getElementById(id), svg = $('svg'), mini = $('mini');
-const f = v => Math.round(v * 100) / 100;
+const GUIDES = [[-230, 'descender'], [0, 'baseline'], [521, 'x-height'], [715, 'cap']];
+const COARSE = matchMedia('(pointer: coarse)').matches;
+const $ = id => document.getElementById(id), svg = $('svg'), mini = $('mini'), board = $('board');
+const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+const KEY = 'aqua-belt-v1';
+const fresh = c => ({ rings: JSON.parse(JSON.stringify(DATA[c].rings)), holes: [...DATA[c].holes], free: [] });
+let saved = store.get(KEY) || {}, ch = CHARS.includes(saved._ch) ? saved._ch : CHARS[0];
+let S = saved[ch] || fresh(ch), sel = null, hist = [], weight = 0, tool = 'move', side = 'out', runs = [], lastD = '', drag = null;
+let view = null;                                  // { cx, cy, k }: centre in font units, pixels per unit
 const sizeName = r => { const m = SET.find(([, v]) => Math.abs(v - r) / v < 0.03); return m ? m[0] : null; };
 const push = () => { hist.push(JSON.stringify(S)); if (hist.length > 100) hist.shift(); };
+const save = () => { saved[ch] = S; saved._ch = ch; store.set(KEY, saved); };
+const Rof = c => Math.max(0.5, c.cut ? c.r - weight : c.r + weight);
 $('size').innerHTML = SET.map(([n, v]) => `<option value="${v}">${n} · ${v} units</option>`).join('');
 const defaultSize = { belt: 'M', add: 'L', cut: 'L' };
-const pickSize = n => { const i = SET.findIndex(([m]) => m === n); $('size').selectedIndex = i; };
+const pickSize = n => { $('size').selectedIndex = SET.findIndex(([m]) => m === n); };
+$('letters').innerHTML = CHARS.map(c => `<button data-ch="${c}" aria-pressed="false" title="Today's ${c}, fitted within ${DATA[c].gap} units">${c}</button>`).join('');
 
-// ── the belt: a straight tangent from each circle to the next, an arc round each ──
-// signed radius: an outside corner is +R, an inside one −R; ink on the left of travel
-function tangent(a, b) {
-  const ra = a.cut ? -a.R : a.R, rb = b.cut ? -b.R : b.R, dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy);
-  let q = (rb - ra) / L; if (Math.abs(q) > 1 && Math.abs(q) < 1 + 1e-6) q = Math.sign(q);
-  if (!(Math.abs(q) <= 1)) return null;
-  const th = Math.atan2(dy, dx) - Math.asin(q), n = [Math.sin(th), -Math.cos(th)];
-  return { p: [a.x + ra * n[0], a.y + ra * n[1]], q: [b.x + rb * n[0], b.y + rb * n[1]], n };
-}
-function sweepOf(c, p0, p1) {
-  const a0 = Math.atan2(p0[1] - c.y, p0[0] - c.x), a1 = Math.atan2(p1[1] - c.y, p1[0] - c.x); let sw = a1 - a0;
-  if (!c.cut) { while (sw < 0) sw += 2 * Math.PI; } else { while (sw > 0) sw -= 2 * Math.PI; }
-  return sw;
-}
-function arc(c, p0, p1) {
-  if (Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) < 0.05) return '';
-  const sw = sweepOf(c, p0, p1);
-  return `A${f(c.R)} ${f(c.R)} 0 ${Math.abs(sw) > Math.PI ? 1 : 0} ${c.cut ? 0 : 1} ${f(p1[0])} ${f(p1[1])}`;
-}
-const Rof = c => Math.max(0.5, c.cut ? c.r - weight : c.r + weight);
-// A bowed run: instead of a straight tangent, an arc that is tangent to both pulleys.
-// bow > 0 pushes the run out of the ink, bow < 0 pulls it in; it is the rise at mid-run.
-function bowRun(a, b, t, bow) {
-  const h = Math.abs(bow), L = Math.hypot(t.q[0] - t.p[0], t.q[1] - t.p[1]); if (L < 1) return null;
-  const R = (L * L / 4 + h * h) / (2 * h), sg = bow > 0 ? 1 : -1;
-  const ra = a.cut ? -a.R : a.R, rb = b.cut ? -b.R : b.R, da = Math.abs(sg * R - ra), db = Math.abs(sg * R - rb);
-  const ux = b.x - a.x, uy = b.y - a.y, D = Math.hypot(ux, uy);
-  if (D > da + db || D < Math.abs(da - db) || D < 1e-6) return null;
-  const al = (da * da - db * db + D * D) / (2 * D), hh = Math.sqrt(Math.max(0, da * da - al * al));
-  const bx = a.x + al * ux / D, by = a.y + al * uy / D, mx = (t.p[0] + t.q[0]) / 2, my = (t.p[1] + t.q[1]) / 2;
-  const cands = [[bx - hh * uy / D, by + hh * ux / D], [bx + hh * uy / D, by - hh * ux / D]];
-  const ex = [mx - sg * t.n[0] * (R - h), my - sg * t.n[1] * (R - h)];   // where the centre should sit
-  const X = cands.sort((u, v) => Math.hypot(u[0] - ex[0], u[1] - ex[1]) - Math.hypot(v[0] - ex[0], v[1] - ex[1]))[0];
-  const touch = c => { const dx = c.x - X[0], dy = c.y - X[1], l = Math.hypot(dx, dy) || 1;
-    const P1 = [X[0] + R * dx / l, X[1] + R * dy / l], P2 = [X[0] - R * dx / l, X[1] - R * dy / l];
-    return Math.abs(Math.hypot(P1[0] - c.x, P1[1] - c.y) - c.R) < Math.abs(Math.hypot(P2[0] - c.x, P2[1] - c.y) - c.R) ? P1 : P2; };
-  const circ = { x: X[0], y: X[1], R, cut: sg < 0 }, pa = touch(a), pb = touch(b);
-  if (Math.abs(sweepOf(circ, pa, pb)) > Math.PI) return null;
-  return { pa, pb, circ };
-}
-// A pulley the belt can't reach (swallowed by its neighbour, or pushed through the belt)
-// simply stops touching it, as in a real belt drive: it goes idle and the belt runs past.
-function beltPath(ring, ri, idle) {
-  let act = ring.map((c, i) => i);
-  for (let guard = 0; guard < ring.length * 2; guard++) {
-    if (act.length < 2) return '';
-    const C = act.map(i => ({ ...ring[i], R: Rof(ring[i]) })), n = C.length;
-    const T = C.map((c, k) => tangent(c, C[(k + 1) % n]));
-    let drop = -1;
-    T.forEach((t, k) => { if (!t && drop < 0) { const j = (k + 1) % n; drop = C[k].R < C[j].R ? k : j; } });
-    if (drop < 0) for (let k = 0; k < n; k++) {
-      const j = (k + 1) % n, t = T[k], tn = T[j];
-      if (n > 2 && Math.hypot(tn.p[0] - t.q[0], tn.p[1] - t.q[1]) > 0.05 && Math.abs(sweepOf(C[j], t.q, tn.p)) > 1.8 * Math.PI) { drop = j; break; }
-    }
-    if (drop >= 0) { idle.add(ring[act[drop]]); act.splice(drop, 1); continue; }
-    const B = T.map((t, k) => ring[act[k]].bow ? bowRun(C[k], C[(k + 1) % n], t, ring[act[k]].bow) : null);
-    const st = k => B[k] ? B[k].pa : T[k].p, en = k => B[k] ? B[k].pb : T[k].q;
-    let d = `M${f(st(0)[0])} ${f(st(0)[1])}`;
-    for (let k = 0; k < n; k++) {
-      const t = T[k], j = (k + 1) % n, bw = ring[act[k]].bow || 0;
-      runs.push({ ri, after: act[k], p: t.p, q: t.q, n: t.n, bow: bw, ok: !bw || !!B[k] });
-      d += B[k] ? arc(B[k].circ, B[k].pa, B[k].pb) : `L${f(t.q[0])} ${f(t.q[1])}`;
-      d += arc(C[j], en(k), st(j));
-    }
-    return d + 'Z';
-  }
-  return '';
-}
-
-// ── booleans: the belts make the letter, loose circles add or cut ink in order ──
+// ── the letter: belts, then loose circles that add or cut ink, in order ──
 let paperOK = false;
-try { if (window.paper) { paper.setup(new paper.Size(10, 10)); paperOK = true; } } catch (e) { paperOK = false; }
+try { if (window.paper) { paper.setup(new paper.Size(10, 10)); paperOK = true; } } catch (e) {}
 function finalPath(belts) {
   if (!S.free.length || !paperOK) return belts.join('');
   try {
     let shape = null;
     belts.forEach((d, i) => {
-      if (!d || (i > 0 && !shape)) return; const p = new paper.Path({ pathData: d, insert: false });
-      if (!shape) shape = p; else shape = (i === 0 ? shape.unite(p, { insert: false }) : shape.subtract(p, { insert: false }));
+      if (!d) return; const p = new paper.Path({ pathData: d, insert: false });
+      if (!S.holes[i]) shape = shape ? shape.unite(p, { insert: false }) : p;
+      else if (shape) shape = shape.subtract(p, { insert: false });
     });
     S.free.forEach(c => {
       const disc = new paper.Path.Circle({ center: [c.x, c.y], radius: Rof(c), insert: false });
-      if (!shape) { if (c.cut) return; shape = disc; return; }
+      if (!shape) { if (!c.cut) shape = disc; return; }
       shape = c.cut ? shape.subtract(disc, { insert: false }) : shape.unite(disc, { insert: false });
     });
     return shape ? shape.pathData : '';
   } catch (e) { return belts.join(''); }
 }
 
+// ── view: fit, zoom, pan ──
+const bboxCache = {};
+function bbox(c = ch) {
+  if (bboxCache[c]) return bboxCache[c];
+  if (!paperOK) return { x: 0, y: -230, w: 520, h: 950 };
+  const p = new paper.CompoundPath({ pathData: DATA[c].today, insert: false }).bounds;
+  return bboxCache[c] = { x: p.x, y: p.y, w: p.width, h: p.height };
+}
+function fit() {
+  const b = bbox(), W = board.clientWidth || 600, H = board.clientHeight || 500;
+  const padX = COARSE ? 30 : 80, padY = COARSE ? 56 : 60;
+  const k = Math.min((W - padX * 2) / Math.max(b.w, 380), (H - padY * 2) / Math.max(b.h, 600));
+  view = { cx: b.x + b.w / 2, cy: b.y + b.h / 2, k: Math.max(0.15, k) };
+}
+function viewBox() {
+  const W = board.clientWidth || 600, H = board.clientHeight || 500, w = W / view.k, h = H / view.k;
+  return { x: view.cx - w / 2, y: -view.cy - h / 2, w, h };            // y flipped: the drawing is y-up
+}
+function zoomAt(factor, sx, sy) {
+  const r = board.getBoundingClientRect(), ox = sx - r.left - r.width / 2, oy = sy - r.top - r.height / 2;
+  const fx = view.cx + ox / view.k, fy = view.cy - oy / view.k;
+  view.k = Math.max(0.15, Math.min(12, view.k * factor));
+  view.cx = fx - ox / view.k; view.cy = fy + oy / view.k; draw(true);
+}
+
 // ── drawing ──
-let gridSVG = '';
-{
-  for (let x = -400; x <= 960; x += 10) gridSVG += `<line x1="${x}" y1="-200" x2="${x}" y2="1000" stroke="var(${x % 100 ? '--grid' : '--grid2'})" stroke-width="${x % 50 ? 0.6 : 1.1}"/>`;
-  for (let y = -200; y <= 1000; y += 10) gridSVG += `<line x1="-400" y1="${y}" x2="960" y2="${y}" stroke="var(${y % 100 ? '--grid' : '--grid2'})" stroke-width="${y % 50 ? 0.6 : 1.1}"/>`;
-  gridSVG += GUIDES.map(([y, n]) => `<line x1="-400" y1="${y}" x2="960" y2="${y}" stroke="var(--blue)" stroke-opacity=".35" stroke-dasharray="6 6"/><text x="-150" y="${-y - 6}" transform="scale(1,-1)" font-size="15" fill="var(--mute)">${n}</text>`).join('');
-}
 const isSel = (k, a, b) => sel && sel.k === k && sel.a === a && sel.b === b;
-function circleSVG(c, k, a, b, col, R, exc, label, faint) {
-  const on = isSel(k, a, b);
+function circleSVG(c, k, a, b, col, R, exc, label, faint, u) {
+  const on = isSel(k, a, b), hr = (COARSE ? 14 : 7) * u, rimW = COARSE ? 26 : 12;
   return `<g data-k="${k}" data-a="${a}" data-b="${b}">
-    <circle cx="${c.x}" cy="${c.y}" r="${R}" fill="${on ? 'var(--acc)' : 'none'}" fill-opacity=".07" stroke="${col}" stroke-width="${on ? 2.6 : k === 'f' ? 2 : 1.6}" ${faint ? 'stroke-dasharray="1 5" stroke-linecap="round"' : exc ? 'stroke-dasharray="5 4"' : ''}/>
-    <circle class="rim" data-h="rim" cx="${c.x}" cy="${c.y}" r="${R}" fill="none" stroke="transparent" stroke-width="12"/>
-    ${label ? `<text x="${c.x + 9}" y="${-c.y - 7}" transform="scale(1,-1)" font-size="18" font-weight="600" fill="${col}" pointer-events="none">${label}</text>` : ''}
-    <circle class="hit" data-h="ctr" cx="${c.x}" cy="${c.y}" r="${on ? 7 : 5.5}" fill="${col}" stroke="var(--paper)" stroke-width="2"/></g>`;
+    <circle cx="${c.x}" cy="${c.y}" r="${R}" fill="${on ? 'var(--blue)' : 'none'}" fill-opacity=".06" stroke="${col}" stroke-opacity="${on || k === 'f' ? 1 : .6}" stroke-width="${on ? 2.4 : k === 'f' ? 1.8 : 1.2}" vector-effect="non-scaling-stroke" ${faint ? 'stroke-dasharray="1 5" stroke-linecap="round"' : exc ? 'stroke-dasharray="5 4"' : ''}/>
+    <circle class="rim" data-h="rim" cx="${c.x}" cy="${c.y}" r="${R}" fill="none" stroke="transparent" stroke-width="${rimW}" vector-effect="non-scaling-stroke"/>
+    ${label ? `<text x="${c.x + 10 * u}" y="${-c.y - 8 * u}" transform="scale(1,-1)" font-size="${16 * u}" font-weight="600" fill="${col}" pointer-events="none">${label}</text>` : ''}
+    <circle cx="${c.x}" cy="${c.y}" r="${(on ? 6.5 : 4.5) * u}" fill="${col}" stroke="var(--paper)" stroke-width="1.5" vector-effect="non-scaling-stroke" pointer-events="none"/>
+    <circle class="hit" data-h="ctr" cx="${c.x}" cy="${c.y}" r="${hr}" fill="transparent"/></g>`;
 }
-function draw() {
+let gapTimer = 0;
+function draw(viewOnly) {
+  if (!view) fit();
+  const vb = viewBox(), u = vb.w / (board.clientWidth || 600);
+  svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
   runs = [];
-  const idle = new Set(), belts = S.rings.map((r, ri) => beltPath(r, ri, idle)); lastIdle = idle;
-  const d = finalPath(belts); lastD = d;
+  const idle = new Set(), belts = S.rings.map((r, ri) => beltPath(r, { Rof, ri, idle, runs }));
+  const d = viewOnly && lastD ? lastD : finalPath(belts); lastD = d;
+  // grid over what is in view
+  const step = u > 1.6 ? 50 : 10, x0 = Math.floor(vb.x / step) * step, x1 = vb.x + vb.w, y0 = Math.floor(-(vb.y + vb.h) / step) * step, y1 = -vb.y;
+  let g = '';
+  for (let x = x0; x <= x1; x += step) g += `<line x1="${x}" y1="${y0}" x2="${x}" y2="${y1}" stroke="var(${x % 100 ? '--grid' : '--grid2'})" stroke-width="${x % 50 ? .6 : 1}" vector-effect="non-scaling-stroke"/>`;
+  for (let y = y0; y <= y1; y += step) g += `<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="var(${y % 100 ? '--grid' : '--grid2'})" stroke-width="${y % 50 ? .6 : 1}" vector-effect="non-scaling-stroke"/>`;
+  g += GUIDES.map(([y, n]) => `<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="var(--blue)" stroke-opacity=".35" stroke-dasharray="6 6" vector-effect="non-scaling-stroke"/><text x="${vb.x + 10 * u}" y="${-y - 5 * u}" transform="scale(1,-1)" font-size="${12 * u}" fill="var(--sub)">${n}</text>`).join('');
   let cs = '';
   S.rings.forEach((ring, ri) => ring.forEach((c, ci) => {
-    const col = idle.has(c) ? 'var(--mute)' : c.cut ? 'var(--in)' : 'var(--out)';
-    cs += circleSVG(c, 'r', ri, ci, col, Rof(c), c.free || !sizeName(c.r), '', idle.has(c));
+    const col = idle.has(c) ? 'var(--sub)' : c.cut ? 'var(--in)' : 'var(--out)';
+    cs += circleSVG(c, 'r', ri, ci, col, Rof(c), c.free || !sizeName(c.r), '', idle.has(c), u);
   }));
   runs.forEach(rn => {
-    const mx = (rn.p[0] + rn.q[0]) / 2 + rn.n[0] * rn.bow, my = (rn.p[1] + rn.q[1]) / 2 + rn.n[1] * rn.bow;
-    if (Math.hypot(rn.q[0] - rn.p[0], rn.q[1] - rn.p[1]) < 24) return;
+    if (Math.hypot(rn.q[0] - rn.p[0], rn.q[1] - rn.p[1]) < 30 * u) return;
+    const mx = (rn.p[0] + rn.q[0]) / 2 + rn.n[0] * rn.bow, my = (rn.p[1] + rn.q[1]) / 2 + rn.n[1] * rn.bow, h = (COARSE ? 9 : 5.5) * u;
     const col = !rn.ok ? 'var(--bad)' : rn.bow ? 'var(--blue)' : 'var(--paper)';
-    cs += `<g data-k="w" data-a="${rn.ri}" data-b="${rn.after}"><rect class="hit bow" data-h="bow" x="${mx - 5}" y="${my - 5}" width="10" height="10" transform="rotate(45 ${mx} ${my})" fill="${col}" stroke="var(--blue)" stroke-width="1.6"/></g>`;
+    cs += `<g data-k="w" data-a="${rn.ri}" data-b="${rn.after}"><rect class="bow" data-h="bow" x="${mx - h}" y="${my - h}" width="${2 * h}" height="${2 * h}" transform="rotate(45 ${mx} ${my})" fill="${col}" stroke="var(--blue)" stroke-width="1.5" vector-effect="non-scaling-stroke"/></g>`;
   });
-  S.free.forEach((c, i) => cs += circleSVG(c, 'f', i, 0, 'var(--ink)', Rof(c), c.free || !sizeName(c.r), c.cut ? '−' : '+'));
-  const belt = belts.join('');
-  svg.innerHTML = `<g transform="scale(1,-1)">${gridSVG}${$('ghost').checked ? `<path d="${TODAY}" fill="none" stroke="var(--mute)" stroke-width="1.4" stroke-dasharray="4 4"/>` : ''}<path d="${d}" fill="var(--fill)" fill-opacity=".8" fill-rule="nonzero"/><path d="${belt}" fill="none" stroke="var(--blue)" stroke-width="1" stroke-opacity=".45" pointer-events="none"/><path d="${d}" fill="none" stroke="var(--blue)" stroke-width="2.2" pointer-events="none"/>${cs}</g>`;
-  const w = $('warn');
-  w.style.display = belts[0] ? 'none' : 'block'; w.textContent = 'The outside belt has fewer than two circles touching it.';
-  $('idle').textContent = idle.size ? `${idle.size} circle${idle.size > 1 ? 's' : ''} not touching the belt (dotted): swallowed by a neighbour or pushed through. The belt runs past until you move it back.` : '';
-  mini.innerHTML = [[78, 8], [40, 112], [20, 176]].map(([h, x]) => { const k = h / 715; return `<g transform="translate(${x},${86}) scale(${k},${-k})"><path d="${d}" fill="currentColor" fill-rule="nonzero"/></g>`; }).join('');
+  S.free.forEach((c, i) => cs += circleSVG(c, 'f', i, 0, 'var(--ink)', Rof(c), c.free || !sizeName(c.r), c.cut ? '−' : '+', false, u));
+  svg.innerHTML = `<g transform="scale(1,-1)">${g}${$('ghost').checked ? `<path d="${DATA[ch].today}" fill="none" stroke="var(--sub)" stroke-width="1.3" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>` : ''}<path d="${d}" fill="var(--fill)" fill-opacity=".85" fill-rule="nonzero"/><path d="${d}" fill="none" stroke="var(--blue)" stroke-width="2" vector-effect="non-scaling-stroke" pointer-events="none"/>${cs}</g>`;
+  if (viewOnly) return;
+  const w = $('warn'); w.style.display = belts[0] ? 'none' : 'block'; w.textContent = 'The outside belt has fewer than two circles touching it.';
+  $('idle').textContent = idle.size ? `${idle.size} circle${idle.size > 1 ? 's' : ''} not touching the belt (dotted): swallowed by a neighbour or pushed through. The belt runs past until you move ${idle.size > 1 ? 'them' : 'it'} back.` : '';
+  // the preview: three sizes on one baseline
+  const b = bbox(), mk = 80 / 950; let x = 8;
+  mini.innerHTML = [1, .55, .3].map(s => { const k = mk * s * 1.0, tx = x - b.x * k, ty = 72; x += b.w * k + 16; return `<g transform="translate(${tx},${ty}) scale(${k},${-k})"><path d="${d}" fill="currentColor" fill-rule="nonzero"/></g>`; }).join('');
   const c = selected();
   if (c) {
-    const n = sizeName(c.r);
-    $('sel').innerHTML = sel.k === 'r'
-      ? `<b>Kind</b><span>Belt, ${c.cut ? 'inside' : 'outside'}${idle.has(c) ? ' · not touching' : ''}</span><b>Ring</b><span>${sel.a ? 'The counter' : 'The outside'}</span><b>Centre</b><span class="mono">${f(c.x)}, ${f(c.y)}</span><b>Radius</b><span class="mono">${f(c.r)} · ${n ? n : 'exception'}</span>`
-      : `<b>Kind</b><span>Loose, ${c.cut ? 'cuts ink' : 'adds ink'}</span><b>Centre</b><span class="mono">${f(c.x)}, ${f(c.y)}</span><b>Radius</b><span class="mono">${f(c.r)} · ${n ? n : 'exception'}</span>`;
-  } else $('sel').innerHTML = '<b>None</b><span>Click a centre</span>';
-  const nEx = [...S.rings.flat(), ...S.free].filter(c => c.free || !sizeName(c.r)).length;
-  $('excs').textContent = nEx ? `${nEx} rule${nEx > 1 ? 's' : ''} broken, shown dashed. Alt while dragging breaks one; switch a rule off to work freely.` : 'Every circle sits on the rules. Alt while dragging breaks one; each broken rule shows dashed.';
+    const n = sizeName(c.r), ring = sel.k === 'r' ? (S.holes[sel.a] ? 'Counter' : 'Outside') : '';
+    $('sel').innerHTML = (sel.k === 'r' ? `<b>Kind</b><span>Belt, ${c.cut ? 'inside' : 'outside'} corner${idle.has(c) ? ' · not touching' : ''}</span><b>Ring</b><span>${ring}</span>` : `<b>Kind</b><span>Loose, ${c.cut ? 'cuts ink' : 'adds ink'}</span>`)
+      + `<b>Centre</b><span class="mono">${f(c.x)}, ${f(c.y)}</span><b>Radius</b><span class="mono">${f(c.r)} · ${n || 'off the set'}</span>`;
+  } else $('sel').innerHTML = '<b>None</b><span>Tap a centre</span>';
+  const all = [...S.rings.flat(), ...S.free], nEx = all.filter(c => c.free || !sizeName(c.r)).length;
+  $('excs').textContent = `${all.length - nEx} of ${all.length} circles on the size set; ${nEx} off it (dashed), where today's drawing asks for an exception.`;
+  clearTimeout(gapTimer); if (!drag) gapTimer = setTimeout(measure, 160);
+  save();
 }
-const selected = () => !sel ? null : sel.k === 'r' ? S.rings[sel.a][sel.b] : S.free[sel.a];
+// largest gap, both ways, between the letter on the canvas and today's drawing
+function measure() {
+  if (!paperOK || !lastD) { $('gap').textContent = '–'; return; }
+  try {
+    const A = new paper.CompoundPath({ pathData: lastD, insert: false }), T = new paper.CompoundPath({ pathData: DATA[ch].today, insert: false });
+    const kids = x => x.children && x.children.length ? [...x.children] : [x];
+    let worst = 0;
+    for (const [X, Y] of [[A, T], [T, A]]) kids(X).forEach(c => { const L = c.length; for (let o = 0; o < L; o += 5) { const p = c.getPointAt(o); worst = Math.max(worst, p.getDistance(Y.getNearestPoint(p))); } });
+    const el = $('gap'); el.textContent = `${worst.toFixed(1)} units`; el.className = 'pill ' + (worst <= 3 ? 'ok' : worst <= 12 ? 'warn' : 'bad');
+    $('gapLabel').textContent = weight ? 'Gap from today (weight moved)' : `Gap from today's ${ch}`;
+  } catch (e) { $('gap').textContent = '–'; }
+}
+const selected = () => !sel ? null : sel.k === 'r' ? (S.rings[sel.a] || [])[sel.b] : S.free[sel.a];
 
-// ── tools ──
+// ── letters and tools ──
+function setLetter(c) {
+  if (S) saved[ch] = S;
+  ch = c; S = saved[ch] || fresh(ch); sel = null; hist = []; view = null;
+  document.querySelectorAll('#letters button').forEach(b => b.setAttribute('aria-pressed', b.dataset.ch === ch));
+  $('hint').textContent = `Today's ${ch}, fitted with ${S.rings.reduce((s, r) => s + r.length, 0)} circles. The dashed line is the drawing it came from.`;
+  draw();
+}
+$('letters').onclick = e => { const b = e.target.closest('button'); if (b) setLetter(b.dataset.ch); };
 const SUB = {
-  move: 'Drag a centre to move a circle, its rim to resize it. Drag a diamond to bow a straight run out or in.',
-  belt: 'Click a run between two circles. A new circle joins the belt there, touching it, so nothing moves until you drag it. Pick outside or inside and its size first.',
-  add: 'Click anywhere to drop a loose circle that adds ink. It melts into the letter.',
-  cut: 'Click anywhere to drop a loose circle that cuts ink away.',
+  move: 'Drag a centre to move a circle, its rim to resize it. Drag a diamond to bow a run out or in.',
+  belt: 'Tap a run between two circles. The new circle joins the belt there, touching it, so nothing moves until you drag it.',
+  add: 'Tap anywhere to drop a loose circle that adds ink.',
+  cut: 'Tap anywhere to drop a loose circle that cuts ink away.',
 };
-function setTool(t) {
+function setTool(t, keepHint) {
   tool = t; document.querySelectorAll('#tools button').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === t));
-  $('toolsub').textContent = SUB[t]; $('newopts').style.display = t === 'move' ? 'none' : 'block';
-  $('side').style.display = t === 'belt' ? 'flex' : 'none';
+  $('newopts').style.opacity = t === 'move' ? .55 : 1;
+  $('newTitle').textContent = t === 'move' ? 'New circle (pick a tool first)' : t === 'belt' ? 'New circle on the belt' : t === 'add' ? 'New circle that adds ink' : 'New circle that cuts ink';
+  $('side').style.display = t === 'add' || t === 'cut' ? 'none' : 'flex';
   if (t !== 'move') pickSize(defaultSize[t]);
-  $('board').classList.toggle('adding', t !== 'move');
-  $('hint').textContent = SUB[t];
+  board.classList.toggle('adding', t !== 'move');
+  if (!keepHint) $('hint').textContent = SUB[t];
 }
 document.querySelectorAll('#tools button').forEach(b => b.onclick = () => setTool(b.dataset.tool));
 document.querySelectorAll('#side button').forEach(b => b.onclick = () => { side = b.dataset.side; document.querySelectorAll('#side button').forEach(x => x.setAttribute('aria-pressed', x === b)); });
 $('size').onchange = () => { if (tool !== 'move') defaultSize[tool] = SET[$('size').selectedIndex][0]; };
 
 // ── editing ──
-const toFont = e => { const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const q = pt.matrixTransform(svg.querySelector('g').getScreenCTM().inverse()); return [q.x, q.y]; };
+const toFont = e => { const r = board.getBoundingClientRect(); return [view.cx + (e.clientX - r.left - r.width / 2) / view.k, view.cy - (e.clientY - r.top - r.height / 2) / view.k]; };
 const snapXY = (v, free) => free || !$('snapGrid').checked ? v : Math.round(v / 5) * 5;
 const snapR = (r, free) => { if (free || !$('snapSize').checked) return Math.max(2, r); let b = SET[0][1]; SET.forEach(([, v]) => { if (Math.abs(v - r) < Math.abs(b - r)) b = v; }); return b; };
 function nearestRun(x, y) {
@@ -310,53 +334,69 @@ function nearestRun(x, y) {
 function place(x, y) {
   const R = +$('size').value;
   if (tool === 'belt') {
-    // nearest straight (or bowed) run of the outline
-    let b = nearestRun(x, y), at = null;
-    if (b) at = { ri: b.rn.ri, after: b.rn.after, p: [b.px, b.py], n: b.rn.n, dist: b.dist };
-    if (!at || at.dist > 50) { $('hint').textContent = 'Click on a run between two circles (where the diamonds are). On a round, drop a loose circle with Add ink or Cut ink instead.'; return; }
+    const b = nearestRun(x, y);
+    if (!b || b.dist > 30 / view.k + 20) { $('hint').textContent = 'Tap on a run between two circles (where the diamonds are). On a round, drop a loose circle with Add ink or Cut ink instead.'; return; }
     push();
-    // a circle that touches the outline where you clicked: nothing moves until you drag it
-    const cut = side === 'in', n = at.n;
-    const cx = cut ? at.p[0] + R * n[0] : at.p[0] - R * n[0], cy = cut ? at.p[1] + R * n[1] : at.p[1] - R * n[1];
-    const r = cut ? R + weight : R - weight;
-    S.rings[at.ri][at.after].bow = 0;
-    S.rings[at.ri].splice(at.after + 1, 0, { x: cx, y: cy, r, cut });
-    sel = { k: 'r', a: at.ri, b: at.after + 1 };
+    const cut = side === 'in', n = b.rn.n;
+    const cx = cut ? b.px + R * n[0] : b.px - R * n[0], cy = cut ? b.py + R * n[1] : b.py - R * n[1];
+    S.rings[b.rn.ri][b.rn.after].bow = 0;
+    S.rings[b.rn.ri].splice(b.rn.after + 1, 0, { x: cx, y: cy, r: cut ? R + weight : R - weight, cut });
+    sel = { k: 'r', a: b.rn.ri, b: b.rn.after + 1 };
     $('hint').textContent = `Placed on the belt. Drag its centre to ${cut ? 'carve the outline in' : 'push the outline out'}, its rim to resize.`;
   } else {
     push(); const cut = tool === 'cut';
     S.free.push({ x: snapXY(x), y: snapXY(y), r: cut ? R + weight : R - weight, cut });
     sel = { k: 'f', a: S.free.length - 1, b: 0 };
+    $('hint').textContent = `Dropped. It ${cut ? 'cuts' : 'adds'} ink; drag it, or its rim to resize.`;
   }
-  setToolKeepHint('move'); draw();
+  setTool('move', true); draw();
 }
-function setToolKeepHint(t) { const h = $('hint').textContent; setTool(t); $('hint').textContent = h; }
-let drag = null;
-svg.addEventListener('pointerdown', e => {
+const pts = new Map(); let pinch = null;
+board.addEventListener('pointerdown', e => {
+  if (e.target.closest('.zoom,.mini,.hint')) return;
+  pts.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; drag = null; return; }
   const t = e.target.closest('[data-h]');
   if (tool !== 'move' && !(t && t.dataset.h === 'ctr')) { const [x, y] = toFont(e); place(x, y); return; }
-  if (!t) { sel = null; draw(); return; }
+  board.setPointerCapture(e.pointerId);
+  if (!t || e.button === 1) { drag = { h: 'pan', sx: e.clientX, sy: e.clientY, cx: view.cx, cy: view.cy, moved: false }; return; }
   const g = t.parentNode; push();
-  if (tool !== 'move') setTool('move');
   if (t.dataset.h === 'bow') {
     const ri = +g.dataset.a, after = +g.dataset.b, rn = runs.find(r => r.ri === ri && r.after === after);
     drag = { h: 'bow', c: S.rings[ri][after], m: [(rn.p[0] + rn.q[0]) / 2, (rn.p[1] + rn.q[1]) / 2], n: rn.n };
-    svg.setPointerCapture(e.pointerId); $('hint').textContent = 'Drag out to bow the run outward, in to hollow it. Double-click the diamond to straighten it.'; e.preventDefault(); return;
+    $('hint').textContent = 'Drag out to bow the run outward, in to hollow it. Double-click the diamond to straighten it.'; e.preventDefault(); return;
   }
   sel = { k: g.dataset.k, a: +g.dataset.a, b: +g.dataset.b };
-  drag = { h: t.dataset.h }; svg.setPointerCapture(e.pointerId); draw(); e.preventDefault();
+  drag = { h: t.dataset.h }; draw(); e.preventDefault();
 });
-svg.addEventListener('pointermove', e => {
-  if (!drag) return; const [x, y] = toFont(e), free = e.altKey;
+board.addEventListener('pointermove', e => {
+  if (pts.has(e.pointerId)) pts.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pinch && pts.size === 2) {
+    const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    view.cx -= (m[0] - pinch.m[0]) / view.k; view.cy += (m[1] - pinch.m[1]) / view.k; pinch.m = m;
+    zoomAt(d / pinch.d, m[0], m[1]); pinch.d = d; return;
+  }
+  if (!drag) return; const free = e.altKey;
+  if (drag.h === 'pan') {
+    if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 3) { drag.moved = true; board.classList.add('panning'); }
+    view.cx = drag.cx - (e.clientX - drag.sx) / view.k; view.cy = drag.cy + (e.clientY - drag.sy) / view.k; draw(true); return;
+  }
+  const [x, y] = toFont(e);
   if (drag.h === 'bow') { const v = (x - drag.m[0]) * drag.n[0] + (y - drag.m[1]) * drag.n[1]; drag.c.bow = Math.abs(v) < 1.5 ? 0 : free ? v : Math.round(v); draw(); return; }
-  const c = selected();
-  if (drag.h === 'ctr') { c.x = snapXY(x, free); c.y = snapXY(y, free); c.free = free || !$('snapGrid').checked ? true : c.free && !sizeName(c.r); }
+  const c = selected(); if (!c) return;
+  if (drag.h === 'ctr') { c.x = snapXY(x, free); c.y = snapXY(y, free); if (free) c.free = true; }
   else { const R = Math.hypot(x - c.x, y - c.y); c.r = snapR(c.cut ? R + weight : R - weight, free); c.free = free || !$('snapSize').checked; }
   draw();
 });
-svg.addEventListener('pointerup', () => { drag = null; });
+const up = e => {
+  pts.delete(e.pointerId); if (pts.size < 2) pinch = null;
+  if (drag && drag.h === 'pan') { board.classList.remove('panning'); const moved = drag.moved; drag = null; if (!moved) sel = null; draw(); return; }
+  if (drag) { drag = null; draw(); }
+};
+board.addEventListener('pointerup', up); board.addEventListener('pointercancel', up);
+board.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX, e.clientY); }, { passive: false });
 const flip = () => { const c = selected(); if (!c) return; push(); c.cut = !c.cut; draw(); };
-svg.addEventListener('dblclick', e => {
+board.addEventListener('dblclick', e => {
   const t = e.target.closest('[data-h]'); if (!t) return;
   if (t.dataset.h === 'bow') { const g = t.parentNode; push(); S.rings[+g.dataset.a][+g.dataset.b].bow = 0; draw(); return; }
   flip();
@@ -369,13 +409,18 @@ $('del').onclick = () => {
   sel = null; draw();
 };
 $('undo').onclick = () => { if (!hist.length) return; S = JSON.parse(hist.pop()); sel = null; draw(); };
-$('reset').onclick = () => { push(); S = fresh(); sel = null; $('wt').value = 0; weight = 0; $('wtv').textContent = 'Regular'; draw(); };
-$('copy').onclick = async () => { const b = $('copy'); try { await navigator.clipboard.writeText(lastD); b.textContent = 'Copied'; } catch (err) { b.textContent = 'Copy blocked'; } setTimeout(() => b.textContent = 'Copy SVG path', 1400); };
+$('reset').onclick = () => { push(); S = fresh(ch); sel = null; draw(); $('hint').textContent = `Back to the fitted ${ch}. Undo brings your edits back.`; };
+const copy = async (b, text, label) => { try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; } catch (err) { b.textContent = 'Copy blocked'; } setTimeout(() => b.textContent = label, 1400); };
+$('copy').onclick = () => copy($('copy'), lastD, 'Copy SVG path');
+$('copyj').onclick = () => copy($('copyj'), JSON.stringify({ ch, stem: STEM, weight, ...S }), 'Copy circles');
 $('wt').oninput = e => { weight = +e.target.value; $('wtv').textContent = weight < -4 ? 'Lighter' : weight > 4 ? 'Heavier' : 'Regular'; draw(); };
-['snapGrid', 'snapSize', 'ghost'].forEach(id => $(id).onchange = draw);
+['snapGrid', 'snapSize', 'ghost'].forEach(id => $(id).onchange = () => draw());
+const centreZoom = k => { const r = board.getBoundingClientRect(); zoomAt(k, r.left + r.width / 2, r.top + r.height / 2); };
+$('zin').onclick = () => centreZoom(1.25); $('zout').onclick = () => centreZoom(0.8); $('zfit').onclick = () => { fit(); draw(true); };
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); $('undo').click(); return; }
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.key === 'f' || e.key === 'F') { fit(); draw(true); return; }
   const k = { v: 'move', b: 'belt', '+': 'add', '=': 'add', '-': 'cut', Escape: 'move' }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
   if (k && !e.ctrlKey && !e.metaKey) { setTool(k); return; }
   const c = selected(); if (!c) return; const st = e.shiftKey ? 10 : 1;
@@ -383,8 +428,9 @@ document.addEventListener('keydown', e => {
   if (mv) { e.preventDefault(); push(); c.x += mv[0]; c.y += mv[1]; draw(); }
   if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); $('del').click(); }
 });
-setTool('move'); $('hint').textContent = 'New: the diamonds bow a run into a curve. Add to belt (B) puts a circle on the outline; Add ink (+) and Cut ink (−) drop loose circles.';
-draw();
+let lastSize = '';
+new ResizeObserver(() => { const s = board.clientWidth + 'x' + board.clientHeight; if (s === lastSize) return; lastSize = s; view = null; draw(true); }).observe(board);
+setTool('move'); S = null; setLetter(ch);
 }
 </script>
 </body>
