@@ -13,8 +13,8 @@ const f2 = v => Math.round(v * 100) / 100;
 function tangent(a, b) {
   const ra = a.cut ? -a.r : a.r, rb = b.cut ? -b.r : b.r;
   const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy), q = (rb - ra) / L;
-  if (Math.abs(q) > 1) throw new Error('circles overlap: no tangent');
-  const th = Math.atan2(dy, dx) - Math.asin(q), n = [Math.sin(th), -Math.cos(th)];   // right of travel = outside
+  if (Math.abs(q) > 1 + 1e-6) throw new Error('circles overlap: no tangent ' + JSON.stringify([a, b].map(c => [Math.round(c.x), Math.round(c.y), Math.round(c.r), !!c.cut])));
+  const th = Math.atan2(dy, dx) - Math.asin(Math.max(-1, Math.min(1, q))), n = [Math.sin(th), -Math.cos(th)];   // right of travel = outside
   return { p: [a.x + ra * n[0], a.y + ra * n[1]], q: [b.x + rb * n[0], b.y + rb * n[1]] };
 }
 function arc(c, p0, p1) {   // round c from p0 to p1: outside corners turn left, inside ones right
@@ -61,7 +61,7 @@ export function n(s) {
   ];
 }
 
-if (process.argv[1].endsWith('grid.mjs')) {
+if ((process.argv[1] || '').endsWith('grid.mjs')) {
   // construction view at Regular, then the three weights
   const ring = n(78), d = belt(ring);
   let g = '';
@@ -93,7 +93,7 @@ export function nAqua(s, o = {}) {
   ring.push(c(R.head, top - (o.drop ?? 0.24) * s - R.head, R.head));   // the stem's head, under the arch
   return ring;
 }
-if (process.argv[1].endsWith('grid.mjs') && process.argv[2] === 'n') {
+if ((process.argv[1] || '').endsWith('grid.mjs') && process.argv[2] === 'n') {
   const E = (await import('module')).createRequire(import.meta.url)('../aqua/engine.js');
   const TRAP = { valley: 0.44, at: 1.02, vr: 0.08, lip: 1.0, lipAt: 1.45, drop: 0.05 };
   const ring = nAqua(78, TRAP), d = belt(ring);

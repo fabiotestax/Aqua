@@ -382,3 +382,15 @@ circle smaller than the usual set. `nAqua(s, TRAP)` in tools/grid.mjs: the stems
 grid lines, one counter circle wall to wall, the shoulder 1.72 s, the top rolling off the flat on
 a 1.0 s circle, the valley floor on a 0.08 s circle (the exception), the stem's head 0.32 s.
 20 segments at every weight. `node tools/grid.mjs n` draws it beside today's n.
+
+## 10 December 2026: grid test set (tools/gridset.mjs)
+
+S H A W 7 @ % rebuilt on the circle grid beside today's drawings at Light, Regular, Black, same
+widths and heights. Straight glyphs are polygons of edge lines with one radius per corner from
+the set (XS 0.08 · S 0.22 · M 0.30 · L 0.60 stems; crotches 0.36): each corner's circle sits
+inside the turn, so the lines stay put. The A's apex is one circle whose top sits on the cap;
+its counter's apex and the W's notches use the exception sizes. The S is two rounds per bowl and
+one per counter, point-symmetric, its shoulder found so the spine is 0.96 s across at every
+weight. The @ is a closed ring with an a whose stem stands on it: the space between is one hole,
+filleted where the stem meets ring and bowl. The % is two round rings and a capsule.
+Not in the Studio or the font: a test to judge.
