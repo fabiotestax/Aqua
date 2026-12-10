@@ -317,7 +317,11 @@ circles" brings them back); picking is by distance (`pickAt`: nearest centre, th
 second click on the same spot steps to the next circle there, Tab / Shift+Tab walk all of them, and
 the circle under the pointer lights up. Lips and a round's second stretch have no handle: a bump keeps
 its host (`host: { kind: 'arc', id }` or `{ kind: 'run', p0, dir, n, s2 }`) and `relayout` slides its
-lips as it moves; dragged off its round, it is seated again on release (`reseat`).
+lips as it moves; dragged off its round, it is seated again on release (`reseat`). Lips are
+pickable again as *shoulders* (`moveLip`): dragging slides one along its round or run, the rim sets
+how soft it is, and it always stays touching; Flip and Delete on a shoulder act on its bump. The
+guard also refuses a change that lets a shoulder or a bump's round go idle (`lostHold`), which is what
+left a lump; placement tries the tapped spot and spots up to 30 units either way along the outline.
 
 **History.** Rewritten 2026-09-20 with git-filter-repo at Fabio's request: the source brand's
 files are gone from every commit, his working folder is `refs/fabio-files/`, and the name is
