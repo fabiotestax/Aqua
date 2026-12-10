@@ -182,6 +182,14 @@ G.S = s => { const r = R(s), t = th(s) * 1.04, W = 440, yM = 0.52 * CAP, ru = W 
   return poly([[W, yUo], [W, y1], [0, y1], [0, yM - t / 2], [W - s, yM - t / 2], [W - s, y0 + t], [s, y0 + t], [s, yLo],
                [0, yLo], [0, y0], [W, y0], [W, yM + t / 2], [s, yM + t / 2], [s, y1 - t], [W - s, y1 - t], [W - s, yUo]],
               [r.term, whole(ru, 1), whole(ru), rs, [ci * 0.7, 0, 0.6], whole(ci), whole(ci, 1), r.term, r.term, whole(rl, 1), whole(rl), rs, [ci * 0.7, 0, 0.6], whole(ci), whole(ci, 1), r.term]); };
+// S2 (10 December, Fabio: the S's thick and thin too far apart, sharp where the spine turns):
+// curves a little heavier at Light (0.62 + 0.24·k stems instead of 0.75·k), the spine's corners
+// softened like the rest (0.45) and a touch larger
+G.S2 = s => { const r = R(s), t = s * (0.62 + 0.24 * K.contrastK(s)), W = 440, yM = 0.52 * CAP, ru = W / 2, rl = W / 2;
+  const yUo = y1 - 0.70 * (y1 - yM), yLo = y0 + 0.70 * (yM - y0), ci = (W - 2 * s) / 2, rs = [W * 0.30, 0.40, 0.44], rsi = [ci * 0.75, 0.40, 0.5];
+  return poly([[W, yUo], [W, y1], [0, y1], [0, yM - t / 2], [W - s, yM - t / 2], [W - s, y0 + t], [s, y0 + t], [s, yLo],
+               [0, yLo], [0, y0], [W, y0], [W, yM + t / 2], [s, yM + t / 2], [s, y1 - t], [W - s, y1 - t], [W - s, yUo]],
+              [r.term, [ru, 0, 0.78], whole(ru), rs, rsi, whole(ci), whole(ci, 1), r.term, r.term, [rl, 0, 0.78], whole(rl), rs, rsi, whole(ci), whole(ci, 1), r.term]); };
 // 5: a flat top bar, a stem standing on the lower bowl, the bowl a whole round hook ending round
 // at the lower left
 G['5'] = s => { const r = R(s), t = th(s), W = 380, yB = 0.58 * CAP, rl = W / 2, ci = (W - 2 * s) / 2, yLo = y0 + 0.66 * (yB - y0);

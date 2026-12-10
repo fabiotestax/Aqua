@@ -432,3 +432,18 @@ in the gable was tried first and crowded the roof at Black; the drop moved to th
 `:home:` (a liga rule; also at U+E100). Checked with HarfBuzz on the built font: "my :home: is aqua"
 sets the house. Fixed on the way: the build oriented the icon as strokes (nonzero) and filled its
 inside; icons now keep their directions as drawn.
+
+## 10 December 2026: nine more icons, and the S smoothed
+
+Icons (stress test of the grid): heart, search, mail, star, check, user, bell, pin, cloud, beside
+the house; all line drawings at the letters' stroke, rounds from the set, the water in the details
+(the bell's clapper and the pin are drops, the heart's point is rounded like one, the cloud's dips
+are small inside rounds). Shortcuts :heart: :search: :mail: :star: :check: :user: :bell: :pin:
+:cloud:. Every icon draws at the three weights with the same arcs; the font build interpolates and
+HarfBuzz sets every shortcut. Fixed on the way: the tick's joint was filleted on the wrong side; the
+pin's dot touched its inside at Black; the bell's flare left ticks inside at Black.
+
+S (Fabio: thick and thin too far apart, sharp corners): S.draft5 is official. Curves 0.62 + 0.24·k
+stems (heavier at Light: 42 against 28 units), the spine's corners softened (0.40) and a little
+larger, and the bowl ends given room so the round ends no longer leave a point at Black.
+(tools/caps.mjs G.S2.)

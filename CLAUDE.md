@@ -270,7 +270,7 @@ picked drawing, not the base (a nonzero draft keeps its directions). **Icons** (
 each as a builtin glyph at U+E100 on with `ligatureOf: shortcut`, `liga: 'always'`, `icon: true`,
 category Icons; the shortcut's characters (the colon) join the set (`ICON_CHARS`). The font gets a
 liga rule and the private-use codepoint; `export_masters.mjs` keeps an icon's contour directions as
-drawn. First icon: the house, typed `:home:`. The Studio loads `aqua/icons.js` before the engine. **Ligatures:** typing 2–4 characters in Create makes `ligatureOf: 'fi'`, `liga: 'always' |
+drawn. Ten icons: :home: :heart: :search: :mail: :star: :check: :user: :bell: :pin: :cloud: (helpers in tools/icons.mjs: `corners`, `inset`, `outlined`, `shrink`, `stroke` for a polyline with round ends, `touch`, `tipInside`; `draw` forces the same arc counts at every weight). The Studio loads `aqua/icons.js` before the engine. **Ligatures:** typing 2–4 characters in Create makes `ligatureOf: 'fi'`, `liga: 'always' |
 'asked'`, name `f_i`; the engine's `ligate()` runs in `layout` before `alternateS` (asked
 ones only with `setLigatures({ asked: true })`, the Test room's switch); the font build
 writes `liga` / `dlig`.

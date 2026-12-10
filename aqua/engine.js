@@ -1986,7 +1986,7 @@ function ligate(chars) {
 // document's own In text choice for the glyph wins (pick 'base' to bring the earlier one back).
 const OFFICIAL = { e: 'e.draft3', k: 'k.draft3', M: 'M.draft1',
   B: 'B.draft3', D: 'D.draft1', G: 'G.draft1', K: 'K.draft1', N: 'N.draft1', P: 'P.draft1', Q: 'Q.draft1', R: 'R.draft1',
-  V: 'V.draft1', W: 'W.draft1', Z: 'Z.draft1', S: 'S.draft4', '?': 'question.draft1', '&': 'ampersand.draft4', '£': 'sterling.draft1', '+': 'plus.draft1',
+  V: 'V.draft1', W: 'W.draft1', Z: 'Z.draft1', S: 'S.draft5', '?': 'question.draft1', '&': 'ampersand.draft4', '£': 'sterling.draft1', '+': 'plus.draft1',
   '2': 'two.draft3', '0': 'zero.draft2', '1': 'one.draft2', '3': 'three.draft2', '4': 'four.draft2', '5': 'five.draft3',
   '6': 'six.draft3', '7': 'seven.draft2', '8': 'eight.draft2', '9': 'nine.draft2' };
 function inTextOf(ch) { const t = (DOC.inText && DOC.inText[ch]) || (OFFICIAL[ch] && BUILTIN_GLYPHS[OFFICIAL[ch]] ? { mode: 'one', pick: OFFICIAL[ch] } : null);
