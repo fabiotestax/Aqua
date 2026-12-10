@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Aqua belt editor</title>
-<meta name="claude:search" content="An interactive construction editor for a letter of the Aqua typeface: the letter A is drawn as rings of circles joined by straight tangent lines, like a serpentine belt drive. Drag a circle's centre to move it or its rim to resize it, flip a circle between outside and inside corners, add or remove circles, and watch the grey letter and a small preview update. A construction-drawing look: fine grid, blue outline, orange and green circles.">
+<meta name="claude:search" content="An interactive construction editor for a letter of the Aqua typeface: the lowercase a is drawn as rings of circles joined by straight tangent lines, like a serpentine belt drive. Drag a circle's centre to move it or its rim to resize it, flip a circle between outside and inside corners, add or remove circles, and watch the grey letter and a small preview update. A construction-drawing look: fine grid, blue outline, orange and green circles.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
 <style>
@@ -35,10 +35,10 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans
 .warn{position:absolute;left:12px;top:12px;background:var(--bad);color:#fff;font-size:13px;padding:6px 10px;border-radius:8px;display:none}
 .hit{cursor:move}.rim{cursor:ew-resize}
 </style>
-<header class="top"><h1>Belt editor · A</h1><p>The letter is a belt round pulleys. Drag a centre to move a circle, its rim to resize it.</p></header>
+<header class="top"><h1>Belt editor · a</h1><p>The letter is a belt round pulleys. Drag a centre to move a circle, its rim to resize it.</p></header>
 <main class="wrap">
 <div class="board" id="board">
-  <svg class="main" id="svg" viewBox="-140 -880 800 1000" preserveAspectRatio="xMidYMid meet"></svg>
+  <svg class="main" id="svg" viewBox="-160 -720 760 800" preserveAspectRatio="xMidYMid meet"></svg>
   <div class="warn" id="warn">Two circles overlap: the belt can't run between them (red).</div>
   <div class="mini"><svg id="mini" width="210" height="96" viewBox="0 0 210 96"></svg><small>at size</small></div>
 </div>
@@ -65,6 +65,7 @@ button:hover{border-color:var(--acc)}button:focus-visible,input:focus-visible{ou
     <h2>Rules</h2>
     <label class="sw"><input type="checkbox" id="snapGrid" checked> Centres on the grid (5 units)</label>
     <label class="sw"><input type="checkbox" id="snapSize" checked> Sizes from the set</label>
+    <label class="sw"><input type="checkbox" id="ghost" checked> Show today's a behind</label>
     <p class="exc" id="excs">Hold Alt while dragging to break a rule once. Every rule broken shows as a dashed circle.</p>
   </section>
   <section class="card">
@@ -92,8 +93,9 @@ button:hover{border-color:var(--acc)}button:focus-visible,input:focus-visible{ou
 </main>
 <script>
 {
-const START = {"outer":[{"x":31.9,"y":23.4,"r":23.4,"cut":false},{"x":67.8,"y":23.4,"r":23.4,"cut":false},{"x":161.8,"y":150.7,"r":28.1,"cut":true},{"x":358.2,"y":150.7,"r":28.1,"cut":true},{"x":452.2,"y":23.4,"r":23.4,"cut":false},{"x":488.1,"y":23.4,"r":23.4,"cut":false},{"x":260,"y":666.6,"r":48.4,"cut":false}],"hole":[{"x":178.7,"y":241,"r":17.2,"cut":true},{"x":260,"y":526,"r":9.4,"cut":true},{"x":341.3,"y":241,"r":17.2,"cut":true}]};
-const STEM = 78, SET = [['XS', .12], ['S', .22], ['M', .30], ['M+', .36], ['L', .62], ['XL', 1.2], ['XXL', 2.0]].map(([n, k]) => [n, k * STEM]);
+const START = {"outer": [{"x": 150, "y": 145, "r": 149.8, "cut": false}, {"x": 290, "y": 25, "r": 21.8, "cut": false}, {"x": 340, "y": 70, "r": 29.6, "cut": false}, {"x": 275, "y": 435, "r": 93.6, "cut": false}, {"x": 82, "y": 472, "r": 21.8, "cut": false}, {"x": 200, "y": 372, "r": 93.6, "cut": true}, {"x": 260, "y": 330, "r": 29.6, "cut": true}], "hole": [{"x": 185, "y": 143, "r": 104.5, "cut": true}, {"x": 195, "y": 143, "r": 104.5, "cut": true}]};
+const TODAY = "M77.3 492.9C177.9 530.2 191.3 528 279.4 528C329.4 528 370 487.4 370 437.4C370 319.6 370 201.8 370 84C370 61.9 352.1 44 330 44C305.8 44 305 11.7 286 6C243.5 -6.8 214.2 -7 155.4 -7C69.6 -7 0 63.3 0 150C0 224.6 52.8 285 118 285C214.1 285 292 303.2 292 334.4C292 347 292 359.6 292 372.1C292 423.9 250 465.8 198.3 465.8C160.1 465.8 126.3 460.8 89.3 451.1C77.8 447.8 65.7 454.5 62.4 466C59.1 477.5 66.3 488.2 77.3 492.9ZM80.8 142.6C80.8 84.9 129.2 38.1 188.9 38.1C248.7 38.1 297.1 84.9 297.1 142.6C297.1 200.4 248.7 247.2 188.9 247.2C129.2 247.2 80.8 200.4 80.8 142.6Z";
+const STEM = 78, SET = [['XS', .12], ['S', .28], ['M', .38], ['L', .52], ['XL', 1.2], ['2XL', 1.34], ['3XL', 1.92]].map(([n, k]) => [n, k * STEM]);
 const W = 520, GUIDES = [[0, 'baseline'], [521, 'x-height'], [715, 'cap']];
 let rings = JSON.parse(JSON.stringify([START.outer, START.hole]));
 let sel = null, hist = [], weight = 0;
@@ -142,7 +144,7 @@ function draw() {
       <circle class="rim" data-k="rim" cx="${c.x}" cy="${c.y}" r="${R}" fill="none" stroke="transparent" stroke-width="12"/>
       <circle class="hit" data-k="ctr" cx="${c.x}" cy="${c.y}" r="${on ? 7 : 5.5}" fill="${col}" stroke="var(--paper)" stroke-width="2"/></g>`;
   }));
-  svg.innerHTML = `<g transform="scale(1,-1)">${g}<path d="${d}" fill="var(--fill)" fill-opacity=".75" fill-rule="nonzero"/>${cs}<path d="${d}" fill="none" stroke="var(--blue)" stroke-width="2.2" pointer-events="none"/></g>`;
+  svg.innerHTML = `<g transform="scale(1,-1)">${g}${$('ghost').checked ? `<path d="${TODAY}" fill="none" stroke="var(--mute)" stroke-width="1.4" stroke-dasharray="4 4"/>` : ''}<path d="${d}" fill="var(--fill)" fill-opacity=".75" fill-rule="nonzero"/>${cs}<path d="${d}" fill="none" stroke="var(--blue)" stroke-width="2.2" pointer-events="none"/></g>`;
   $('warn').style.display = bad.size ? 'block' : 'none';
   // the proof in the corner: black on paper at three sizes
   mini.innerHTML = [[78, 8], [40, 112], [20, 176]].map(([h, x]) => { const k = h / 715; return `<g transform="translate(${x},${86}) scale(${k},${-k})"><path d="${d}" fill="currentColor" fill-rule="nonzero"/></g>`; }).join('');
@@ -182,7 +184,7 @@ $('undo').onclick = () => { if (!hist.length) return; rings = JSON.parse(hist.po
 $('reset').onclick = () => { push(); rings = JSON.parse(JSON.stringify([START.outer, START.hole])); sel = null; $('wt').value = 0; weight = 0; $('wtv').textContent = 'Regular'; draw(); };
 $('copy').onclick = async () => { const b = $('copy'); try { await navigator.clipboard.writeText(window.__d); b.textContent = 'Copied'; } catch (err) { b.textContent = 'Copy blocked'; } setTimeout(() => b.textContent = 'Copy SVG path', 1400); };
 $('wt').oninput = e => { weight = +e.target.value; $('wtv').textContent = weight < -4 ? 'Lighter' : weight > 4 ? 'Heavier' : 'Regular'; draw(); };
-['snapGrid', 'snapSize'].forEach(id => $(id).onchange = draw);
+['snapGrid', 'snapSize', 'ghost'].forEach(id => $(id).onchange = draw);
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); $('undo').click(); return; }
   if (!sel || e.target.tagName === 'INPUT') return; const c = rings[sel[0]][sel[1]], st = e.shiftKey ? 10 : 1;
