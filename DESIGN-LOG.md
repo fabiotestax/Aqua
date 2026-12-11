@@ -484,3 +484,10 @@ checked at Light, Regular and Black. Found while building: a dent of fixed size 
 Light long before Regular (the hairline at the top of the arch is about 35 units at Light), so bumps
 and dents now scale with the weight, shallower at Light, deeper at Black. The test's seven tasks are in
 the page for Fabio to tick.
+
+## 2026-12-11 · From belts to points
+
+Fabio found the n belt editor stiff: most changes were refused, buttons seemed dead. The cause was the
+model: every circle held up the outline, so the guard refused nearly everything. New prototype: the n
+drawn with points on the outline and Hobby's curves through them (the Metafont method), freedom first,
+construction circles as a guide and "Make it round" when asked. The belt editors stay as reference.

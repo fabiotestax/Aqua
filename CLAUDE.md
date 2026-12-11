@@ -331,6 +331,16 @@ Light / Regular / Black (`WEIGHTS`, edge moves of (stem − 78)/2); a bump or de
 (`KF`: dent 0.5, bump 1.5), corners and shoulders move with the edge. Shift-scroll or Softer / Sharper
 step a corner along the ladder. Rims are grabbable only on the selected circle. The spec's seven test
 tasks sit in a panel (`aqua-belt-n-v1-tasks`).
+**The points editor** (11 December, `studio/points-n.html`, self-contained but for paper.js): after the
+belt editors proved too stiff, the n drawn with points that sit on the outline. Curves are Hobby's
+(Metafont's) through the points (`hobby()`: θ/φ per segment, curvature matched at smooth points, curl
+at corners, a given direction where a run meets a straight segment or at an extreme, where a smooth
+point keeps a level or upright tangent; Hobby's velocity for the handles, `full` scales them).
+Today's n parses into 16 points and comes back within 0.6 units. Nothing is refused: a crossing shows
+as a warning. Light and Black move each point along the outline's normal by (stem − 78)/2, thin
+(horizontal) strokes by 0.6 of that, with the same points and flags, so the weights always match.
+Construction circles are an optional guide; "Make it round" puts selected points on one fitted circle.
+Edits in localStorage `aqua-points-n-v1`.
 
 **History.** Rewritten 2026-09-20 with git-filter-repo at Fabio's request: the source brand's
 files are gone from every commit, his working folder is `refs/fabio-files/`, and the name is
