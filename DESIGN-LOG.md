@@ -475,3 +475,12 @@ and the bump or dent shows at once; dents into rounds and runs roll in on small 
 back to a sharp-edged cut; Flip turns a bump into a dent in place. Add ink / Cut ink renamed Blob / Bite.
 The fitter now snaps to the ladder and every letter fits within 2.3 units (a 1.9, n 1.4, o 0.9, e 2.3,
 k 1.9, s 1.8, g 2.3). Not in the Studio yet, by decision: the system gets finessed here first.
+
+## 2026-12-11 · The n editor, built from the spec
+
+The first build against the interaction spec. The outline is the main handle (drag out: bump, drag in:
+dent, Shift: move the edge); a refused drag stops at the wall instead of snapping back; every change is
+checked at Light, Regular and Black. Found while building: a dent of fixed size meets the counter at
+Light long before Regular (the hairline at the top of the arch is about 35 units at Light), so bumps
+and dents now scale with the weight, shallower at Light, deeper at Black. The test's seven tasks are in
+the page for Fabio to tick.

@@ -322,6 +322,15 @@ pickable again as *shoulders* (`moveLip`): dragging slides one along its round o
 how soft it is, and it always stays touching; Flip and Delete on a shoulder act on its bump. The
 guard also refuses a change that lets a shoulder or a bump's round go idle (`lostHold`), which is what
 left a lump; placement tries the tapped spot and spots up to 30 units either way along the outline.
+**The n editor** (11 December, `studio/belt-n.html`, from the interaction spec in Fabio's doc "Aqua belt
+editor: interaction spec"): the belt editor forked for the n. The outline is the handle: dragging it out
+or in grows a bump or dent there (`outlineDrag`; depth follows the pointer), Shift (or "Dragging the
+outline moves the whole edge") moves the edge's circles along its normal. Drags go as far toward the
+pointer as the rules allow (`dragTo`, halving the distance), so the hand meets a wall. The guard checks
+Light / Regular / Black (`WEIGHTS`, edge moves of (stem − 78)/2); a bump or dent scales with the weight
+(`KF`: dent 0.5, bump 1.5), corners and shoulders move with the edge. Shift-scroll or Softer / Sharper
+step a corner along the ladder. Rims are grabbable only on the selected circle. The spec's seven test
+tasks sit in a panel (`aqua-belt-n-v1-tasks`).
 
 **History.** Rewritten 2026-09-20 with git-filter-repo at Fabio's request: the source brand's
 files are gone from every commit, his working folder is `refs/fabio-files/`, and the name is

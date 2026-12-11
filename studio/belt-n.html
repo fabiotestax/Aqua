@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Aqua belt editor · n</title>
+<meta name="claude:search" content="The Aqua belt editor rebuilt from its interaction spec and tested on the lowercase n. The letter is drawn as rings of circles joined by tangents, like a serpentine belt drive, fitted to today's drawing. Drag circles to reshape, bow the straight runs, add circles to the belt, or drop loose circles that add or cut ink. Shows how far the result is from today's letter. Studio look: light grey chrome, white canvas, blue outline, orange and green circles.">
+<style>
+/* VOICE: a type designer's drawing board inside Aqua Studio, quiet and exact.
+   IDEA: a construction drawing: each letter is a belt run round pulleys.
+   PICTURE: the letter, large, with its circles and tangents over a dashed ghost of today's drawing.
+   COLOUR and TYPE: Aqua Studio's own tokens (grey chrome, white canvas, Studio blue); orange outside rounds, green inside rounds; the system face, as in the Studio.
+   LAYOUT: Studio frame: a top bar (letters, tools, gap), the canvas, an inspector on the right; one scrolling column on a phone. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#f5f5f7,#1c1c1e);--panel:light-dark(#fff,#2c2c2e);--panel2:light-dark(#fafafc,#262628);--line:light-dark(#e5e5ea,#3a3a3c);--line2:light-dark(#d1d1d8,#48484a);
+  --ink:light-dark(#1d1d1f,#f5f5f7);--sub:light-dark(#6e6e73,#98989d);--faint:light-dark(#c7c7cc,#636366);
+  --blue:light-dark(#0071e3,#0a84ff);--blue2:light-dark(#e8f1fd,#1c2f47);--ok:light-dark(#248a3d,#30d158);--warn:light-dark(#b25000,#ffd60a);--bad:light-dark(#d93025,#ff453a);
+  --grid:light-dark(#f0f0f4,#313134);--grid2:light-dark(#e2e2e8,#3d3d41);--paper:light-dark(#fff,#2c2c2e);--fill:light-dark(#d9dbe1,#4a4c53);
+  --out:light-dark(#c9731f,#ff9f45);--in:light-dark(#1f8a62,#3fd39a);--sh:0 8px 24px light-dark(#0000000f,#00000059)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{display:grid;grid-template-rows:auto minmax(0,1fr);height:100dvh}
+.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+.bar h1{font-size:15px;font-weight:600;margin:0 6px 0 0;white-space:nowrap}
+.seg{display:flex;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:2px;flex:none}
+.seg button{border:0;background:none;border-radius:8px;min-height:34px;min-width:34px;padding:0 10px;cursor:pointer;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--panel);box-shadow:0 1px 3px #0002;color:var(--blue);font-weight:600}
+.letters button{font-size:18px;padding:0 9px}
+.gap{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);white-space:nowrap}
+.pill{padding:3px 10px;border-radius:99px;font-weight:600;font-variant-numeric:tabular-nums}
+.pill.ok{background:light-dark(#e6f4ea,#1f3a2a);color:var(--ok)}.pill.warn{background:light-dark(#fdf3d8,#3d3520);color:var(--warn)}.pill.bad{background:light-dark(#fbe9e7,#3f2523);color:var(--bad)}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:9px;min-height:36px;padding:0 12px;cursor:pointer}
+.btn:hover,.seg button:hover{color:var(--blue)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 300px;min-height:0}
+.board{position:relative;background:var(--paper);overflow:hidden;touch-action:none;min-height:0}
+.board svg.main{position:absolute;inset:0;width:100%;height:100%;display:block}
+.board.adding{cursor:crosshair}.board.stopped .hit{cursor:not-allowed}.board.panning{cursor:grabbing}
+.hit{cursor:move}.rim{cursor:ew-resize}.bow{cursor:grab}
+.mini{position:absolute;right:12px;bottom:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px 4px;box-shadow:var(--sh)}
+.mini svg{display:block;color:var(--ink)}
+.mini small{display:block;color:var(--sub);font-size:11px;text-align:center}
+.hint{position:absolute;left:12px;bottom:12px;max-width:min(520px,calc(100% - 270px));background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 11px;font-size:13px;color:var(--sub);box-shadow:var(--sh)}
+.alert{position:absolute;left:12px;top:12px;background:var(--bad);color:#fff;font-size:13px;padding:6px 10px;border-radius:8px;display:none}
+.zoom{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px}
+.zoom button{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-size:16px;box-shadow:var(--sh)}
+.side{background:var(--panel2);border-left:1px solid var(--line);overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.card h2{font-size:13px;margin:0 0 8px;font-weight:600}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+label.sw{display:flex;align-items:center;gap:8px;min-height:34px;cursor:pointer}
+input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:var(--blue)}
+input[type=range]{width:100%;accent-color:var(--blue)}
+select{min-height:36px;padding:0 8px;border-radius:9px;border:1px solid var(--line);background:var(--panel);width:100%}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:13px}
+.kv b{font-weight:500;color:var(--sub)}
+.mono{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:12px}
+.note{font-size:12.5px;color:var(--sub);margin:6px 0 0}
+.legend{display:grid;gap:4px;font-size:12.5px;color:var(--sub)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.keys{font-size:12.5px;color:var(--sub);margin:8px 0 0;padding-left:16px}
+@media (max-width:820px){
+  body{overflow:auto}
+  .app{display:block;height:auto}
+  .bar{position:sticky;top:0;z-index:5;padding:8px 10px;gap:8px}
+  .bar h1{display:none}
+  .strip{display:flex;gap:8px;overflow-x:auto;width:100%;scrollbar-width:none;padding-bottom:2px}
+  .strip::-webkit-scrollbar{display:none}
+  .gap{margin-left:0;flex:1}
+  .main{display:block}
+  .board{height:62dvh;border-bottom:1px solid var(--line)}
+  .side{border-left:0;overflow:visible}
+  .hint{left:8px;right:8px;bottom:auto;top:8px;max-width:none;font-size:12.5px;padding:6px 10px}
+  .zoom{top:auto;bottom:10px;left:10px;right:auto;flex-direction:row}
+  .mini{right:8px;bottom:8px;padding:5px 6px 0}
+  .mini svg{width:118px;height:54px}
+  .mini small{display:none}
+  .keys{display:none}
+}
+@media (min-width:821px){.strip{display:contents}}
+</style>
+<div class="app">
+<header class="bar">
+  <h1>Belt editor · n</h1>
+  <div class="strip">
+    <div class="seg letters" id="letters" role="group" aria-label="Letter" style="display:none"></div>
+    <div class="seg" id="tools" role="group" aria-label="Tool">
+      <button data-tool="move" aria-pressed="true" title="Shape (V)">Shape</button>
+      <button data-tool="belt" aria-pressed="false" title="Add to belt (B)">Add to belt</button>
+      <button data-tool="add" aria-pressed="false" title="Blob: a loose circle merged into the ink (+)">Blob</button>
+      <button data-tool="cut" aria-pressed="false" title="Bite: a loose circle that takes ink away (−)">Bite</button>
+    </div>
+  </div>
+  <div class="gap"><span id="gapLabel">Gap from today</span><span class="pill ok" id="gap">…</span></div>
+  <button class="btn" id="undo">Undo</button><button class="btn" id="reset">Reset</button>
+</header>
+<div class="main">
+  <div class="board" id="board">
+    <svg class="main" id="svg"></svg><svg class="main" id="ovl" style="pointer-events:none"></svg>
+    <div class="alert" id="warn"></div>
+    <div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Fit the letter" style="font-size:12px">Fit</button></div>
+    <div class="hint" id="hint"></div>
+    <div class="mini"><svg id="mini" width="210" height="96" viewBox="0 0 210 96"></svg><small>Light · Regular · Black</small></div>
+  </div>
+  <aside class="side">
+    <section class="card" id="newopts">
+      <h2 id="newTitle">New circle</h2>
+      <div class="seg" id="side" style="margin-bottom:8px"><button data-side="out" aria-pressed="true" style="flex:1">Bump out</button><button data-side="in" aria-pressed="false" style="flex:1">Dent in</button></div>
+      <label class="note" for="size" style="display:block;margin:0 0 4px">Size</label>
+      <select id="size"></select>
+      <label class="sw" style="margin-top:6px"><input type="checkbox" id="edgeMode"> Dragging the outline moves the whole edge (same as Shift)</label>
+    </section>
+    <section class="card">
+      <h2>Selected</h2>
+      <div class="kv" id="sel"><b>None</b><span>Tap a centre</span></div>
+      <div class="row" style="margin-top:10px"><button class="btn" id="softer">Softer</button><button class="btn" id="sharper">Sharper</button><button class="btn" id="flip">Flip</button><button class="btn" id="del">Delete</button></div>
+    </section>
+    <section class="card">
+      <h2>Weight on the canvas</h2>
+      <div class="seg" id="wts"><button data-w="L" aria-pressed="false" style="flex:1">Light</button><button data-w="R" aria-pressed="true" style="flex:1">Regular</button><button data-w="B" aria-pressed="false" style="flex:1">Black</button></div>
+      <p class="note">Every change is made once and lands on all three. The guard checks all three, whichever is on the canvas.</p>
+    </section>
+    <section class="card" id="testcard">
+      <h2>The test on the n</h2>
+      <p class="note" style="margin-top:0">From the spec. Tick a task when it went as you meant it: under 30 seconds, no stop you did not expect, no lump, no loop.</p>
+      <div id="tasks"></div>
+      <p class="note" id="walls">Walls met this session: 0</p>
+    </section>
+    <section class="card">
+      <h2>Rules</h2>
+      <label class="sw"><input type="checkbox" id="snapGrid" checked> Centres on the grid (5 units)</label>
+      <label class="sw"><input type="checkbox" id="snapSize" checked> Sizes on the ladder (named sizes, small steps between)</label>
+      <label class="sw"><input type="checkbox" id="ghost" checked> Show today's letter behind</label>
+      <label class="sw"><input type="checkbox" id="whole"> Show whole circles (otherwise only the arcs the belt uses)</label>
+      <p class="note" id="excs"></p><p class="note" id="idle"></p>
+    </section>
+    <section class="card">
+      <div class="legend">
+        <span><i class="dot" style="background:var(--out)"></i>Outside corner: the ink turns round it</span>
+        <span><i class="dot" style="background:var(--in)"></i>Inside corner: the ink wraps it</span>
+        <span><i class="dot" style="border:2px solid var(--ink)"></i>Blob (+) or Bite (−): loose circles, off the belt</span>
+        <span><i class="dot" style="border:2px solid var(--blue);border-radius:2px;transform:rotate(45deg) scale(.8)"></i>Diamond: drag to bow a run</span>
+        <span><i class="dot" style="border:2px dotted var(--sub)"></i>Dotted: the belt no longer touches it</span>
+        <span><i class="dot" style="border:2px dashed var(--sub)"></i>Dashed: a size off the ladder (Alt)</span>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="btn" id="copy">Copy SVG path</button><button class="btn" id="copyj">Copy circles</button></div>
+      <ul class="keys"><li>Drag the outline out or in: a bump or a dent grows where you grab it</li><li>Shift-drag the outline: move that whole edge (a stroke heavier or lighter)</li><li>Shift-scroll over a corner: one size step softer or sharper</li><li>V Shape · B Add to belt · + Blob · − Bite · Esc back</li><li>Double-click flips a circle, or straightens a run</li><li>Many circles in one spot: click again for the next, or Tab through all</li><li>Arrows nudge (Shift 10) · Delete · Cmd/Ctrl+Z · F fits</li><li>Scroll or pinch to zoom; drag the empty canvas to pan</li><li>Alt while dragging breaks a rule once</li></ul>
+    </section>
+  </aside>
+</div>
+</div>
+<script src="vendor/paper-core.min.js"></script>
+<script src="beltcore.js"></script>
+<script src="belt-data.js"></script>
+<script>
+{
+const { beltPath, f, ladder, arc: arcD } = window.BeltCore, DATA = { n: window.BELT_DATA.n }, CHARS = ['n'];
+// the three weights, as how far each edge moves from Regular (half the stem change): Light 53, Regular 78, Black 106
+const WEIGHTS = { L: (53 - 78) / 2, R: 0, B: (106 - 78) / 2 }, WMAX = 14;
+const STEM = 78, LADDER = ladder(STEM), SET = LADDER.filter(l => l.named).map(l => [l.name, l.r]);
+const GUIDES = [[-230, 'descender'], [0, 'baseline'], [521, 'x-height'], [715, 'cap']];
+const COARSE = matchMedia('(pointer: coarse)').matches;
+const $ = id => document.getElementById(id), svg = $('svg'), mini = $('mini'), board = $('board');
+const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+const KEY = 'aqua-belt-n-v1';
+const fresh = c => ({ rings: JSON.parse(JSON.stringify(DATA[c].rings)), holes: [...DATA[c].holes], free: [] });
+let saved = store.get(KEY) || {}, ch = CHARS.includes(saved._ch) ? saved._ch : CHARS[0];
+let S = saved[ch] || fresh(ch), sel = null, hist = [], weight = 0, tool = 'move', side = 'out', runs = [], lastD = '', drag = null;
+let view = null;                                  // { cx, cy, k }: centre in font units, pixels per unit
+const sizeName = r => { const m = LADDER.find(l => Math.abs(l.r - r) < 0.15); return m ? m.name : null; };
+const push = () => { hist.push(JSON.stringify(S)); if (hist.length > 100) hist.shift(); };
+const save = () => { saved[ch] = S; saved._ch = ch; store.set(KEY, saved); };
+// how a circle's size follows the weight. Corners and shoulders move with the edge (the stroke
+// grows or shrinks by the same amount on each side). A bump or dent scales with the letter instead:
+// shallower at Light, deeper at Black, the way a mark in ink would.
+const KF = { dent: 0.5, bump: 1.5 };
+const wk = c => c.main ? (c.cut ? KF.dent : KF.bump) : 1;
+const Rof = c => Math.max(0.5, c.cut ? c.r - wk(c) * weight : c.r + wk(c) * weight);
+const toR = (c, R) => c.cut ? R + wk(c) * weight : R - wk(c) * weight;
+$('size').innerHTML = SET.map(([n, v]) => `<option value="${v}">${n} · ${v} units</option>`).join('');
+const defaultSize = { belt: 'L', add: 'L', cut: 'L' };
+const pickSize = n => { $('size').selectedIndex = SET.findIndex(([m]) => m === n); };
+$('letters').innerHTML = CHARS.map(c => `<button data-ch="${c}" aria-pressed="false" title="Today's ${c}, fitted within ${DATA[c].gap} units">${c}</button>`).join('');
+
+// ── the letter: belts, then loose circles that add or cut ink, in order ──
+let paperOK = false;
+try { if (window.paper) { paper.setup(new paper.Size(10, 10)); paperOK = true; } } catch (e) {}
+function finalPath(belts) {
+  if (!S.free.length || !paperOK) return belts.join('');
+  try {
+    let shape = null;
+    belts.forEach((d, i) => {
+      if (!d) return; const p = new paper.Path({ pathData: d, insert: false });
+      if (!S.holes[i]) shape = shape ? shape.unite(p, { insert: false }) : p;
+      else if (shape) shape = shape.subtract(p, { insert: false });
+    });
+    S.free.forEach(c => {
+      const disc = new paper.Path.Circle({ center: [c.x, c.y], radius: Rof(c), insert: false });
+      if (!shape) { if (!c.cut) shape = disc; return; }
+      shape = c.cut ? shape.subtract(disc, { insert: false }) : shape.unite(disc, { insert: false });
+    });
+    return shape ? shape.pathData : '';
+  } catch (e) { return belts.join(''); }
+}
+
+// ── view: fit, zoom, pan ──
+const bboxCache = {};
+function bbox(c = ch) {
+  if (bboxCache[c]) return bboxCache[c];
+  if (!paperOK) return { x: 0, y: -230, w: 520, h: 950 };
+  const p = new paper.CompoundPath({ pathData: DATA[c].today, insert: false }).bounds;
+  return bboxCache[c] = { x: p.x, y: p.y, w: p.width, h: p.height };
+}
+function fit() {
+  const b = bbox(), W = board.clientWidth || 600, H = board.clientHeight || 500;
+  const padX = COARSE ? 30 : 80, padY = COARSE ? 56 : 60;
+  const k = Math.min((W - padX * 2) / Math.max(b.w, 380), (H - padY * 2) / Math.max(b.h, 600));
+  view = { cx: b.x + b.w / 2, cy: b.y + b.h / 2, k: Math.max(0.15, k) };
+}
+function viewBox() {
+  const W = board.clientWidth || 600, H = board.clientHeight || 500, w = W / view.k, h = H / view.k;
+  return { x: view.cx - w / 2, y: -view.cy - h / 2, w, h };            // y flipped: the drawing is y-up
+}
+function zoomAt(factor, sx, sy) {
+  const r = board.getBoundingClientRect(), ox = sx - r.left - r.width / 2, oy = sy - r.top - r.height / 2;
+  const fx = view.cx + ox / view.k, fy = view.cy - oy / view.k;
+  view.k = Math.max(0.15, Math.min(12, view.k * factor));
+  view.cx = fx - ox / view.k; view.cy = fy + oy / view.k; draw(true);
+}
+
+// ── drawing ──
+const isSel = (k, a, b) => sel && sel.k === k && sel.a === a && sel.b === b;
+// a circle is drawn as the arc the belt actually runs on (solid), the rest of it faint; the
+// whole circle shows when it is selected or under the pointer. Lips have no handle of their own.
+let hoverKey = null;
+const keyOf = (k, a, b) => k + ':' + a + ':' + b;
+function circleSVG(c, k, a, b, col, R, exc, label, faint, u, contact, lip) {
+  const on = isSel(k, a, b), hot = hoverKey === keyOf(k, a, b), whole = $('whole').checked;
+  const ring = on || hot ? .9 : faint ? .5 : whole ? .45 : (k === 'f' ? .9 : .13);
+  let out = `<circle cx="${c.x}" cy="${c.y}" r="${R}" fill="${on ? 'var(--blue)' : hot ? col : 'none'}" fill-opacity="${on ? .07 : .05}" stroke="${col}" stroke-opacity="${ring}" stroke-width="${on ? 2.4 : hot ? 1.8 : k === 'f' ? 1.8 : 1}" vector-effect="non-scaling-stroke" ${faint ? 'stroke-dasharray="1 5" stroke-linecap="round"' : exc ? 'stroke-dasharray="5 4"' : ''}/>`;
+  if (contact && !faint) out += `<path d="${contact}" fill="none" stroke="${col}" stroke-opacity="${lip ? .55 : .95}" stroke-width="${lip ? 1.6 : 2.6}" stroke-linecap="round" vector-effect="non-scaling-stroke" ${exc ? 'stroke-dasharray="6 4"' : ''}/>`;
+  if (label) out += `<text x="${c.x + 10 * u}" y="${-c.y - 8 * u}" transform="scale(1,-1)" font-size="${16 * u}" font-weight="600" fill="${col}">${label}</text>`;
+  if (!lip) out += `<circle cx="${c.x}" cy="${c.y}" r="${(on ? 6.5 : hot ? 6 : 4.2) * u}" fill="${col}" stroke="var(--paper)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
+  else out += `<circle cx="${c.x}" cy="${c.y}" r="${(on || hot ? 5 : 3.4) * u}" fill="${col}" fill-opacity="${on || hot ? 1 : .7}" stroke="var(--paper)" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
+  return `<g pointer-events="none">${out}</g>`;
+}
+let gapTimer = 0;
+function draw(viewOnly) {
+  if (!view) fit();
+  const vb = viewBox(), u = vb.w / (board.clientWidth || 600);
+  svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`); $('ovl').setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+  runs = [];
+  const idle = new Set(), belts = S.rings.map((r, ri) => beltPath(r, { Rof, ri, idle, runs })); lastIdle = idle;
+  const d = viewOnly && lastD ? lastD : finalPath(belts); if (d !== lastD || !outlineObj) { outlineObj = null; } lastD = d;
+  // grid over what is in view
+  const step = u > 1.6 ? 50 : 10, x0 = Math.floor(vb.x / step) * step, x1 = vb.x + vb.w, y0 = Math.floor(-(vb.y + vb.h) / step) * step, y1 = -vb.y;
+  let g = '';
+  for (let x = x0; x <= x1; x += step) g += `<line x1="${x}" y1="${y0}" x2="${x}" y2="${y1}" stroke="var(${x % 100 ? '--grid' : '--grid2'})" stroke-width="${x % 50 ? .6 : 1}" vector-effect="non-scaling-stroke"/>`;
+  for (let y = y0; y <= y1; y += step) g += `<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="var(${y % 100 ? '--grid' : '--grid2'})" stroke-width="${y % 50 ? .6 : 1}" vector-effect="non-scaling-stroke"/>`;
+  g += GUIDES.map(([y, n]) => `<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="var(--blue)" stroke-opacity=".35" stroke-dasharray="6 6" vector-effect="non-scaling-stroke"/><text x="${vb.x + 10 * u}" y="${-y - 5 * u}" transform="scale(1,-1)" font-size="${12 * u}" fill="var(--sub)">${n}</text>`).join('');
+  let cs = '';
+  const contact = {};
+  runs.forEach(rn => { (contact[rn.ri + ':' + rn.after] = contact[rn.ri + ':' + rn.after] || {}).dep = rn.p; (contact[rn.ri + ':' + rn.to] = contact[rn.ri + ':' + rn.to] || {}).arr = rn.q; });
+  S.rings.forEach((ring, ri) => ring.forEach((c, ci) => {
+    if (c.id && ring.findIndex(o => o.id === c.id) !== ci) {       // a round that carries on after a bump: draw its second stretch only
+      const ct = contact[ri + ':' + ci]; if (ct && ct.arr && ct.dep) cs += `<path d="M${ct.arr[0]} ${ct.arr[1]}${arcD({ ...c, R: Rof(c) }, ct.arr, ct.dep)}" fill="none" stroke="${c.cut ? 'var(--in)' : 'var(--out)'}" stroke-width="2.6" stroke-opacity=".95" stroke-linecap="round" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
+      return;
+    }
+    const col = idle.has(c) ? 'var(--sub)' : c.cut ? 'var(--in)' : 'var(--out)', ct = contact[ri + ':' + ci], RR = Rof(c);
+    const cd = ct && ct.arr && ct.dep ? `M${ct.arr[0]} ${ct.arr[1]}${arcD({ ...c, R: RR }, ct.arr, ct.dep)}` : '';
+    cs += circleSVG(c, 'r', ri, ci, col, RR, c.free || !sizeName(c.r), '', idle.has(c), u, cd, c.grp && !c.main);
+  }));
+  runs.forEach(rn => {
+    if (Math.hypot(rn.q[0] - rn.p[0], rn.q[1] - rn.p[1]) < 30 * u) return;
+    const mx = (rn.p[0] + rn.q[0]) / 2 + rn.n[0] * rn.bow, my = (rn.p[1] + rn.q[1]) / 2 + rn.n[1] * rn.bow, h = (COARSE ? 9 : 5.5) * u;
+    const col = !rn.ok ? 'var(--bad)' : rn.bow ? 'var(--blue)' : 'var(--paper)';
+    cs += `<g data-k="w" data-a="${rn.ri}" data-b="${rn.after}"><rect class="bow" data-h="bow" x="${mx - h}" y="${my - h}" width="${2 * h}" height="${2 * h}" transform="rotate(45 ${mx} ${my})" fill="${col}" stroke="var(--blue)" stroke-width="1.5" vector-effect="non-scaling-stroke"/></g>`;
+  });
+  S.free.forEach((c, i) => cs += circleSVG(c, 'f', i, 0, 'var(--ink)', Rof(c), c.free || !sizeName(c.r), c.cut ? '−' : '+', false, u, '', false));
+  svg.innerHTML = `<g transform="scale(1,-1)">${g}${$('ghost').checked ? `<path d="${DATA[ch].today}" fill="none" stroke="var(--sub)" stroke-width="1.3" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>` : ''}<path d="${d}" fill="var(--fill)" fill-opacity=".85" fill-rule="nonzero"/><path d="${d}" fill="none" stroke="var(--blue)" stroke-width="2" vector-effect="non-scaling-stroke" pointer-events="none"/>${cs}</g>`;
+  if (viewOnly) return;
+  const w = $('warn'), why = checkState();
+  w.style.display = why ? 'block' : 'none'; w.textContent = why ? `This outline is broken: ${why.replace('would ', '')}. Undo, or Reset this letter.` : '';
+  board.classList.toggle('stopped', !!blocked);
+  $('idle').textContent = idle.size ? `${idle.size} circle${idle.size > 1 ? 's' : ''} not touching the belt (dotted): swallowed by a neighbour or pushed through. The belt runs past until you move ${idle.size > 1 ? 'them' : 'it'} back.` : '';
+  // the preview: three sizes on one baseline
+  const b = bbox(), mk = 80 / 950; let x = 8;
+  { const keepW = weight, kk = mk * 0.95; mini.innerHTML = ['L', 'R', 'B'].map(wn => { weight = WEIGHTS[wn]; const dd = finalPath(S.rings.map((r, ri) => beltPath(r, { Rof, ri }))), tx = x - b.x * kk; x += b.w * kk + 12; return `<g transform="translate(${tx},72) scale(${kk},${-kk})"><path d="${dd}" fill="currentColor" fill-rule="nonzero"/></g>`; }).join(''); weight = keepW; }
+  const c = selected();
+  if (c) {
+    const n = sizeName(c.r), ring = sel.k === 'r' ? (S.holes[sel.a] ? 'Counter' : 'Outside') : '';
+    $('sel').innerHTML = (sel.k === 'r' ? `<b>Kind</b><span>${c.grp && !c.main ? 'Shoulder of a ' + ((S.rings[sel.a].find(o => o.grp === c.grp && o.main) || {}).cut ? 'dent' : 'bump') : c.grp ? (c.cut ? 'Dent' : 'Bump') : 'Belt, ' + (c.cut ? 'inside' : 'outside') + ' corner'}${idle.has(c) ? ' · not touching' : ''}</span><b>Ring</b><span>${ring}</span>` : `<b>Kind</b><span>Loose, ${c.cut ? 'cuts ink' : 'adds ink'}</span>`)
+      + `<b>Centre</b><span class="mono">${f(c.x)}, ${f(c.y)}</span><b>Radius</b><span class="mono">${f(c.r)} · ${n ? (n.includes('+') ? 'step ' + n : n) : 'off the ladder'}</span>`;
+  } else $('sel').innerHTML = '<b>None</b><span>Tap a centre</span>';
+  const all = [...S.rings.flat(), ...S.free], nEx = all.filter(c => c.free || !sizeName(c.r)).length;
+  $('excs').textContent = nEx ? `${all.length - nEx} of ${all.length} circles on the size ladder; ${nEx} off it (dashed).` : `All ${all.length} circles on the size ladder.`;
+  clearTimeout(gapTimer); if (!drag) gapTimer = setTimeout(measure, 160);
+  save();
+}
+// largest gap, both ways, between the letter on the canvas and today's drawing
+function measure() {
+  if (!paperOK || !lastD) { $('gap').textContent = '–'; return; }
+  try {
+    const A = new paper.CompoundPath({ pathData: lastD, insert: false }), T = new paper.CompoundPath({ pathData: DATA[ch].today, insert: false });
+    const kids = x => x.children && x.children.length ? [...x.children] : [x];
+    let worst = 0;
+    for (const [X, Y] of [[A, T], [T, A]]) kids(X).forEach(c => { const L = c.length; for (let o = 0; o < L; o += 5) { const p = c.getPointAt(o); worst = Math.max(worst, p.getDistance(Y.getNearestPoint(p))); } });
+    const el = $('gap'); el.textContent = `${worst.toFixed(1)} units`; el.className = 'pill ' + (worst <= 3 ? 'ok' : worst <= 12 ? 'warn' : 'bad');
+    $('gapLabel').textContent = weight ? 'Gap from today (weight moved)' : `Gap from today's ${ch}`;
+  } catch (e) { $('gap').textContent = '–'; }
+}
+const selected = () => !sel ? null : sel.k === 'r' ? (S.rings[sel.a] || [])[sel.b] : S.free[sel.a];
+
+// ── letters and tools ──
+function setLetter(c) {
+  if (!expectTurn[c]) expectTurn[c] = (() => { const keep = S; S = fresh(c); const t = S.rings.map((r, ri) => { const st = {}; return beltPath(r, { Rof: x => x.r, ri, stats: st }) ? st.turn : null; }); S = keep; return t; })();
+  if (S) saved[ch] = S;
+  ch = c; S = saved[ch] || fresh(ch); sel = null; hist = []; view = null;
+  document.querySelectorAll('#letters button').forEach(b => b.setAttribute('aria-pressed', b.dataset.ch === ch));
+  $('hint').textContent = `Today's ${ch}, fitted with ${S.rings.reduce((s, r) => s + r.length, 0)} circles. The dashed line is the drawing it came from.`;
+  draw();
+}
+$('letters').onclick = e => { const b = e.target.closest('button'); if (b) setLetter(b.dataset.ch); };
+const SUB = {
+  move: 'Drag the outline out or in for a bump or dent; Shift-drag moves the edge. Click a centre to pick a corner, then drag its rim to resize.',
+  belt: 'Pick Bump out or Dent in and a size, then tap the blue outline, on a straight run or on a round.',
+  add: 'Blob: a loose circle, not on the belt, merged into the ink. Where it meets the letter the edge is sharp. Tap anywhere.',
+  cut: 'Bite: a loose circle, not on the belt, that takes ink away like a cookie cutter. Sharp edges. Tap anywhere.',
+};
+function setTool(t, keepHint) {
+  tool = t; document.querySelectorAll('#tools button').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === t));
+  $('newopts').style.opacity = 1;
+  $('newTitle').textContent = t === 'move' ? 'Size of a new bump or dent' : t === 'belt' ? 'New circle on the belt: then tap the outline' : t === 'add' ? 'New blob (adds ink)' : 'New bite (takes ink)';
+  $('side').style.display = t === 'belt' ? 'flex' : 'none';
+  pickSize(defaultSize[t === 'move' ? 'belt' : t]);
+  board.classList.toggle('adding', t !== 'move');
+  if (!keepHint) $('hint').textContent = SUB[t];
+}
+document.querySelectorAll('#tools button').forEach(b => b.onclick = () => setTool(b.dataset.tool));
+document.querySelectorAll('#side button').forEach(b => b.onclick = () => { side = b.dataset.side; document.querySelectorAll('#side button').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+$('size').onchange = () => { defaultSize[tool === 'move' ? 'belt' : tool] = SET[$('size').selectedIndex][0]; };
+
+// ── editing ──
+const toFont = e => { const r = board.getBoundingClientRect(); return [view.cx + (e.clientX - r.left - r.width / 2) / view.k, view.cy - (e.clientY - r.top - r.height / 2) / view.k]; };
+const snapXY = (v, free) => free || !$('snapGrid').checked ? v : Math.round(v / 5) * 5;
+const snapR = (r, free) => { if (free || !$('snapSize').checked) return Math.max(2, Math.round(r * 10) / 10); let b = LADDER[0].r; LADDER.forEach(l => { if (Math.abs(l.r - r) < Math.abs(b - r)) b = l.r; }); return b; };
+function nearestRun(x, y) {
+  let best = null;
+  runs.forEach(rn => {
+    const dx = rn.q[0] - rn.p[0], dy = rn.q[1] - rn.p[1], L2 = dx * dx + dy * dy; if (L2 < 1) return;
+    const t = Math.max(0.02, Math.min(0.98, ((x - rn.p[0]) * dx + (y - rn.p[1]) * dy) / L2));
+    const px = rn.p[0] + t * dx, py = rn.p[1] + t * dy, dist = Math.hypot(x - px, y - py);
+    if (!best || dist < best.dist) best = { rn, px, py, dist };
+  });
+  return best;
+}
+
+// ── adding to the belt ──
+// candidates: the run or the round that the outline point belongs to
+function beltCands(pt, tol = 2.5) {
+  const cands = [];
+  runs.forEach(rn => {
+    const dx = rn.q[0] - rn.p[0], dy = rn.q[1] - rn.p[1], L2 = dx * dx + dy * dy; if (L2 < 1 || rn.bow) return;
+    const t = ((pt[0] - rn.p[0]) * dx + (pt[1] - rn.p[1]) * dy) / L2; if (t < 0.02 || t > 0.98) return;
+    const px = rn.p[0] + t * dx, py = rn.p[1] + t * dy, dist = Math.hypot(pt[0] - px, pt[1] - py);
+    if (dist <= tol) cands.push({ ri: rn.ri, after: rn.after, to: rn.to, p: [px, py], n: rn.n, dist, arc: false });
+  });
+  S.rings.forEach((ring, ri) => ring.forEach((c, ci) => {
+    if (lastIdle.has(c)) return;
+    const R0 = Rof(c), dx = pt[0] - c.x, dy = pt[1] - c.y, l = Math.hypot(dx, dy) || 1, dist = Math.abs(l - R0);
+    if (dist > tol) return;
+    const u = [dx / l, dy / l];
+    cands.push({ ri, after: ci, p: [c.x + R0 * u[0], c.y + R0 * u[1]], n: c.cut ? [-u[0], -u[1]] : u, u, dist, arc: true });
+  }));
+  return cands.sort((u, v) => u.dist - v.dist);
+}
+const gid = () => 'g' + Math.random().toString(36).slice(2, 8);
+// one way of putting a bump (or dent) at a candidate spot; returns the new ring or null
+function tryAt(at, cut, R, withLips) {
+  const ring = S.rings[at.ri].map(c => ({ ...c })), host = ring[at.after], n = at.n, h = R * 0.6, k = cut ? R - h : h - R, g = gid();
+  const main = { x: at.p[0] + n[0] * k, y: at.p[1] + n[1] * k, r: cut ? R + KF.dent * weight : R - KF.bump * weight, cut, grp: g, main: true, at: at.p, nrm: at.n };
+  main.x = Math.round(main.x * 10) / 10; main.y = Math.round(main.y * 10) / 10;
+  if (at.arc) main.host = { kind: 'arc', id: null };
+  if (!at.arc) {
+    host.bow = 0;
+    if (!withLips) { ring.splice(at.after + 1, 0, main); return { ring, main }; }
+    // on a straight run: two small lips touching the run either side, of the opposite kind,
+    // so the run rolls into the dent (or over the bump) instead of meeting it at an angle
+    const e = snapR(Math.max(LADDER[0].r, R * 0.55)), dir = [-n[1], n[0]], s2 = cut ? -1 : 1, g2 = main.grp;
+    const lipAt = o => ({ x: at.p[0] + dir[0] * o + s2 * n[0] * e, y: at.p[1] + dir[1] * o + s2 * n[1] * e, r: e, cut: !cut, grp: g2 });
+    let o = 1, l1, l2;
+    for (; o < 400; o += 1) { l1 = lipAt(-o); l2 = lipAt(o); if (Math.hypot(l1.x - main.x, l1.y - main.y) > e + main.r + 9) break; }
+    if (o >= 400) return null;
+    main.host = { kind: 'run', p0: at.p, dir, n, s2 };
+    ring.splice(at.after + 1, 0, l1, main, l2); return { ring, main };
+  }
+  host.id = host.id || 'c' + Math.random().toString(36).slice(2, 8); main.host.id = host.id;
+  const twin = { ...host }; delete twin.bow; if (host.bow) { twin.bow = host.bow; host.bow = 0; }
+  if (!withLips || host.cut === cut) { if (withLips) return null; ring.splice(at.after + 1, 0, main, twin); return { ring, main }; }
+  // a dent in an outside round (or a bump on an inside one) would overlap the round itself:
+  // two small lips of the round's own kind, sitting just inside it, let the belt dip in smoothly
+  const e = snapR(Math.max(LADDER[0].r, R * 0.55)), Rh = host.r, sgn = host.cut ? -1 : 1, a0 = Math.atan2(at.u[1], at.u[0]);
+  const lipAt = a => ({ x: host.x + (Rh - e) * Math.cos(a), y: host.y + (Rh - e) * Math.sin(a), r: e, cut: host.cut, grp: g, ride: { id: host.id, a } });
+  let phi = 0.02, lip1, lip2;
+  for (; phi < 1.4; phi += 0.01) {
+    lip1 = lipAt(a0 - sgn * phi); lip2 = lipAt(a0 + sgn * phi);
+    if (Math.hypot(lip1.x - main.x, lip1.y - main.y) > e + main.r + 9) break;
+  }
+  if (phi >= 1.4) return null;
+  ring.splice(at.after + 1, 0, lip1, main, lip2, twin);
+  return { ring, main };
+}
+function placeOnBelt(x, y, cut, R) {
+  const near = nearestOnOutline([x, y]);
+  if (!near || near.d > 26 / view.k + 4) { $('hint').textContent = 'Tap on (or close to) the blue outline.'; return false; }
+  // the tapped spot first, then spots a little either way along the outline
+  let cands = beltCands(near.p);
+  try {
+    const P = outline(), loc = P && P.getNearestLocation(new paper.Point(near.p[0], near.p[1]));
+    if (loc) { const path = loc.path, o0 = loc.offset, L = path.length;
+      for (const d of [6, -6, 12, -12, 20, -20, 30, -30]) { const q = path.getPointAt(((o0 + d) % L + L) % L); cands = cands.concat(beltCands([q.x, q.y])); } }
+  } catch (e) {}
+  if (!cands.length) { $('hint').textContent = 'That spot is where two circles meet; tap a little to one side.'; return false; }
+  const before = JSON.stringify(S), oldD = lastD, oldBelts = S.rings.map((r, ri) => beltPath(r, { Rof, ri })), idle0 = idleKeys();
+  for (const at of cands) for (const lips of at.arc ? [false, true] : [true, false]) {
+    S = JSON.parse(before);
+    const t = tryAt(at, cut, R, lips); if (!t) continue;
+    S.rings[at.ri] = t.ring;
+    const idle = new Set(), belts = S.rings.map((r, ri) => beltPath(r, { Rof, ri, idle }));
+    if (idle.has(t.main) || belts.some(d => !d) || S.rings[at.ri].some(c => c.grp === t.main.grp && idle.has(c))) continue;
+    if (Math.abs(turning(belts[at.ri]) - turning(oldBelts[at.ri])) > 1) continue;
+    if (localChange(oldD, finalPath(belts), at.p) > R * 1.8 + 10) continue;
+    if (checkState()) continue;
+    if ([...idleKeys()].some(k => { const [a, b] = k.split(':').map(Number), c = S.rings[a][b]; return c && (c.id || c.grp); })) continue;
+    hist.push(before); if (hist.length > 100) hist.shift();
+    sel = { k: 'r', a: at.ri, b: S.rings[at.ri].indexOf(t.main) };
+    $('hint').textContent = `${cut ? 'A dent' : 'A bump'} on the belt. Drag its centre to move it, its rim to resize (in small steps; Alt for any size). Flip turns it into a ${cut ? 'bump' : 'dent'}.`;
+    return true;
+  }
+  S = JSON.parse(before);
+  $('hint').textContent = 'No smooth way to put that circle there: try a smaller size or a spot a little along the outline.';
+  return false;
+}
+// a bump's lips follow it: dragged along the round (or the run), they slide to stay clear of it
+function relayout(ring, main) {
+  const lips = ring.filter(o => o.grp === main.grp && !o.main); if (lips.length !== 2 || !main.host) return;
+  lips.forEach(L => delete L.lipSet);
+  const e = lips[0].r, clear = (L) => Math.hypot(L.x - main.x, L.y - main.y) > e + main.r + 9;
+  if (main.host.kind === 'arc') {
+    const host = ring.find(o => o.id === main.host.id); if (!host) return;
+    const sgn = host.cut ? -1 : 1, a0 = Math.atan2(main.y - host.y, main.x - host.x);
+    const put = (L, a) => { L.x = host.x + (host.r - e) * Math.cos(a); L.y = host.y + (host.r - e) * Math.sin(a); L.ride = { id: host.id, a }; };
+    for (let phi = 0.02; phi < 1.4; phi += 0.01) { put(lips[0], a0 - sgn * phi); put(lips[1], a0 + sgn * phi); if (clear(lips[0])) break; }
+  } else {
+    const { p0, dir, n, s2 } = main.host, t = (main.x - p0[0]) * dir[0] + (main.y - p0[1]) * dir[1], p = [p0[0] + dir[0] * t, p0[1] + dir[1] * t];
+    const put = (L, o) => { L.x = p[0] + dir[0] * o + s2 * n[0] * e; L.y = p[1] + dir[1] * o + s2 * n[1] * e; };
+    for (let o = 1; o < 400; o += 1) { put(lips[0], -o); put(lips[1], o); if (clear(lips[0])) break; }
+  }
+}
+// a shoulder (lip) of a bump or dent slides along what it sits on, and its rim sets how soft
+// the shoulder is: it always stays touching the round or the run, so the outline stays smooth
+function moveLip(ring, L, x, y, h, free) {
+  const main = ring.find(o => o.grp === L.grp && o.main); if (!main || !main.host) return;
+  if (h === 'rim') { const R0 = Math.hypot(x - L.x, y - L.y); L.r = snapR(L.cut ? R0 + weight : R0 - weight, free); }
+  if (main.host.kind === 'arc') {
+    const host = ring.find(o => o.id === main.host.id); if (!host) return;
+    const a = h === 'rim' && L.ride ? L.ride.a : Math.atan2(y - host.y, x - host.x);
+    L.x = host.x + (host.r - L.r) * Math.cos(a); L.y = host.y + (host.r - L.r) * Math.sin(a); L.ride = { id: host.id, a };
+  } else {
+    const { p0, dir, n, s2 } = main.host;
+    const t = h === 'rim' ? (L.x - s2 * n[0] * L.r - p0[0]) * dir[0] + (L.y - s2 * n[1] * L.r - p0[1]) * dir[1] : (x - p0[0]) * dir[0] + (y - p0[1]) * dir[1];
+    L.x = p0[0] + dir[0] * t + s2 * n[0] * L.r; L.y = p0[1] + dir[1] * t + s2 * n[1] * L.r;
+  }
+  L.lipSet = true;
+}
+// remove a bump or dent with its lips; the round it sat on joins back up
+function removeGroup(ri, grp) {
+  const ring = S.rings[ri]; for (let i = ring.length - 1; i >= 0; i--) if (ring[i].grp === grp) ring.splice(i, 1);
+  for (let i = 0; i < ring.length && ring.length > 2; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; if (a.id && a.id === b.id) { if (b.bow) a.bow = b.bow; ring.splice((i + 1) % ring.length, 1); i--; } }
+}
+// hover in Move: light up the circle a click would pick
+let hovRaf = 0;
+board.addEventListener('pointermove', e => {
+  if (tool !== 'move' || drag || pinch || e.pointerType === 'touch') return;
+  cancelAnimationFrame(hovRaf); hovRaf = requestAnimationFrame(() => {
+    const h = view ? pickAt(e)[0] : null, k = h ? keyOf(h.k, h.a, h.b) : null;
+    let cur = h ? (h.h === 'rim' ? 'ew-resize' : 'move') : '';
+    if (!h) { const nr = nearestOnOutline(toFont(e)); if (nr && nr.d <= 10 / view.k) cur = 'grab'; }
+    board.style.cursor = cur;
+    if (k !== hoverKey) { hoverKey = k; draw(true); }
+  });
+});
+// hover: show where Add to belt would put its circle
+let hoverRaf = 0;
+board.addEventListener('pointermove', e => {
+  if (tool !== 'belt' || drag || e.pointerType === 'touch') { if ($('ovl').innerHTML) $('ovl').innerHTML = ''; return; }
+  cancelAnimationFrame(hoverRaf); hoverRaf = requestAnimationFrame(() => {
+    const near = nearestOnOutline(toFont(e)); const R = +$('size').value, cut = side === 'in';
+    if (!near || near.d > 26 / view.k + 4) { $('ovl').innerHTML = ''; return; }
+    const at = beltCands(near.p)[0]; if (!at) { $('ovl').innerHTML = ''; return; }
+    const h = R * 0.6, k = cut ? R - h : h - R, cx = at.p[0] + at.n[0] * k, cy = at.p[1] + at.n[1] * k;
+    $('ovl').innerHTML = `<g transform="scale(1,-1)"><circle cx="${cx}" cy="${cy}" r="${R}" fill="var(--blue)" fill-opacity=".08" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/><circle cx="${at.p[0]}" cy="${at.p[1]}" r="${4 / view.k}" fill="var(--blue)"/></g>`;
+  });
+});
+board.addEventListener('pointerleave', () => { $('ovl').innerHTML = ''; });
+
+// ── the guard: an outline that knots, loops or runs through a counter is never accepted ──
+// each ring must turn the same way and as much as the letter it was fitted from, must not cross
+// itself, and must not cross another ring
+let expectTurn = {};
+function checkState() {
+  const keep = weight;
+  for (const w of [WEIGHTS.R, WEIGHTS.L, WEIGHTS.B]) { weight = w; const why = checkOne(); if (why) { weight = keep; return w === WEIGHTS.R ? why : `${why} at ${w < 0 ? 'Light' : 'Black'}`; } }
+  weight = keep; return null;
+}
+function checkOne() {
+  const paths = [];
+  for (let ri = 0; ri < S.rings.length; ri++) {
+    const st = {}, d = beltPath(S.rings[ri], { Rof, ri, stats: st });
+    if (!d) return `the ${S.holes[ri] ? 'counter' : 'outline'} would lose its belt`;
+    const want = expectTurn[ch] && expectTurn[ch][ri];
+    if (want != null && Math.abs(st.turn - want) > 0.6) return 'the outline would loop over itself';
+    paths.push(d);
+  }
+  if (!paperOK) return null;
+  try {
+    const P = paths.map(d => new paper.Path({ pathData: d, insert: false }));
+    for (let i = 0; i < P.length; i++) {
+      if (P[i].getCrossings().length) return 'the outline would cross itself';
+      for (let j = i + 1; j < P.length; j++) if (P[i].getCrossings(P[j]).length) return `the outline would run into the ${S.holes[i] || S.holes[j] ? 'counter' : 'other part'}`;
+    }
+  } catch (e) {}
+  return null;
+}
+// apply a change; keep it only if the outline stays whole
+// circles the belt doesn't touch, by place in the ring
+function idleKeys() { const out = new Set(); S.rings.forEach((r, ri) => { const idle = new Set(); beltPath(r, { Rof, ri, idle }); r.forEach((c, ci) => { if (idle.has(c)) out.add(ri + ':' + ci); }); }); return out; }
+// a bump's shoulders, or the round it sits on, must keep touching the belt: if one lets go, the
+// outline grows a lump where it was
+function lostHold(beforeIdle) {
+  const now = idleKeys();
+  for (const k of now) { if (beforeIdle.has(k)) continue; const [ri, ci] = k.split(':').map(Number), c = S.rings[ri][ci]; if (c && (c.grp || c.id)) return true; }
+  return false;
+}
+function guarded(fn, quiet, nocount) {
+  const before = JSON.stringify(S), idle0 = idleKeys();
+  fn();
+  const why = checkState() || (lostHold(idle0) ? 'a shoulder of the bump or dent would let go of the outline' : null);
+  if (!why) { blocked = null; return true; }
+  S = JSON.parse(before); blocked = why;
+  if (!nocount) walls++; $('walls').textContent = `Walls met this session: ${walls}`;
+  if (!quiet) $('hint').textContent = `Stopped: ${why}. The circle stays where the outline is still whole.`;
+  return false;
+}
+let blocked = null, walls = 0;
+// a drag asks for a target; if the rules refuse it, the change goes as far toward it as they allow
+// (found by halving the distance), so the hand feels a wall, not a jump back
+function dragTo(apply, from, to) {
+  const lerp = (a, b, t) => Array.isArray(a) ? a.map((v, i) => v + (b[i] - v) * t) : a + (b - a) * t;
+  const test = v => { const snap = JSON.stringify(S); const ok = guarded(() => apply(v), true, true); S = JSON.parse(snap); return ok; };
+  if (test(to)) { guarded(() => apply(to), true, true); blocked = null; return to; }
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 7; i++) { const m = (lo + hi) / 2; if (test(lerp(from, to, m))) lo = m; else hi = m; }
+  const v = lerp(from, to, lo); guarded(() => apply(v), true, true);
+  if (!blocked || blocked !== 'wall') { walls++; $('walls').textContent = `Walls met this session: ${walls}`; }
+  blocked = 'wall';
+  const why = (() => { const snap = JSON.stringify(S); apply(to); const w = checkState() || 'a shoulder would let go of the outline'; S = JSON.parse(snap); return w; })();
+  $('hint').textContent = `Wall: ${why}. It goes as far as the outline allows.`;
+  return v;
+}
+let lastIdle = new Set();
+let outlineObj = null;
+const outline = () => { if (!outlineObj && paperOK && lastD) { try { outlineObj = new paper.CompoundPath({ pathData: lastD, insert: false }); } catch (e) {} } return outlineObj; };
+function nearestOnOutline(pt) { const P = outline(); if (!P) return null; const q = P.getNearestPoint(new paper.Point(pt[0], pt[1])); return { p: [q.x, q.y], d: Math.hypot(q.x - pt[0], q.y - pt[1]) }; }
+function onOutline(pt) { const n = nearestOnOutline(pt); return !n || n.d < 3; }
+// how much a closed outline turns in all: one full turn for a simple ring, two if it loops
+function turning(d) {
+  if (!paperOK || !d) return 0;
+  try { const P = new paper.Path({ pathData: d, insert: false }), L = P.length; let tot = 0, prev = null;
+    for (let o = 0; o <= L; o += 2) { const t = P.getTangentAt(Math.min(o, L - 0.01)), a = Math.atan2(t.y, t.x); if (prev !== null) { let da = a - prev; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI; tot += da; } prev = a; }
+    return tot; } catch (e) { return 0; }
+}
+// how far the outline moved, measured away from the spot that was tapped (should be ~0)
+function localChange(dA, dB, at) {
+  if (!paperOK) return 0;
+  try {
+    const A = new paper.CompoundPath({ pathData: dA, insert: false }), B = new paper.CompoundPath({ pathData: dB, insert: false });
+    const kids = x => x.children && x.children.length ? [...x.children] : [x]; let worst = 0;
+    for (const [X, Y] of [[A, B], [B, A]]) kids(X).forEach(c => { const L = c.length; for (let o = 0; o < L; o += 8) { const p = c.getPointAt(o); if (Math.hypot(p.x - at[0], p.y - at[1]) < 160) continue; worst = Math.max(worst, p.getDistance(Y.getNearestPoint(p))); } });
+    return worst;
+  } catch (e) { return 0; }
+}
+// a circle that sits twice in a ring (a round with a bump on it) moves as one
+function syncTwins(c) {
+  if (!c) return;
+  if (c.ride) delete c.ride;                                   // a lip moved by hand stops riding its round
+  if (!c.id) return;
+  S.rings.forEach(r => r.forEach(o => {
+    if (o !== c && o.id === c.id) { o.x = c.x; o.y = c.y; o.r = c.r; o.cut = c.cut; o.free = c.free; }
+    if (o.ride && o.ride.id === c.id) { o.x = c.x + (c.r - o.r) * Math.cos(o.ride.a); o.y = c.y + (c.r - o.r) * Math.sin(o.ride.a); }
+  }));
+}
+function place(x, y) {
+  const R = +$('size').value;
+  if (tool === 'belt') {
+    if (!placeOnBelt(x, y, side === 'in', R)) return;
+  } else {
+    push(); const cut = tool === 'cut';
+    S.free.push({ x: snapXY(x), y: snapXY(y), r: cut ? R + weight : R - weight, cut });
+    sel = { k: 'f', a: S.free.length - 1, b: 0 };
+    $('hint').textContent = `Dropped. It ${cut ? 'cuts' : 'adds'} ink; drag it, or its rim to resize.`;
+  }
+  setTool('move', true); draw();
+}
+// ── picking: the nearest centre wins, then the nearest rim; clicking again on the same spot
+// steps to the next circle there, so a crowd of circles can always be reached ──
+function pickables() {
+  const out = [];
+  S.rings.forEach((ring, ri) => ring.forEach((c, ci) => {
+    if (c.id && ring.findIndex(o => o.id === c.id) !== ci) return;  // the second stretch of a round
+    out.push({ k: 'r', a: ri, b: ci, c });
+  }));
+  S.free.forEach((c, i) => out.push({ k: 'f', a: i, b: 0, c }));
+  return out;
+}
+function pickAt(e) {
+  const [x, y] = toFont(e), cr = (COARSE ? 26 : 13) / view.k, rr = (COARSE ? 14 : 7) / view.k, hits = [];
+  pickables().forEach(p => {
+    const d = Math.hypot(x - p.c.x, y - p.c.y), R0 = Rof(p.c);
+    if (d <= cr) hits.push({ ...p, h: 'ctr', score: d });
+    else if (Math.abs(d - R0) <= rr && (p.k === 'f' || isSel(p.k, p.a, p.b))) hits.push({ ...p, h: 'rim', score: cr + Math.abs(d - R0) + (p.k === 'f' ? 0 : 0.01 * R0) });
+  });
+  return hits.sort((u, v) => u.score - v.score);
+}
+let cyc = null;
+const pts = new Map(); let pinch = null;
+board.addEventListener('pointerdown', e => {
+  if (e.target.closest('.zoom,.mini,.hint')) return;
+  pts.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; drag = null; return; }
+  const t = e.target.closest('[data-h="bow"]');
+  let hits = t ? [] : pickAt(e);
+  if (tool !== 'move' && !(hits[0] && hits[0].h === 'ctr')) { const [x, y] = toFont(e); place(x, y); return; }
+  board.setPointerCapture(e.pointerId);
+  if (!t && !hits.length && e.button !== 1 && tool === 'move') {
+    const near = nearestOnOutline(toFont(e));
+    if (near && near.d <= (COARSE ? 18 : 10) / view.k) {
+      const at = beltCands(near.p)[0];
+      if (at) { drag = { h: 'outline', at, p: near.p, sx: e.clientX, sy: e.clientY, moved: false, shift: e.shiftKey || $('edgeMode').checked, started: false }; e.preventDefault(); return; }
+    }
+  }
+  if ((!t && !hits.length) || e.button === 1) { drag = { h: 'pan', sx: e.clientX, sy: e.clientY, cx: view.cx, cy: view.cy, moved: false }; return; }
+  push();
+  if (!t) {
+    // the same spot again: step to the next circle under the pointer
+    let i = 0;
+    const same = cyc && Math.hypot(e.clientX - cyc.x, e.clientY - cyc.y) < 6;
+    if (same && performance.now() - cyc.t < 320) i = cyc.i;                 // a double-click: keep the circle
+    else if (same && hits.length > 1) i = (cyc.i + 1) % hits.length;
+    cyc = { x: e.clientX, y: e.clientY, i, t: performance.now() };
+    const h = hits[i]; sel = { k: h.k, a: h.a, b: h.b };
+    drag = { h: h.h, sx: e.clientX, sy: e.clientY, moved: false };
+    if (hits.length > 1) $('hint').textContent = `${hits.length} circles here: click again on the same spot for the next one (${i + 1} of ${hits.length}), or Tab through them.`;
+    draw(); e.preventDefault(); return;
+  }
+  const g = t.parentNode;
+  if (t.dataset.h === 'bow') {
+    const ri = +g.dataset.a, after = +g.dataset.b, rn = runs.find(r => r.ri === ri && r.after === after);
+    drag = { h: 'bow', ri, after, m: [(rn.p[0] + rn.q[0]) / 2, (rn.p[1] + rn.q[1]) / 2], n: rn.n };
+    $('hint').textContent = 'Drag out to bow the run outward, in to hollow it. Double-click the diamond to straighten it.'; e.preventDefault(); return;
+  }
+});
+board.addEventListener('pointermove', e => {
+  if (pts.has(e.pointerId)) pts.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pinch && pts.size === 2) {
+    const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    view.cx -= (m[0] - pinch.m[0]) / view.k; view.cy += (m[1] - pinch.m[1]) / view.k; pinch.m = m;
+    zoomAt(d / pinch.d, m[0], m[1]); pinch.d = d; return;
+  }
+  if (!drag) return; const free = e.altKey;
+  if (drag.h === 'pan') {
+    if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 3) { drag.moved = true; board.classList.add('panning'); }
+    view.cx = drag.cx - (e.clientX - drag.sx) / view.k; view.cy = drag.cy + (e.clientY - drag.sy) / view.k; draw(true); return;
+  }
+  const [x, y] = toFont(e);
+  if (drag.h === 'bow') { const v = (x - drag.m[0]) * drag.n[0] + (y - drag.m[1]) * drag.n[1]; guarded(() => { S.rings[drag.ri][drag.after].bow = Math.abs(v) < 1.5 ? 0 : free ? v : Math.round(v); }); draw(); return; }
+  if (drag.h === 'outline') { outlineDrag(drag, x, y); draw(); return; }
+  if (!selected()) return;
+  if (!drag.moved) { if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 3) return; drag.moved = true; drag.last = null; }
+  if (drag.h === 'ctr') {
+    const c0 = selected(); if (!drag.last) drag.last = [c0.x, c0.y];
+    drag.last = dragTo(v => { const c = selected(); if (sel.k === 'r' && c.grp && !c.main) { moveLip(S.rings[sel.a], c, v[0], v[1], 'ctr', free); return; } c.x = snapXY(v[0], free); c.y = snapXY(v[1], free); if (free) c.free = true; syncTwins(c); if (sel.k === 'r' && c.main) relayout(S.rings[sel.a], c); }, drag.last, [x, y]);
+    draw(); return;
+  }
+  guarded(() => {
+    const c = selected();
+    if (sel.k === 'r' && c.grp && !c.main) { moveLip(S.rings[sel.a], c, x, y, drag.h, free); return; }
+    if (drag.h === 'ctr') { c.x = snapXY(x, free); c.y = snapXY(y, free); if (free) c.free = true; }
+    else { const R = Math.hypot(x - c.x, y - c.y); c.r = snapR(toR(c, R), free); c.free = free || !$('snapSize').checked; }
+    syncTwins(c);
+    if (sel.k === 'r' && c.main) relayout(S.rings[sel.a], c);
+  });
+  draw();
+});
+// ── the outline as the handle ──
+// drag it out: a bump grows where it was grabbed; drag it in: a dent sinks there. With Shift,
+// the whole edge moves instead (the run and its two circles, or the round), so a stroke gets
+// heavier or lighter on that side.
+function outlineDrag(dr, x, y) {
+  const at = dr.at, n = at.n, d = (x - dr.p[0]) * n[0] + (y - dr.p[1]) * n[1];
+  if (!dr.started) {
+    if (Math.hypot(x - dr.p[0], y - dr.p[1]) * view.k < 4) return;
+    dr.started = true; dr.moved = true;
+    if (dr.shift) {
+      push();
+      const ring = S.rings[at.ri], idx = at.arc ? [at.after] : [at.after, at.to];
+      dr.edge = { ri: at.ri, items: idx.map(i => ({ i, x: ring[i].x, y: ring[i].y })) }; dr.last = 0;
+      $('hint').textContent = 'Moving this edge: out makes the stroke heavier on this side, in makes it lighter.';
+    } else {
+      const cut = d < 0, R = +$('size').value || LADDER.find(l => l.name === 'L').r;
+      if (!placeOnBelt(dr.p[0], dr.p[1], cut, R)) { dr.dead = true; return; }
+      const m = selected(); dr.feat = { ri: sel.a, grp: m.grp, cut, R: Rof(m), at: m.at, nrm: m.nrm || n }; dr.last = R * 0.6;
+      $('hint').textContent = `${cut ? 'A dent' : 'A bump'} grows where you grabbed. Keep dragging to set its depth; let go to keep it.`;
+    }
+  }
+  if (dr.dead) return;
+  if (dr.edge) {
+    const E = dr.edge;
+    dr.last = dragTo(v => { const ring = S.rings[E.ri]; E.items.forEach(o => { const c = ring[o.i]; c.x = o.x + n[0] * v; c.y = o.y + n[1] * v; syncTwins(c); }); }, dr.last, Math.round(d));
+    return;
+  }
+  const F = dr.feat, depth = Math.max(1, Math.abs(d));
+  dr.last = dragTo(v => {
+    const ring = S.rings[F.ri], m = ring.find(o => o.grp === F.grp && o.main); if (!m) return;
+    const k = F.cut ? F.R - v : v - F.R;
+    m.x = F.at[0] + F.nrm[0] * k; m.y = F.at[1] + F.nrm[1] * k; relayout(ring, m);
+  }, dr.last, depth);
+}
+const up = e => {
+  pts.delete(e.pointerId); if (pts.size < 2) pinch = null;
+  if (drag && drag.h === 'pan') { board.classList.remove('panning'); const moved = drag.moved; drag = null; if (!moved) sel = null; draw(); return; }
+  if (drag) { const d = drag; drag = null; if (d.h === 'outline' && !d.started) { sel = null; draw(); return; } if (d.moved && d.h === 'ctr') reseat(); blocked = null; draw(); }
+};
+// after a bump or dent is dragged somewhere its lips can't follow (onto the next round, say),
+// it is seated again where it now stands: same size, same place, fresh lips
+function reseat() {
+  const c = selected(); if (!c || sel.k !== 'r' || !c.main || !c.grp) return;
+  const ring = S.rings[sel.a], members = ring.filter(o => o.grp === c.grp);
+  if (members.length < 2 || !members.some(o => lastIdle.has(o))) return;
+  const before = JSON.stringify(S), keep = { x: c.x, y: c.y, r: c.r, cut: c.cut }, ri = sel.a;
+  removeGroup(ri, c.grp); sel = null; draw();
+  const near = nearestOnOutline([keep.x, keep.y]);
+  if (near && placeOnBelt(near.p[0], near.p[1], keep.cut, Rof(keep))) {
+    hist[hist.length - 1] = before;
+    const m = selected(); m.x = keep.x; m.y = keep.y; relayout(S.rings[sel.a], m);
+    if (!checkState()) { $('hint').textContent = 'Seated again where you left it, with fresh lips.'; return; }
+  }
+  S = JSON.parse(before); sel = null;
+}
+board.addEventListener('pointerup', up); board.addEventListener('pointercancel', up);
+board.addEventListener('wheel', e => {
+  e.preventDefault();
+  if (e.shiftKey) {                                            // Shift-scroll over a corner: one ladder step softer or sharper
+    const [x, y] = toFont(e); let best = null;
+    pickables().forEach(p => { const dd = Math.abs(Math.hypot(x - p.c.x, y - p.c.y) - Rof(p.c)); if (dd < 30 / view.k && (!best || dd < best.dd)) best = { ...p, dd }; });
+    if (!best) return;
+    const now = performance.now(); if (now - (window.__lastStep || 0) < 140) return; window.__lastStep = now;
+    sel = { k: best.k, a: best.a, b: best.b }; push();
+    const c = selected(), i = LADDER.findIndex(l => l.r >= c.r - 0.05), dir = (e.deltaY || e.deltaX) < 0 ? 1 : -1;
+    const ni = Math.max(0, Math.min(LADDER.length - 1, (i < 0 ? LADDER.length - 1 : i) + dir));
+    if (!guarded(() => { const cc = selected(); cc.r = LADDER[ni].r; syncTwins(cc); if (cc.main) relayout(S.rings[sel.a], cc); })) hist.pop();
+    else $('hint').textContent = `${LADDER[ni].name.includes('+') ? 'Step ' + LADDER[ni].name : LADDER[ni].name}: ${LADDER[ni].r} units.`;
+    draw(); return;
+  }
+  zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX, e.clientY); }, { passive: false });
+// a shoulder stands for its bump: Flip and Delete act on the bump
+function toMain() { const c = selected(); if (!c || sel.k !== 'r' || !c.grp || c.main) return; const i = S.rings[sel.a].findIndex(o => o.grp === c.grp && o.main); if (i >= 0) sel = { ...sel, b: i }; }
+const flip = () => {
+  toMain();
+  const c = selected(); if (!c) return;
+  if (sel.k === 'r' && c.main && c.grp) {                      // a bump becomes a dent (and back), placed afresh
+    const before = JSON.stringify(S), selSave = { ...sel }, ri = sel.a, R = Rof(c), at = c.at; removeGroup(ri, c.grp); sel = null; draw();
+    if (placeOnBelt(at[0], at[1], !c.cut, R)) { hist[hist.length - 1] = before; draw(); return; }
+    S = JSON.parse(before); sel = selSave;
+    // no smooth spot for the opposite: turn the circle itself over, if the outline stays whole
+    push(); if (!guarded(() => { const cc = selected(); cc.cut = !cc.cut; delete cc.main; })) hist.pop();
+    else $('hint').textContent = `Turned ${c.cut ? 'out' : 'in'} where it stands. Drag it to shape the ${c.cut ? 'bump' : 'dent'}.`;
+    draw(); return;
+  }
+  push(); if (!guarded(() => { const cc = selected(); cc.cut = !cc.cut; syncTwins(cc); })) hist.pop(); draw();
+};
+board.addEventListener('dblclick', e => {
+  const t = e.target.closest('[data-h="bow"]');
+  if (t) { const g = t.parentNode; push(); S.rings[+g.dataset.a][+g.dataset.b].bow = 0; draw(); return; }
+  if (tool === 'move' && sel && pickAt(e).length) flip();
+});
+$('flip').onclick = flip;
+$('del').onclick = () => {
+  if (!sel) return;
+  if (sel.k === 'r') {
+    const ring = S.rings[sel.a]; if (ring.length <= 2) return; push();
+    if (ring[sel.b].grp) { removeGroup(sel.a, ring[sel.b].grp); sel = null; draw(); return; }
+    if (!guarded(() => S.rings[sel.a].splice(sel.b, 1))) { hist.pop(); draw(); return; }
+    // a bump taken off a round leaves the round twice in a row: keep one
+    for (let i = 0; i < ring.length && ring.length > 2; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; if (a.id && a.id === b.id) { if (b.bow) a.bow = b.bow; ring.splice((i + 1) % ring.length, 1); i--; } }
+  }
+  else { push(); S.free.splice(sel.a, 1); }
+  sel = null; draw();
+};
+$('undo').onclick = () => { if (!hist.length) return; S = JSON.parse(hist.pop()); sel = null; draw(); };
+$('reset').onclick = () => { push(); S = fresh(ch); sel = null; draw(); $('hint').textContent = `Back to the fitted ${ch}. Undo brings your edits back.`; };
+const copy = async (b, text, label) => { try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; } catch (err) { b.textContent = 'Copy blocked'; } setTimeout(() => b.textContent = label, 1400); };
+$('copy').onclick = () => copy($('copy'), lastD, 'Copy SVG path');
+$('copyj').onclick = () => copy($('copyj'), JSON.stringify({ ch, stem: STEM, weight, ...S }), 'Copy circles');
+document.querySelectorAll('#wts button').forEach(b => b.onclick = () => { weight = WEIGHTS[b.dataset.w]; document.querySelectorAll('#wts button').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); });
+['snapGrid', 'snapSize', 'ghost', 'whole'].forEach(id => $(id).onchange = () => draw());
+const centreZoom = k => { const r = board.getBoundingClientRect(); zoomAt(k, r.left + r.width / 2, r.top + r.height / 2); };
+$('zin').onclick = () => centreZoom(1.25); $('zout').onclick = () => centreZoom(0.8); $('zfit').onclick = () => { fit(); draw(true); };
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); $('undo').click(); return; }
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.key === 'f' || e.key === 'F') { fit(); draw(true); return; }
+  const k = { v: 'move', b: 'belt', '+': 'add', '=': 'add', '-': 'cut', Escape: 'move' }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+  if (k && !e.ctrlKey && !e.metaKey) { setTool(k); return; }
+  if (e.key === 'Tab') {
+    e.preventDefault(); const L = pickables(); if (!L.length) return;
+    let i = sel ? L.findIndex(p => p.k === sel.k && p.a === sel.a && p.b === sel.b) : -1;
+    i = (i + (e.shiftKey ? -1 : 1) + L.length) % L.length; sel = { k: L[i].k, a: L[i].a, b: L[i].b };
+    const c = L[i].c; $('hint').textContent = `Circle ${i + 1} of ${L.length}. Tab for the next, Shift+Tab back.`; draw(); return;
+  }
+  const c = selected(); if (!c) return; const st = e.shiftKey ? 10 : 1;
+  const mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, st], ArrowDown: [0, -st] }[e.key];
+  if (mv) { e.preventDefault(); push(); if (!guarded(() => { const cc = selected(); cc.x += mv[0]; cc.y += mv[1]; syncTwins(cc); if (sel.k === 'r' && cc.main) relayout(S.rings[sel.a], cc); })) hist.pop(); draw(); }
+  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); $('del').click(); }
+});
+let lastSize = '';
+new ResizeObserver(() => { const s = board.clientWidth + 'x' + board.clientHeight; if (s === lastSize) return; lastSize = s; view = null; draw(true); }).observe(board);
+const stepSize = dir => {
+  const c = selected(); if (!c) { $('hint').textContent = 'Pick a corner first (click its centre, or Tab).'; return; }
+  const i = LADDER.findIndex(l => l.r >= c.r - 0.05), ni = Math.max(0, Math.min(LADDER.length - 1, (i < 0 ? LADDER.length - 1 : i) + dir));
+  push(); if (!guarded(() => { const cc = selected(); cc.r = LADDER[ni].r; syncTwins(cc); if (cc.main) relayout(S.rings[sel.a], cc); })) hist.pop();
+  else $('hint').textContent = `${LADDER[ni].name.includes('+') ? 'Step ' + LADDER[ni].name : LADDER[ni].name}: ${LADDER[ni].r} units.`;
+  draw();
+};
+$('softer').onclick = () => stepSize(1); $('sharper').onclick = () => stepSize(-1);
+const TASKS = ['Dip the top of the arch by 20 units, centred', 'Soften the crotch where the arch leaves the stem by two ladder steps', 'Sharpen the right foot to the smallest size', 'Make the right stem 10 units heavier at Regular and check Light and Black', 'Move the dip 40 units to the right along the arch', 'Remove the dip and get the original arch back exactly', 'Undo every step back to the fitted n'];
+const done = store.get(KEY + '-tasks') || {};
+$('tasks').innerHTML = TASKS.map((t, i) => `<label class="sw" style="align-items:flex-start"><input type="checkbox" data-i="${i}" ${done[i] ? 'checked' : ''} style="margin-top:2px"> <span>${t}</span></label>`).join('');
+$('tasks').onchange = e => { const i = e.target.dataset.i; done[i] = e.target.checked; store.set(KEY + '-tasks', done); };
+defaultSize.belt = 'L'; pickSize('L');
+setTool('move'); S = null; setLetter(ch);
+$('hint').textContent = 'Grab the outline and drag it out or in: a bump or dent grows there. Shift-drag moves the whole edge. Click a centre to pick a corner.';
+}
+</script>
+</body>
+</html>
